@@ -67,12 +67,16 @@ export default function LandingHomepage({ onEnter }: { onEnter: () => void }) {
       }`}
       style={{ fontFamily: '"Sora","Space Grotesk",ui-sans-serif,system-ui,sans-serif' }}
     >
-      {/* WebGL field behind the hero + radial scrim so the text stays legible */}
+      {/* WebGL field behind the hero + a LEFT-BIASED scrim: dark behind the left-aligned text
+          (legible), clearing to the right so the particle field fills the empty right ~45%. */}
       <div aria-hidden className="absolute inset-0 z-0">
         <canvas ref={canvasRef} data-webgl className="h-full w-full" />
         <div
           className="absolute inset-0"
-          style={{ background: "radial-gradient(80% 60% at 50% 22%, transparent 0%, #060610 78%)" }}
+          style={{
+            background:
+              "linear-gradient(100deg, #060610 0%, rgba(6,6,16,0.92) 30%, rgba(6,6,16,0.55) 54%, rgba(6,6,16,0) 82%), radial-gradient(90% 60% at 50% 118%, rgba(6,6,16,0.7), transparent 52%)",
+          }}
         />
       </div>
 

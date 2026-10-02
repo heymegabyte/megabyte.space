@@ -58,7 +58,7 @@ const FRAG = /* glsl */ `
     if (r > 0.5) discard;
     float soft = smoothstep(0.5, 0.05, r);
     vec3 color = mix(uColorA, uColorB, clamp(vGlow * 0.45 + uScroll * 0.6, 0.0, 1.0));
-    gl_FragColor = vec4(color, soft * (0.35 + vGlow * 0.4));
+    gl_FragColor = vec4(color, soft * (0.42 + vGlow * 0.45));
   }
 `;
 

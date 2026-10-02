@@ -14,6 +14,7 @@ import AppShell from '../components/AppShell/AppShell'
 import LoginPage from '../LoginPage'
 import OnboardingWizard from '../OnboardingWizard'
 import AccountSelectionModal from '../components/billing/AccountSelectionModal'
+import LandingHomepage from '../components/LandingHomepage'
 
 export const Route = createRootRoute({
   component: RootComponent,
@@ -138,6 +139,17 @@ function AuthenticatedShell({
   // null = still checking, true = needs onboarding, false = onboarding done
   const [onboardingNeeded, setOnboardingNeeded] = useState<boolean | null>(null)
 
+  // First-view landing splash (WS-11): the Megabyte OS WebGL homepage shows once,
+  // dismissed by "Enter the OS", skipped on return visits via localStorage. A
+  // broken storage env defaults to skip (true) rather than looping the splash.
+  const [enteredOS, setEnteredOS] = useState(() => {
+    try {
+      return localStorage.getItem('megabyteOS_entered') === '1'
+    } catch {
+      return true
+    }
+  })
+
   useEffect(() => {
     let cancelled = false
     authenticatedApi.isOnboardingCompleted().then((completed) => {
@@ -149,6 +161,23 @@ function AuthenticatedShell({
     })
     return () => { cancelled = true }
   }, [authenticatedApi])
+
+  // The landing splash is the FIRST thing a signed-in visitor sees — it renders
+  // before the onboarding/app shell and dismisses (once) into the OS.
+  if (!enteredOS) {
+    return (
+      <LandingHomepage
+        onEnter={() => {
+          try {
+            localStorage.setItem('megabyteOS_entered', '1')
+          } catch {
+            /* storage unavailable — the shell still mounts; splash just recurs */
+          }
+          setEnteredOS(true)
+        }}
+      />
+    )
+  }
 
   // Still checking onboarding status
   if (onboardingNeeded === null) {

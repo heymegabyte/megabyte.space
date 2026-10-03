@@ -115,7 +115,11 @@ function RootComponent() {
 
   // Signed-out visitors of public routes render without the auth wrapper / app shell.
   if (standalone) {
-    const showHeader = !isSignup
+    // /signin + /signup are standalone auth surfaces with their own brand mark — the full app
+    // nav Header is redundant there, and on /signin it mounts <UserMenu> (which calls the
+    // throwing useAuthenticatedApi()) with no AuthProvider in this branch → a console error.
+    // Omit the Header on both; blueprint-detail (the only other standalone route) keeps it.
+    const showHeader = !isSignup && !isSignin
     return (
       <TooltipProvider>
         <Toasty>

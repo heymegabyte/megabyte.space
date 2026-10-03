@@ -148,7 +148,7 @@ function SignInRoute() {
   const busy = state === 'loading' || state === 'sending' || social !== null
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-kumo-base px-4 relative overflow-hidden">
+    <div className="signin-cyan min-h-screen flex items-center justify-center bg-kumo-base px-4 relative overflow-hidden">
       {/* Dot grid — fades top→bottom. Matches LoginPage's backdrop (static; no motion). */}
       <div
         aria-hidden

@@ -969,6 +969,22 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
   translate: 0 0;
 }
 
+/* /signin cyan accent (WS-3 Beautify-10x): scope the brand token to vibrant cyan on the
+   standalone sign-in surface so its primary CTA + brand mark match the homepage "Enter the OS"
+   cyan (#00E5FF) the visitor just arrived from — no more cyan→orange whiplash at the funnel.
+   SCOPED to .signin-cyan only; the rest of the OS shell keeps its tokens (the global
+   orange→cyan+black rebrand is tracked as WS-13). Cyan is a LIGHT fill, so inverse text goes
+   near-black (#03030a) for AA contrast on the button, exactly like the homepage CTA. */
+.signin-cyan {
+  --color-kumo-brand: #00e5ff;
+  --color-kumo-brand-hover: #38ecff;
+  --text-color-kumo-inverse: #03030a;
+  --text-color-kumo-brand: #00e5ff;
+  --text-color-kumo-link: #00e5ff;
+  --color-accent-100: #00e5ff;
+  --color-accent-200: #5cf0ff;
+}
+
 .os-landing .os-cta-primary {
   position: relative;
   isolation: isolate;

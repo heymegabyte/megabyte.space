@@ -18,6 +18,8 @@ export interface Env {
   ASSETS?: Fetcher;
   /** Dormant until custom domains + Email Routing exist; the handler ships anyway. */
   GATEKEEPER_EMAIL?: Service<EmailEntrypoint>;
+  /** BA-4 flip flag: "1" ⇒ redirect anonymous HTML navs to Better Auth /signin. Unset ⇒ inert (dark). */
+  BA_GATE?: string;
   [key: string]: unknown;
 }
 
@@ -43,6 +45,23 @@ export default {
     // Note: gatekeeper OAuth redirects land on the gatekeeper Workers themselves, at
     // `/gatekeeper/<name>/oauth` (handled by the loop above) — there are no backend /auth
     // callbacks.
+
+    // BA-4 (auth-on-action edge gate): once the OS is served WITHOUT the Cloudflare Access edge
+    // gate, redirect anonymous HTML navigations to our Better Auth sign-in on megabyte.space.
+    // EXEMPT (so this is DARK while Access is in front — incl. the service token, which carries an
+    // Access JWT): requests with a CF Access JWT, requests already carrying a Better Auth session
+    // cookie (.megabyte.space), and /api + asset + non-navigation requests (handled above / below).
+    // Flag-gated by BA_GATE so it ships INERT and is flipped on at the relax.
+    if (env.BA_GATE === "1" && env.ASSETS) {
+      const accept = req.headers.get("accept") || "";
+      const dest = req.headers.get("sec-fetch-dest") || "";
+      const isHtmlNav = dest === "document" || (dest === "" && accept.includes("text/html"));
+      const hasAccessJwt = !!req.headers.get("cf-access-jwt-assertion");
+      const hasBaSession = (req.headers.get("cookie") || "").includes("better-auth.session_token");
+      if (isHtmlNav && !hasAccessJwt && !hasBaSession) {
+        return Response.redirect("https://megabyte.space/signin", 302);
+      }
+    }
 
     if (env.ASSETS) {
       return env.ASSETS.fetch(req);

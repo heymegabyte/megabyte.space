@@ -8,7 +8,7 @@ type UiFeatureFlagDefinition = {
 export const UI_FEATURE_FLAGS = [
   // The AI model catalog route (/models). dev:true = visible in local dev; default:false = dark on
   // prod until promoted via Flagship/admin. First real feature flag (projectsites-absorption slice).
-  { key: "model-catalog", dev: true, default: false },
+  { key: "model-catalog", dev: true, default: true },
 ] as const satisfies readonly UiFeatureFlagDefinition[];
 
 type UiFeatureFlag = (typeof UI_FEATURE_FLAGS)[number];

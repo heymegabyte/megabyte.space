@@ -32,6 +32,17 @@ function RootComponent() {
     if (authenticatedApi) markConnectionRestored()
   }, [authenticatedApi])
 
+  // Homepage shown ONCE (Brian): a returning ANONYMOUS visitor who already dismissed the first-view
+  // homepage skips straight to sign-in on a protected route — the homepage never shows up again. (The
+  // authed first-view is persisted separately in AuthenticatedShell via the same megabyteOS_entered flag.)
+  useEffect(() => {
+    if (!isAnonymous || !CF_ACCESS_MODE) return
+    const isPublic = pathname === '/signin' || pathname === '/signup' || pathname.startsWith('/blueprint/')
+    let entered = false
+    try { entered = localStorage.getItem('megabyteOS_entered') === '1' } catch { /* storage blocked */ }
+    if (entered && !isPublic) navigate({ to: '/signin' })
+  }, [isAnonymous, pathname])
+
   // Routes that don't require auth (public routes)
   const isSignup = pathname === '/signup'
   const isSignin = pathname === '/signin'
@@ -85,7 +96,15 @@ function RootComponent() {
   // reaches here (isAuthenticated is true), so this is strictly the anonymous path. Rendering the
   // splash fires ZERO authed RPC, so there are no "Not authenticated"/handshake console errors.
   if (isAnonymous && CF_ACCESS_MODE && !standalone) {
-    return <LandingHomepage onEnter={() => navigate({ to: '/signin' })} />
+    let enteredOnce = false
+    try { enteredOnce = localStorage.getItem('megabyteOS_entered') === '1' } catch { /* storage blocked */ }
+    // Already dismissed once → the effect above is redirecting to /signin; don't flash the homepage.
+    if (enteredOnce) return null
+    // First visit: the full homepage first-view. "Enter the OS" persists the once-flag + goes to sign-in.
+    return <LandingHomepage onEnter={() => {
+      try { localStorage.setItem('megabyteOS_entered', '1') } catch { /* storage blocked */ }
+      navigate({ to: '/signin' })
+    }} />
   }
 
   // Non-Access mode only: not authenticated and not a public route — show the legacy login page.

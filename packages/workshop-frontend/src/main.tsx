@@ -195,3 +195,21 @@ root.render(
     </FrontendErrorBoundary>
   </StrictMode>
 )
+
+// Cross-fade the inline boot loader (index.html) into the mounted app (WS-11). React
+// has committed by the time this runs; a double-rAF guarantees the first paint is on
+// screen before we start the opacity fade, so the loader dissolves INTO the homepage
+// component rather than snapping away. Removed after the CSS transition completes; a
+// timeout fallback also removes it in case `transitionend` never fires (reduced-motion
+// shortens the transition but still fires). Guarded so it's a no-op if the node is absent.
+function dismissBootLoader(): void {
+  const loader = document.getElementById('boot-loader')
+  if (!loader) return
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    loader.classList.add('boot--leaving')
+    const remove = () => loader.remove()
+    loader.addEventListener('transitionend', remove, { once: true })
+    setTimeout(remove, 900) // fallback: outlives the 500ms fade
+  }))
+}
+dismissBootLoader()

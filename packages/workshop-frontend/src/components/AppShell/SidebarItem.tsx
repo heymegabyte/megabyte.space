@@ -49,8 +49,11 @@ export default function SidebarItem({
       title={collapsed ? label : undefined}
       className={[
         'group relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] leading-[18px] tracking-[-0.25px] transition-colors',
+        // Active row carries a glowing cyan left-accent rail (Megabyte brand
+        // emphasis) + the cyan icon below — so the current surface reads at a
+        // glance instead of the near-invisible neutral fill alone.
         isActive
-          ? 'bg-kumo-fill font-medium text-kumo-strong'
+          ? "bg-kumo-fill font-medium text-kumo-strong before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-kumo-brand before:shadow-[0_0_10px_var(--color-kumo-brand)] before:content-['']"
           : 'font-normal text-kumo-default hover:bg-kumo-tint',
       ].join(' ')}
     >

@@ -836,11 +836,18 @@ export default {
 
       let accessPayload: JWTPayload | undefined;
 
-      // Fail-closed: enforce auth whenever EITHER Access mode (CF_ACCESS_AUD) OR Better-Auth-authz
-      // mode (BA_ALLOWED_EMAILS — set once the Access edge gate is relaxed) is configured. Gating on
-      // CF_ACCESS_AUD alone would skip ALL auth if that var were ever unset, and post-relax it is the
-      // SOLE gate — its absence would expose the whole OS to anonymous traffic. (security review
-      // fire-56, CWE-306.)
+      // BA-4a (auth-on-ACTION): the `/api` cap'n-web connection is now ANONYMOUS-OPEN. We no longer
+      // refuse the connection when there's no auth — we resolve an IDENTITY if one is present and
+      // leave `accessPayload` undefined otherwise. The connection still gets a PublicApiImpl either
+      // way; the authenticated surface (AuthenticatedApiImpl + the user DO) is reached ONLY through
+      // PublicApi.authenticate*/a stored token, which still require a real identity. So an anonymous
+      // same-origin shell can connect and call the public methods, while any user-private operation
+      // still demands a session. This is the directive: "take you directly to the UI anonymously,
+      // prompt sign-in only when a protected action runs." (Supersedes the fail-closed 403 gate.)
+      //
+      // CSRF is still enforced unconditionally when any auth mode is configured: an anonymous
+      // SAME-ORIGIN shell passes the Origin check; a cross-origin caller is still refused so it can
+      // never ride an ambient Access JWT / BA cookie into an authenticated connection.
       const allowRaw = (env as { BA_ALLOWED_EMAILS?: string }).BA_ALLOWED_EMAILS;
       if (env.CF_ACCESS_AUD || allowRaw) {
         if (req.headers.get("Origin") !== url.origin) {
@@ -851,23 +858,25 @@ export default {
         if (payload?.email) {
           accessPayload = payload;
         } else {
-          // BA-3 (Better Auth dual-accept): no valid Access JWT ⇒ fall back to a Better Auth
-          // session. This becomes the live human auth path once the OS is served without the
-          // Access edge gate; dark until then (every request still carries an Access JWT while
-          // Access fronts the OS). Same email identity as Access ⇒ identical workspace.
+          // BA-3 (Better Auth dual-accept): no valid Access JWT ⇒ try a Better Auth session. This is
+          // the live human auth path once the OS is served without the Access edge gate. Same email
+          // identity as Access ⇒ identical workspace.
           const baEmail = await verifyBetterAuthSession(req);
-          if (!baEmail) {
-            return new Response(payload ? "Access JWT didn't specify email address." : "Invalid CF access JWT.", { status: 403 });
+          if (baEmail) {
+            // BA-5: a Better Auth session authorizes the OS ONLY for allowlisted operator emails
+            // (BA_ALLOWED_EMAILS — the same set the Access "Admins" policy allowed) when the
+            // allowlist is set; unset ⇒ any verified BA session. A disallowed email simply does NOT
+            // get an identity (accessPayload stays undefined) — the connection is still anonymous,
+            // NOT refused, so a non-operator still reaches the public UI and is prompted to sign in
+            // for anything protected. Self-service signup can't widen the OS.
+            const allow = allowRaw ? allowRaw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean) : [];
+            if (allow.length === 0 || allow.includes(baEmail.toLowerCase())) {
+              accessPayload = { email: baEmail } as JWTPayload;
+            }
           }
-          // BA-5: preserve the exact Access authorization boundary once the Access edge gate is
-          // relaxed. A Better Auth session authorizes the OS ONLY for allowlisted operator emails
-          // (BA_ALLOWED_EMAILS — the same set the Access "Admins" policy allowed). Unset ⇒ accept
-          // any valid BA session (pre-relax BA-3 behavior). Self-service signup can't widen the OS.
-          const allow = allowRaw ? allowRaw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean) : [];
-          if (allow.length > 0 && !allow.includes(baEmail.toLowerCase())) {
-            return new Response("Not authorized for this instance.", { status: 403 });
-          }
-          accessPayload = { email: baEmail } as JWTPayload;
+          // No valid Access JWT AND no authorized BA session ⇒ accessPayload stays undefined: the
+          // caller connects ANONYMOUSLY rather than being refused (BA-4a). authenticateFromCfAccess()
+          // will throw notAuthenticatedWithAccess if they try to claim an identity without one.
         }
       }
 

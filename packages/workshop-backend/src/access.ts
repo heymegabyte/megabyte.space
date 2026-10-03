@@ -65,8 +65,12 @@ export async function verifyBetterAuthSession(
       headers: { cookie, accept: "application/json" },
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { user?: { email?: string } } | null;
+    const data = (await res.json()) as { user?: { email?: string; emailVerified?: boolean } } | null;
     const email = data?.user?.email;
+    // Defense-in-depth behind BA_ALLOWED_EMAILS: a Better Auth session authorizes the OS only when the
+    // account's email is VERIFIED, so an unverified self-service signup can never authorize even if its
+    // address were somehow added to the allowlist. (security review fire-56, CWE-345.)
+    if (data?.user?.emailVerified !== true) return null;
     return typeof email === "string" && email.length > 0 ? email : null;
   } catch {
     return null;

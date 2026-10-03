@@ -836,7 +836,13 @@ export default {
 
       let accessPayload: JWTPayload | undefined;
 
-      if (env.CF_ACCESS_AUD) {
+      // Fail-closed: enforce auth whenever EITHER Access mode (CF_ACCESS_AUD) OR Better-Auth-authz
+      // mode (BA_ALLOWED_EMAILS — set once the Access edge gate is relaxed) is configured. Gating on
+      // CF_ACCESS_AUD alone would skip ALL auth if that var were ever unset, and post-relax it is the
+      // SOLE gate — its absence would expose the whole OS to anonymous traffic. (security review
+      // fire-56, CWE-306.)
+      const allowRaw = (env as { BA_ALLOWED_EMAILS?: string }).BA_ALLOWED_EMAILS;
+      if (env.CF_ACCESS_AUD || allowRaw) {
         if (req.headers.get("Origin") !== url.origin) {
           return new Response("Cross-origin API access not allowed.", { status: 403 });
         }
@@ -857,7 +863,6 @@ export default {
           // relaxed. A Better Auth session authorizes the OS ONLY for allowlisted operator emails
           // (BA_ALLOWED_EMAILS — the same set the Access "Admins" policy allowed). Unset ⇒ accept
           // any valid BA session (pre-relax BA-3 behavior). Self-service signup can't widen the OS.
-          const allowRaw = (env as { BA_ALLOWED_EMAILS?: string }).BA_ALLOWED_EMAILS;
           const allow = allowRaw ? allowRaw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean) : [];
           if (allow.length > 0 && !allow.includes(baEmail.toLowerCase())) {
             return new Response("Not authorized for this instance.", { status: 403 });

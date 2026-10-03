@@ -15,18 +15,23 @@
   ],
 
   // The router owns the public origin for customer instances, so it serves the frontend.
-  // `run_worker_first` keeps API and gatekeeper prefixes on the worker; everything else falls
-  // through to static assets with SPA fallback.
+  // `run_worker_first` runs the worker for EVERY HTML navigation (`/*`) so the BA-4 auth-on-action
+  // edge gate (src/index.ts) can intercept anonymous navs once the Cloudflare Access edge gate is
+  // relaxed; only hashed assets (`/assets/*`) bypass the worker and are served straight from the
+  // asset layer. Without `/*` the asset layer serves index.html for `/` WITHOUT invoking the worker,
+  // so the gate silently never fires (the asset-layer-bypasses-worker class — megabyte.space CLAUDE.md
+  // § Gotchas). The worker routes `/api`, `/blueprint-screenshot` and `/gatekeeper/*` internally
+  // (src/index.ts), so explicit positive entries for them are REDUNDANT under `/*` — wrangler ≥4.120
+  // rejects the deploy with "rule '/*' makes it redundant", so the list is intentionally just
+  // `/*` + `!/assets/*`. Do NOT re-add the per-prefix positives. Non-nav root files (favicon.svg)
+  // still resolve via the worker's `env.ASSETS.fetch` fall-through.
   "assets": {
     "directory": "../workshop-frontend/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": [
-      "/api",
-      "/api/*",
-      "/blueprint-screenshot",
-      "/blueprint-screenshot/*",
-      "/gatekeeper/*"
+      "/*",
+      "!/assets/*"
     ]
   },
 

@@ -48,17 +48,22 @@ export default {
 
     // BA-4 (auth-on-action edge gate): once the OS is served WITHOUT the Cloudflare Access edge
     // gate, redirect anonymous HTML navigations to our Better Auth sign-in on megabyte.space.
-    // EXEMPT (so this is DARK while Access is in front — incl. the service token, which carries an
-    // Access JWT): requests with a CF Access JWT, requests already carrying a Better Auth session
-    // cookie (.megabyte.space), and /api + asset + non-navigation requests (handled above / below).
-    // Flag-gated by BA_GATE so it ships INERT and is flipped on at the relax.
+    // EXEMPT (so this is DARK while Access is in front, AND keeps automation working after the relax):
+    //   - a CF Access JWT  — present while Access fronts the OS;
+    //   - a Better Auth session cookie (.megabyte.space) — a signed-in human;
+    //   - a CF-Access-Client-Id header — the E2E service token / WARP automation. Post-relax the Access
+    //     Bypass policy injects NO JWT, so the automation path is recognized by its own header instead;
+    //   - /api + asset + non-navigation requests (handled above / below).
+    // This gate is UX-only (shell vs /signin); the real boundary is /api (backend dual-accept), so a
+    // forged CF-Access-Client-Id buys only the static shell, never data. Flag-gated by BA_GATE.
     if (env.BA_GATE === "1" && env.ASSETS) {
       const accept = req.headers.get("accept") || "";
       const dest = req.headers.get("sec-fetch-dest") || "";
       const isHtmlNav = dest === "document" || (dest === "" && accept.includes("text/html"));
       const hasAccessJwt = !!req.headers.get("cf-access-jwt-assertion");
       const hasBaSession = (req.headers.get("cookie") || "").includes("better-auth.session_token");
-      if (isHtmlNav && !hasAccessJwt && !hasBaSession) {
+      const hasServiceToken = !!req.headers.get("cf-access-client-id");
+      if (isHtmlNav && !hasAccessJwt && !hasBaSession && !hasServiceToken) {
         return Response.redirect("https://megabyte.space/signin", 302);
       }
     }

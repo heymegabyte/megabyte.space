@@ -50,8 +50,22 @@ export function useAuth(publicApi: RpcStub<PublicApi>) {
     let cancelled = false
     authenticatedApi.whoami().then((info) => {
       // Only a real user account names a person: for a gadget author `id` is its owner's id.
-      if (!cancelled && info.type === 'user') setReportedUserId(info.id)
-    }).catch(() => {})
+      if (cancelled) return
+      try { sessionStorage.removeItem('ba-auth-retry') } catch { /* private mode */ }
+      if (info.type === 'user') setReportedUserId(info.id)
+    }).catch(() => {
+      // BA-4 (auth-on-action): the authenticated session couldn't be established. With the
+      // Cloudflare Access edge gate in FRONT of the OS this never happens (the browser always
+      // carries an Access JWT) — so this is DARK today. Once the OS is served WITHOUT Access,
+      // a failure here means the visitor is signed out → send them to our Better Auth sign-in
+      // on megabyte.space. A one-shot guard stops a loop if sign-in doesn't take.
+      if (cancelled || !CF_ACCESS_MODE) return
+      try {
+        if (sessionStorage.getItem('ba-auth-retry')) return
+        sessionStorage.setItem('ba-auth-retry', '1')
+      } catch { /* private mode — proceed without the guard */ }
+      window.location.href = 'https://megabyte.space/signin'
+    })
     return () => { cancelled = true }
   }, [authState.authenticatedApi])
 

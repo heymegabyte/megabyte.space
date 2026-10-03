@@ -20,6 +20,10 @@ export interface Env {
   GATEKEEPER_EMAIL?: Service<EmailEntrypoint>;
   /** BA-4 flip flag: "1" ⇒ redirect anonymous HTML navs to Better Auth /signin. Unset ⇒ inert (dark). */
   BA_GATE?: string;
+  /** Better Auth rail (WS-11 P1): service binding to the isolated megabyte-auth worker. */
+  AUTH?: Fetcher;
+  /** "1" ⇒ forward /api/auth/* to AUTH (baked-in Better Auth). Unset ⇒ /api/auth/* falls to workshop. */
+  BETTER_AUTH?: string;
   [key: string]: unknown;
 }
 
@@ -34,6 +38,14 @@ export default {
       if (url.pathname === prefix || url.pathname.startsWith(prefix + "/")) {
         return (env[key] as Fetcher).fetch(req);
       }
+    }
+
+    // Better Auth rail (WS-11 P1): forward /api/auth/* to the isolated megabyte-auth worker so Better
+    // Auth is baked into whatever hostname this router owns (os.megabyte.space now; megabyte.space after
+    // the apex move). MUST precede the /api → workshop check (/api/auth is a sub-path of /api). Mirrors
+    // packages/home/worker.ts; flag-gated by BETTER_AUTH so it ships only when the AUTH binding exists.
+    if (env.BETTER_AUTH === "1" && env.AUTH && url.pathname.startsWith("/api/auth/")) {
+      return env.AUTH.fetch(req);
     }
 
     if (url.pathname === "/api" || url.pathname.startsWith("/api/") ||

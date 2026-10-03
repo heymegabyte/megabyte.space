@@ -853,6 +853,15 @@ export default {
           if (!baEmail) {
             return new Response(payload ? "Access JWT didn't specify email address." : "Invalid CF access JWT.", { status: 403 });
           }
+          // BA-5: preserve the exact Access authorization boundary once the Access edge gate is
+          // relaxed. A Better Auth session authorizes the OS ONLY for allowlisted operator emails
+          // (BA_ALLOWED_EMAILS — the same set the Access "Admins" policy allowed). Unset ⇒ accept
+          // any valid BA session (pre-relax BA-3 behavior). Self-service signup can't widen the OS.
+          const allowRaw = (env as { BA_ALLOWED_EMAILS?: string }).BA_ALLOWED_EMAILS;
+          const allow = allowRaw ? allowRaw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean) : [];
+          if (allow.length > 0 && !allow.includes(baEmail.toLowerCase())) {
+            return new Response("Not authorized for this instance.", { status: 403 });
+          }
           accessPayload = { email: baEmail } as JWTPayload;
         }
       }

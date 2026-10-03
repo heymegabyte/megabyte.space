@@ -75,7 +75,11 @@ export default {
       const hasAccessJwt = !!req.headers.get("cf-access-jwt-assertion");
       const hasBaSession = (req.headers.get("cookie") || "").includes("better-auth.session_token");
       const hasServiceToken = !!req.headers.get("cf-access-client-id");
-      if (isHtmlNav && !hasAccessJwt && !hasBaSession && !hasServiceToken) {
+      // Exempt the auth pages themselves: redirecting /signin → /signin loops (at the apex, same
+      // host), and anonymous visitors MUST reach the sign-in page. (Hashed assets are already exempt
+      // via run_worker_first "!/assets/*".)
+      const isAuthPage = url.pathname === "/signin" || url.pathname === "/signup";
+      if (isHtmlNav && !isAuthPage && !hasAccessJwt && !hasBaSession && !hasServiceToken) {
         return Response.redirect("https://megabyte.space/signin", 302);
       }
     }

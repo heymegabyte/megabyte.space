@@ -46,3 +46,29 @@ export async function accessRateLimitKey(payload: JWTPayload): Promise<string | 
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload.email));
   return `access-email:${new Uint8Array(digest).toHex()}`;
 }
+
+/**
+ * BA-3 (Better Auth dual-accept): validate a Better Auth session by asking the auth rail
+ * (megabyte.space/api/auth) who the request's cookie belongs to, and return the verified
+ * email — or null. A public subrequest (no service binding). This is the auth path that
+ * replaces the Cloudflare Access JWT once the OS is reachable without the Access edge gate.
+ * Keyed to the SAME email identity as Access, so a user's workspace is identical either way.
+ */
+export async function verifyBetterAuthSession(
+  request: Request,
+  authBaseUrl = "https://megabyte.space",
+): Promise<string | null> {
+  const cookie = request.headers.get("cookie");
+  if (!cookie || !cookie.includes("better-auth.session_token")) return null;
+  try {
+    const res = await fetch(`${authBaseUrl}/api/auth/get-session`, {
+      headers: { cookie, accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { user?: { email?: string } } | null;
+    const email = data?.user?.email;
+    return typeof email === "string" && email.length > 0 ? email : null;
+  } catch {
+    return null;
+  }
+}

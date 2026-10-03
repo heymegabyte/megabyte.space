@@ -24,7 +24,7 @@ import { ExternalMessageGateway } from "./external-message-gateway";
 import { RpcStub as NativeRpcStub } from "cloudflare:workers";
 import { recordAnalytics } from "./analytics";
 import { handleClientErrorRequest } from "./client-errors.js";
-import { verifyCfAccessJwt } from "./access.js";
+import { verifyCfAccessJwt, verifyBetterAuthSession } from "./access.js";
 import { resolveUiFeatureFlags } from "./feature-flags";
 import { serveSiteLogo, SITE_LOGO_PATH } from "./site-logo.js";
 import { createWorkshopLogger } from "./observability";
@@ -842,13 +842,19 @@ export default {
         }
 
         const payload = await verifyCfAccessJwt(req, env);
-        if (!payload) return new Response("Invalid CF access JWT.", { status: 403 });
-
-        if (!payload.email) {
-          return new Response("Access JWT didn't specify email address.", { status: 403 });
+        if (payload?.email) {
+          accessPayload = payload;
+        } else {
+          // BA-3 (Better Auth dual-accept): no valid Access JWT ⇒ fall back to a Better Auth
+          // session. This becomes the live human auth path once the OS is served without the
+          // Access edge gate; dark until then (every request still carries an Access JWT while
+          // Access fronts the OS). Same email identity as Access ⇒ identical workspace.
+          const baEmail = await verifyBetterAuthSession(req);
+          if (!baEmail) {
+            return new Response(payload ? "Access JWT didn't specify email address." : "Invalid CF access JWT.", { status: 403 });
+          }
+          accessPayload = { email: baEmail } as JWTPayload;
         }
-
-        accessPayload = payload;
       }
 
       // HACK: Implement `abortSession` callback by closing the websocket.

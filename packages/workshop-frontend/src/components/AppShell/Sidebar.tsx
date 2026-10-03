@@ -3,6 +3,7 @@ import {
   Blueprint,
   BookOpen,
   Compass,
+  Cube,
   Hexagon,
   House,
   MagnifyingGlass,
@@ -13,6 +14,7 @@ import {
 import { useSiteName } from '../../ServerConfigContext'
 import SiteLogo from '../SiteLogo'
 import { useGatekeeperApps } from '../../useGatekeeperApps'
+import { useUiFeatureFlag } from '../../FeatureFlagsContext'
 import { openCommandPalette } from './commandPaletteBus'
 import SidebarItem from './SidebarItem'
 import {
@@ -46,6 +48,9 @@ export default function Sidebar({
   // and is connected / enabled for everyone). Disabled or not-yet-connected ones aren't returned, so
   // they simply don't appear. The set is fully dynamic — no gatekeeper is hardcoded.
   const gatekeeperApps = useGatekeeperApps()
+  // The Models catalog nav row only appears when its flag is on — never a dead link to a route that
+  // would render "not available" (per the embarrassingly-easy-to-use never-doomed-control rule).
+  const { enabled: modelCatalogEnabled } = useUiFeatureFlag('model-catalog')
 
   return (
     <aside
@@ -186,6 +191,14 @@ export default function Sidebar({
               icon={<Compass size={14} weight="regular" />}
               collapsed={collapsed}
             />
+            {modelCatalogEnabled && (
+              <SidebarItem
+                to="/models"
+                label="Models"
+                icon={<Cube size={14} weight="regular" />}
+                collapsed={collapsed}
+              />
+            )}
           </nav>
 
           {/* Workspace tools: search. Pinned so it's always reachable. */}

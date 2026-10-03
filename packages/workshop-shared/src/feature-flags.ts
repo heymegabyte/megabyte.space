@@ -6,8 +6,9 @@ type UiFeatureFlagDefinition = {
 
 /** UI feature flags resolved by `workshop-backend` for `workshop-frontend`. */
 export const UI_FEATURE_FLAGS = [
-  // Replace this placeholder with the first real feature flag.
-  { key: "placeholder-flag", dev: false, default: false },
+  // The AI model catalog route (/models). dev:true = visible in local dev; default:false = dark on
+  // prod until promoted via Flagship/admin. First real feature flag (projectsites-absorption slice).
+  { key: "model-catalog", dev: true, default: false },
 ] as const satisfies readonly UiFeatureFlagDefinition[];
 
 type UiFeatureFlag = (typeof UI_FEATURE_FLAGS)[number];

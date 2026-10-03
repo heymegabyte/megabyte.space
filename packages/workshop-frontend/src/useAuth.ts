@@ -5,29 +5,6 @@ import { setReportedUserId } from './errorReporting'
 
 const CF_ACCESS_MODE = import.meta.env.VITE_CF_ACCESS_MODE === 'true'
 
-// BA-4b (auth-on-ACTION): where the Better Auth sign-in surface lives. The OS loads anonymously;
-// when a PROTECTED action needs an identity we send the user here, and after sign-in the
-// `.megabyte.space`-scoped Better Auth cookie authenticates the reconnect back on os.megabyte.space.
-const SIGN_IN_URL = 'https://megabyte.space/signin'
-
-/**
- * Send the user to the Better Auth sign-in surface for an auth-on-action prompt, returning to the
- * current OS location afterwards. Full-page navigation (not an SPA route) because sign-in lives on
- * the apex origin; the `returnTo` is same-origin only so it can't be weaponised as an open redirect.
- */
-export function redirectToSignIn(returnTo: string = window.location.href): void {
-  let safeReturn = window.location.href
-  try {
-    const url = new URL(returnTo, window.location.href)
-    if (url.origin === window.location.origin) safeReturn = url.href
-  } catch {
-    // keep the current-location default
-  }
-  window.location.assign(`${SIGN_IN_URL}?returnTo=${encodeURIComponent(safeReturn)}`)
-}
-
-export { SIGN_IN_URL }
-
 interface AuthState {
   token: string | null
   authenticatedApi: RpcStub<AuthenticatedApi> | null
@@ -82,10 +59,6 @@ export function useAuth(publicApi: RpcStub<PublicApi>) {
     if (CF_ACCESS_MODE) {
       authenticateWithCfAccess()
     } else {
-      // BA-4b (auth-on-ACTION): render ANONYMOUSLY by default. Only a previously-stored token
-      // re-authenticates on boot; with no token we drop isLoading and show the OS unauthenticated
-      // (no stub, no login wall) — sign-in is prompted later, on a protected action, via
-      // redirectToSignIn(). This is the non-CF_ACCESS_MODE path the deploy build now selects.
       const storedToken = localStorage.getItem('authToken')
       if (storedToken) {
         authenticateWithToken(storedToken)
@@ -173,22 +146,10 @@ export function useAuth(publicApi: RpcStub<PublicApi>) {
     localStorage.removeItem('authToken')
   }
 
-  // BA-4b: the auth-on-action trigger. A protected action calls this when there's no identity yet;
-  // in CF_ACCESS_MODE the login handshake is the browser's, so fall back to a reload that lets the
-  // Access flow run. Otherwise send the user to the Better Auth sign-in surface and return here.
-  const requireSignIn = (returnTo?: string) => {
-    if (CF_ACCESS_MODE) {
-      window.location.reload()
-      return
-    }
-    redirectToSignIn(returnTo)
-  }
-
   return {
     ...authState,
     login,
     logout,
-    requireSignIn,
     isAuthenticated: !!authState.authenticatedApi
   }
 }

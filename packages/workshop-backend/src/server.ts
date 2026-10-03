@@ -836,13 +836,22 @@ export default {
 
       let accessPayload: JWTPayload | undefined;
 
-      // Fail-closed: enforce auth whenever EITHER Access mode (CF_ACCESS_AUD) OR Better-Auth-authz
-      // mode (BA_ALLOWED_EMAILS — set once the Access edge gate is relaxed) is configured. Gating on
-      // CF_ACCESS_AUD alone would skip ALL auth if that var were ever unset, and post-relax it is the
-      // SOLE gate — its absence would expose the whole OS to anonymous traffic. (security review
-      // fire-56, CWE-306.)
+      // BA-4a (anonymous preview + auth-on-action): the capnweb connection is establishable
+      // ANONYMOUSLY — `accessPayload` stays undefined and PublicApiImpl is served with no identity.
+      // This is SAFE because the connection only grants the PublicApi surface (deployment config,
+      // public blueprints, the sign-in handshake); the per-user AuthenticatedApi is reachable ONLY
+      // via authenticate*()/a userId, each of which still proves identity. An authenticated identity
+      // is attached when the request carries one (valid Access JWT, or an allowlisted Better Auth
+      // session), so a signed-in user reaches the full OS exactly as before — but its ABSENCE no
+      // longer 403s the whole connection, so an anonymous visitor loads the shell for preview instead
+      // of a console-erroring dead handshake. The real authorization boundary therefore lives on each
+      // AuthenticatedApi op (native user session + BA_ALLOWED_EMAILS), not on the connection.
+      // (BA-4a; supersedes the fail-closed connection gate from security review fire-56 — anonymous
+      // PublicApi is the OS's native design, re-enabled here.)
       const allowRaw = (env as { BA_ALLOWED_EMAILS?: string }).BA_ALLOWED_EMAILS;
       if (env.CF_ACCESS_AUD || allowRaw) {
+        // The CSRF guard still applies to EVERY connection (anonymous included): a websocket/batch
+        // RPC endpoint must only be driven from our own origin.
         if (req.headers.get("Origin") !== url.origin) {
           return new Response("Cross-origin API access not allowed.", { status: 403 });
         }
@@ -851,23 +860,25 @@ export default {
         if (payload?.email) {
           accessPayload = payload;
         } else {
-          // BA-3 (Better Auth dual-accept): no valid Access JWT ⇒ fall back to a Better Auth
-          // session. This becomes the live human auth path once the OS is served without the
-          // Access edge gate; dark until then (every request still carries an Access JWT while
-          // Access fronts the OS). Same email identity as Access ⇒ identical workspace.
+          // BA-3 (Better Auth dual-accept): no valid Access JWT ⇒ try a Better Auth session. This is
+          // the live human auth path now the OS is reachable without the Access edge gate (BA-5).
+          // Same email identity as Access ⇒ identical workspace.
           const baEmail = await verifyBetterAuthSession(req);
-          if (!baEmail) {
-            return new Response(payload ? "Access JWT didn't specify email address." : "Invalid CF access JWT.", { status: 403 });
+          if (baEmail) {
+            // BA-5: preserve the exact Access authorization boundary. A Better Auth session
+            // authorizes the OS ONLY for allowlisted operator emails (BA_ALLOWED_EMAILS — the same
+            // set the Access "Admins" policy allowed). Unset ⇒ accept any valid BA session (pre-relax
+            // BA-3 behavior). Self-service signup can't widen the OS. A NON-allowlisted session gets
+            // an ANONYMOUS connection (accessPayload stays undefined), NOT a 403 — the preview shell
+            // still loads; any AuthenticatedApi op then returns a typed auth-required error.
+            const allow = allowRaw ? allowRaw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean) : [];
+            if (allow.length === 0 || allow.includes(baEmail.toLowerCase())) {
+              accessPayload = { email: baEmail } as JWTPayload;
+            }
           }
-          // BA-5: preserve the exact Access authorization boundary once the Access edge gate is
-          // relaxed. A Better Auth session authorizes the OS ONLY for allowlisted operator emails
-          // (BA_ALLOWED_EMAILS — the same set the Access "Admins" policy allowed). Unset ⇒ accept
-          // any valid BA session (pre-relax BA-3 behavior). Self-service signup can't widen the OS.
-          const allow = allowRaw ? allowRaw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean) : [];
-          if (allow.length > 0 && !allow.includes(baEmail.toLowerCase())) {
-            return new Response("Not authorized for this instance.", { status: 403 });
-          }
-          accessPayload = { email: baEmail } as JWTPayload;
+          // No valid Access JWT AND no (allowlisted) Better Auth session ⇒ leave accessPayload
+          // undefined and fall through to an ANONYMOUS PublicApiImpl (not a 403). authenticateFrom-
+          // CfAccess()/authenticate() still throw an auth error if an anonymous client calls them.
         }
       }
 

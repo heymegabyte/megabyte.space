@@ -58,31 +58,16 @@ export default {
     // `/gatekeeper/<name>/oauth` (handled by the loop above) — there are no backend /auth
     // callbacks.
 
-    // BA-4 (auth-on-action edge gate): once the OS is served WITHOUT the Cloudflare Access edge
-    // gate, redirect anonymous HTML navigations to our Better Auth sign-in on megabyte.space.
-    // EXEMPT (so this is DARK while Access is in front, AND keeps automation working after the relax):
-    //   - a CF Access JWT  — present while Access fronts the OS;
-    //   - a Better Auth session cookie (.megabyte.space) — a signed-in human;
-    //   - a CF-Access-Client-Id header — the E2E service token / WARP automation. Post-relax the Access
-    //     Bypass policy injects NO JWT, so the automation path is recognized by its own header instead;
-    //   - /api + asset + non-navigation requests (handled above / below).
-    // This gate is UX-only (shell vs /signin); the real boundary is /api (backend dual-accept), so a
-    // forged CF-Access-Client-Id buys only the static shell, never data. Flag-gated by BA_GATE.
-    if (env.BA_GATE === "1" && env.ASSETS) {
-      const accept = req.headers.get("accept") || "";
-      const dest = req.headers.get("sec-fetch-dest") || "";
-      const isHtmlNav = dest === "document" || (dest === "" && accept.includes("text/html"));
-      const hasAccessJwt = !!req.headers.get("cf-access-jwt-assertion");
-      const hasBaSession = (req.headers.get("cookie") || "").includes("better-auth.session_token");
-      const hasServiceToken = !!req.headers.get("cf-access-client-id");
-      // Exempt the auth pages themselves: redirecting /signin → /signin loops (at the apex, same
-      // host), and anonymous visitors MUST reach the sign-in page. (Hashed assets are already exempt
-      // via run_worker_first "!/assets/*".)
-      const isAuthPage = url.pathname === "/signin" || url.pathname === "/signup";
-      if (isHtmlNav && !isAuthPage && !hasAccessJwt && !hasBaSession && !hasServiceToken) {
-        return Response.redirect("https://megabyte.space/signin", 302);
-      }
-    }
+    // BA-4 (anonymous preview + auth-on-action): the OS shell now LOADS for anonymous visitors —
+    // the frontend renders a limited preview (the Megabyte OS landing) and prompts our Better Auth
+    // /signin only when a protected action is taken (BA-4b). So the router must NOT 302 an anonymous
+    // HTML navigation to /signin anymore — that would deny the preview Brian asked for. The real
+    // authorization boundary is /api (backend dual-accept + BA_ALLOWED_EMAILS, BA-4a): an anonymous
+    // connection gets only the PublicApi surface, never per-user data. BA_GATE is therefore inert for
+    // navigations and retained ONLY as a kill-switch — flip it off and nothing changes (the gate
+    // already does nothing); the flag is kept so the historical rollback runbook still resolves.
+    // (Supersedes BA-5's auth-on-NAVIGATION redirect: anon → shell preview, not anon → /signin.)
+    void env.BA_GATE;
 
     if (env.ASSETS) {
       return env.ASSETS.fetch(req);

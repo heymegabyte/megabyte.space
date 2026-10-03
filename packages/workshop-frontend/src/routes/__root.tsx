@@ -1,6 +1,6 @@
 import { logRpcFailure } from '../rpcErrors'
 import { useState, useEffect } from 'react'
-import { createRootRoute, Outlet, useRouterState } from '@tanstack/react-router'
+import { createRootRoute, Outlet, useRouterState, useNavigate } from '@tanstack/react-router'
 import { TooltipProvider, Toasty } from '@cloudflare/kumo'
 import { RpcStub } from 'capnweb'
 import { AuthenticatedApi } from '@gadgets/workshop-shared/api'
@@ -23,8 +23,9 @@ export const Route = createRootRoute({
 function RootComponent() {
   const rpcStub = useRpcStub()
   const connectionLost = useConnectionLost()
-  const { isAuthenticated, authenticatedApi, isLoading, error, logout, login } = useAuth(rpcStub)
+  const { isAuthenticated, isAnonymous, authenticatedApi, isLoading, error, logout, login } = useAuth(rpcStub)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const navigate = useNavigate()
 
   // When authenticatedApi becomes available, the connection is proven alive.
   useEffect(() => {
@@ -77,17 +78,18 @@ function RootComponent() {
     )
   }
 
-  // CF Access mode: show spinner while pipelined auth resolves
-  if (!isAuthenticated && CF_ACCESS_MODE && !standalone) {
-    return (
-      <div className="min-h-screen flex items-center justify-center flex-col gap-4 bg-kumo-base">
-        <div className="w-8 h-8 border-2 border-kumo-brand border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-kumo-subtle">Authenticating...</p>
-      </div>
-    )
+  // BA-4b (anonymous preview + auth-on-action): once the auth probe settles with no session, an
+  // anonymous visitor on a protected route gets the preview shell — the Megabyte OS landing — NOT
+  // a login wall and NOT an endless "Authenticating…" spinner. "Enter the OS" (or Esc/Skip) routes
+  // to our Better Auth /signin: the protected action that prompts sign-in. A signed-in user never
+  // reaches here (isAuthenticated is true), so this is strictly the anonymous path. Rendering the
+  // splash fires ZERO authed RPC, so there are no "Not authenticated"/handshake console errors.
+  if (isAnonymous && CF_ACCESS_MODE && !standalone) {
+    return <LandingHomepage onEnter={() => navigate({ to: '/signin' })} />
   }
 
-  // Not authenticated and not a public route — show login
+  // Non-Access mode only: not authenticated and not a public route — show the legacy login page.
+  // (In Access/BA mode the anonymous case is handled by the preview above; this never fires there.)
   if (!isAuthenticated && !standalone) {
     return <LoginPage rpcStub={rpcStub} onLoginSuccess={handleLoginSuccess} />
   }

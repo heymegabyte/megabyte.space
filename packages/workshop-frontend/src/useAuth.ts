@@ -14,6 +14,30 @@ interface AuthState {
 
 export { CF_ACCESS_MODE }
 
+/**
+ * BA-4b: is there a Better Auth session on this origin? The OS is served without the Cloudflare
+ * Access edge gate (BA-5), so the browser no longer injects an Access JWT — a signed-in human is
+ * recognised by their Better Auth cookie instead. We ask the auth rail (same-origin
+ * `/api/auth/get-session`, forwarded by the OS router to the megabyte-auth worker) whether this
+ * request carries a session. Returns true only for a real user; any error / anonymous ⇒ false, so
+ * an anonymous visitor NEVER fires an authed RPC (no "Not authenticated"/handshake console errors)
+ * and instead gets the preview shell. The capnweb `authenticateFromCfAccess()` the frontend calls
+ * when this is true succeeds because the backend resolves the same BA cookie into its identity.
+ */
+async function hasBetterAuthSession(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/auth/get-session', {
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (!res.ok) return false
+    const data = (await res.json().catch(() => null)) as { user?: { email?: string } } | null
+    return !!data?.user?.email
+  } catch {
+    return false
+  }
+}
+
 export function useAuth(publicApi: RpcStub<PublicApi>) {
   const [authState, setAuthState] = useState<AuthState>({
     token: null,
@@ -57,7 +81,26 @@ export function useAuth(publicApi: RpcStub<PublicApi>) {
 
   useEffect(() => {
     if (CF_ACCESS_MODE) {
-      authenticateWithCfAccess()
+      // BA-4b (anonymous preview + auth-on-action): only authenticate when a session is actually
+      // present. Probe the Better Auth rail first; a signed-in human (or, transitionally, an Access
+      // JWT that the backend sees — its session endpoint still answers for allowlisted operators)
+      // gets authenticated into the full OS, while an anonymous visitor settles to isLoading:false
+      // with no authenticatedApi — the preview shell, with ZERO authed RPC and no console errors.
+      // (Previously this called authenticateFromCfAccess() unconditionally, which threw
+      // "Not authenticated with Access" + failed the capnweb handshake for every anonymous load.)
+      let cancelled = false
+      hasBetterAuthSession().then((signedIn) => {
+        if (cancelled) return
+        if (signedIn) {
+          authenticateWithCfAccess()
+        } else {
+          setAuthState(prev => ({ ...prev, isLoading: false }))
+        }
+      })
+      return () => {
+        cancelled = true
+        authenticatedApiRef.current?.[Symbol.dispose]()
+      }
     } else {
       const storedToken = localStorage.getItem('authToken')
       if (storedToken) {
@@ -150,6 +193,9 @@ export function useAuth(publicApi: RpcStub<PublicApi>) {
     ...authState,
     login,
     logout,
-    isAuthenticated: !!authState.authenticatedApi
+    isAuthenticated: !!authState.authenticatedApi,
+    // BA-4b: settled with no session — render the anonymous preview shell (not a spinner, not a
+    // login wall). True only once the auth probe has resolved to "no session" and nothing errored.
+    isAnonymous: !authState.isLoading && !authState.authenticatedApi && !authState.error
   }
 }

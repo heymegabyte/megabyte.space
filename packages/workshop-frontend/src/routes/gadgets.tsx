@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Clock, CurrencyDollar, GridFour, PencilSimple, Star } from '@phosphor-icons/react'
+import { Clock, CurrencyDollar, GridFour, PencilSimple, Star, Trash } from '@phosphor-icons/react'
+import { useKumoToastManager } from '@cloudflare/kumo'
 import type { GadgetMetadataWithTimestamps } from '@gadgets/workshop-shared/api'
 import DataTable, { type DataTableColumn } from '../components/DataTable'
+import DeleteConfirmationDialog from '../components/DeleteConfirmationDialog'
 import { getGradient } from '../components/BlueprintCard'
 import { useAuthenticatedApi } from '../AuthContext'
 import { useUiFeatureFlag } from '../FeatureFlagsContext'
@@ -148,10 +150,12 @@ function EditableGadgetTitle({
   gadget: g,
   onRename,
   onTogglePin,
+  onDelete,
 }: {
   gadget: GadgetMetadataWithTimestamps
   onRename: (g: GadgetMetadataWithTimestamps, nextTitle: string) => void
   onTogglePin: (g: GadgetMetadataWithTimestamps) => void
+  onDelete: (g: GadgetMetadataWithTimestamps) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(g.title || '')
@@ -209,6 +213,14 @@ function EditableGadgetTitle({
           >
             <PencilSimple size={13} />
           </button>
+          <button
+            type="button"
+            onClick={() => onDelete(g)}
+            aria-label={`Delete ${g.title || 'workspace'}`}
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-kumo-inactive transition-colors hover:bg-kumo-fill hover:text-kumo-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-danger"
+          >
+            <Trash size={13} />
+          </button>
         </>
       )}
     </span>
@@ -219,12 +231,17 @@ function GadgetsRoute() {
   useDocumentTitle('Gadgets')
   const { enabled, loading: flagLoading } = useUiFeatureFlag('gadgets-table')
   const { authenticatedApi } = useAuthenticatedApi()
+  const toasts = useKumoToastManager()
 
   // The user's gadgets, fetched once on mount. Fails SOFT: a network/RPC error leaves a clear error
   // state, never a crash. `loading` covers the in-flight fetch; `loadError` the failure.
   const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  // Delete-confirm state — mirrors GadgetList: a trash click sets the target (opens the dialog);
+  // confirm runs the same owner→dismissShared / else openGadget().deleteSelf() flow.
+  const [deleteTarget, setDeleteTarget] = useState<GadgetMetadataWithTimestamps | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -287,13 +304,43 @@ function GadgetsRoute() {
     [authenticatedApi],
   )
 
+  // Delete: a trash click opens the confirm dialog; confirm runs the SAME flow as GadgetList
+  // (owner/shared → dismiss; otherwise openGadget().deleteSelf()), then drops the row + toasts.
+  const handleDelete = useCallback((g: GadgetMetadataWithTimestamps) => setDeleteTarget(g), [])
+
+  const handleDeleteConfirm = useCallback(async () => {
+    if (!deleteTarget) return
+    setIsDeleting(true)
+    try {
+      if (deleteTarget.owner) {
+        await authenticatedApi.dismissSharedGadget(deleteTarget.id)
+        toasts.add({ title: 'Workspace removed from list', variant: 'success' })
+      } else {
+        const stub = authenticatedApi.openGadget(deleteTarget.id)
+        try {
+          await stub.deleteSelf()
+        } finally {
+          ;(await stub)[Symbol.dispose]()
+        }
+        toasts.add({ title: 'Workspace deleted', variant: 'success' })
+      }
+      setGadgets((prev) => prev.filter((x) => x.id !== deleteTarget.id))
+    } catch (err) {
+      console.error('Failed to delete workspace:', err)
+      toasts.add({ title: 'Failed to delete workspace', variant: 'error' })
+    } finally {
+      setIsDeleting(false)
+      setDeleteTarget(null)
+    }
+  }, [authenticatedApi, deleteTarget, toasts])
+
   const columns = useMemo<DataTableColumn<GadgetMetadataWithTimestamps>[]>(
     () => [
       {
         key: 'title',
         header: 'Workspace',
         cell: (g) => (
-          <EditableGadgetTitle gadget={g} onRename={handleRename} onTogglePin={handleTogglePin} />
+          <EditableGadgetTitle gadget={g} onRename={handleRename} onTogglePin={handleTogglePin} onDelete={handleDelete} />
         ),
         sort: (a, b) =>
           (a.title || 'Untitled Workspace').localeCompare(b.title || 'Untitled Workspace'),
@@ -327,7 +374,7 @@ function GadgetsRoute() {
         sortLabel: 'Sort by total cost',
       },
     ],
-    [handleTogglePin, handleRename],
+    [handleTogglePin, handleRename, handleDelete],
   )
 
   // Aggregates for the cost/activity strip — computed over the already-resolved rows (no new RPC).
@@ -418,6 +465,20 @@ function GadgetsRoute() {
           </div>
         )}
       </div>
+
+      <DeleteConfirmationDialog
+        open={deleteTarget !== null}
+        title="Delete workspace?"
+        description={
+          deleteTarget?.owner
+            ? 'This removes the shared workspace from your list.'
+            : `“${deleteTarget?.title || 'Untitled Workspace'}” and its contents will be permanently deleted. This can’t be undone.`
+        }
+        isDeleting={isDeleting}
+        confirmLabel="Delete workspace"
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}
+        onConfirm={handleDeleteConfirm}
+      />
     </div>
   )
 }

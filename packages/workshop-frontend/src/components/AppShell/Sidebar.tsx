@@ -6,6 +6,7 @@ import {
   ChartLineUp,
   Compass,
   Cube,
+  Database,
   GridFour,
   Hexagon,
   House,
@@ -202,6 +203,12 @@ export default function Sidebar({
                 collapsed={collapsed}
               />
             )}
+            <SidebarItem
+              to="/database"
+              label="Database"
+              icon={<Database size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
             <SidebarItem
               to="/outputs"
               label="Outputs"

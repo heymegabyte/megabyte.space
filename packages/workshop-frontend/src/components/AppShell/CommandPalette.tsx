@@ -8,6 +8,7 @@ import {
   CircleHalf,
   Compass,
   Cube,
+  Database,
   GridFour,
   Lightning,
   ListChecks,
@@ -307,6 +308,13 @@ export default function CommandPalette({
         hint: 'Traffic & vitals',
         icon: <ChartLineUp size={15} />,
         run: () => navigate({ to: '/analytics' }),
+      },
+      {
+        id: 'nav-database',
+        label: 'Database',
+        hint: 'Schema & grids',
+        icon: <Database size={15} />,
+        run: () => navigate({ to: '/database' }),
       },
       {
         id: 'nav-workspaces',

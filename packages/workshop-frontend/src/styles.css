@@ -74,10 +74,7 @@
      recessed surface #e8e7e4 (4.46:1, 10px); oklch(47%) ≈ 5:1 there (and higher on #f8f8f7/#fcfcfb).
      Mirrors the dark-mode fix (fire-93). */
   --text-color-kumo-inactive: oklch(47% 0.005 60);
-  /* a11y (fire-98): brand TEXT must be legible on brand-tinted chips. #0891b2 was 2.86:1 on the
-     brand/10 tint (#dfeef0) for the 10px "Available" badge — #155e75 (teal-800) ≈ 6:1 there + ~7:1
-     on white (links). Brand FILLS/icons use --color-kumo-brand (unchanged), so the cyan identity holds. */
-  --text-color-kumo-brand: #155e75;
+  --text-color-kumo-brand: #0891b2;
   --text-color-kumo-link: #0891b2;
   --text-color-kumo-success: oklch(72.3% 0.219 149.579);
   --text-color-kumo-danger: oklch(63.7% 0.237 25.331);

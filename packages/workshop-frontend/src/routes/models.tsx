@@ -87,8 +87,11 @@ function CheckGlyph({ size = 12 }: { size?: number }) {
 /** On-brand cyan "Available" pill — present ONLY on rows whose model the workspace actually enables. */
 function AvailableBadge() {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-kumo-brand/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.4px] text-kumo-brand">
-      <CheckGlyph size={10} />
+    {/* a11y (fire-98): cyan text on the cyan /10 tint is same-hue low-contrast (2.86:1 in light).
+        Keep the cyan TINT (brand signal) but use high-contrast neutral text so the 10px label clears
+        WCAG AA in both themes; the CheckGlyph keeps the brand cyan as a decorative accent. */}
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-kumo-brand/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.4px] text-kumo-strong">
+      <CheckGlyph size={10} className="text-kumo-brand" />
       Available
     </span>
   )

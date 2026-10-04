@@ -33,14 +33,13 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
 export default function ResourcesPanel({ height }: { height: number | string }) {
   const { authenticatedApi } = useAuthenticatedApi()
   const [modelCount, setModelCount] = useState<number | null>(null)
+  const [connCount, setConnCount] = useState<number | null>(null)
   useEffect(() => {
     let cancelled = false
-    // Make the Models card REAL: the live count of usable models. Fail-soft — on error keep the
+    // Make the Models + Connections cards REAL (live counts). Fail-soft — on error keep the
     // representative detail (the other panels stay demo-level until their data pipelines land).
-    authenticatedApi
-      .listModels()
-      .then((m) => { if (!cancelled) setModelCount(m.length) })
-      .catch(() => {})
+    authenticatedApi.listModels().then((m) => { if (!cancelled) setModelCount(m.length) }).catch(() => {})
+    authenticatedApi.listConnectedAccounts().then((a) => { if (!cancelled) setConnCount(a.length) }).catch(() => {})
     return () => { cancelled = true }
   }, [authenticatedApi])
 
@@ -56,9 +55,13 @@ export default function ResourcesPanel({ height }: { height: number | string }) 
         {RESOURCES.map((r) => {
           const ResourceIcon = r.icon
           const chip = STATUS_CHIP[r.status]
-          // The Models card shows the LIVE usable-model count once loaded; the rest stay demo detail.
+          // Models + Connections show LIVE counts once loaded; the rest stay demo detail.
           const detail =
-            r.name === 'Models' && modelCount !== null ? `${modelCount} usable · ${r.detail}` : r.detail
+            r.name === 'Models' && modelCount !== null
+              ? `${modelCount} usable · ${r.detail}`
+              : r.name === 'Connections' && connCount !== null
+                ? `${connCount} connected · ${r.detail}`
+                : r.detail
           return (
             <li
               key={r.name}

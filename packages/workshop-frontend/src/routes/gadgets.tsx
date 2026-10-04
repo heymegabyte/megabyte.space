@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { Clock, CurrencyDollar, GridFour, Star } from '@phosphor-icons/react'
 import type { GadgetMetadataWithTimestamps } from '@gadgets/workshop-shared/api'
 import DataTable, { type DataTableColumn } from '../components/DataTable'
@@ -142,7 +142,6 @@ function GadgetsRoute() {
   useDocumentTitle('Gadgets')
   const { enabled, loading: flagLoading } = useUiFeatureFlag('gadgets-table')
   const { authenticatedApi } = useAuthenticatedApi()
-  const navigate = useNavigate()
 
   // The user's gadgets, fetched once on mount. Fails SOFT: a network/RPC error leaves a clear error
   // state, never a crash. `loading` covers the in-flight fetch; `loadError` the failure.
@@ -220,12 +219,22 @@ function GadgetsRoute() {
                 className={g.pinned ? 'text-kumo-brand' : ''}
               />
             </button>
-            {/* Deterministic brand-family gradient swatch — identical palette to the cards + sidebar. */}
-            <span
-              aria-hidden
-              className={`h-7 w-7 shrink-0 rounded-md bg-gradient-to-br ${getGradient(g.id)}`}
-            />
-            <span className="font-medium text-kumo-strong">{g.title || 'Untitled Workspace'}</span>
+            {/* The title is the row's primary action — a real <Link> (not a role=button <tr> wrapping
+                this + the star, which was a nested-interactive a11y violation). Star is a sibling. */}
+            <Link
+              to="/workspace/$id"
+              params={{ id: g.id }}
+              search={{}}
+              aria-label={`Open ${g.title || 'Untitled Workspace'}`}
+              className="inline-flex min-w-0 items-center gap-2.5 rounded hover:text-kumo-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+            >
+              {/* Deterministic brand-family gradient swatch — identical palette to the cards + sidebar. */}
+              <span
+                aria-hidden
+                className={`h-7 w-7 shrink-0 rounded-md bg-gradient-to-br ${getGradient(g.id)}`}
+              />
+              <span className="truncate font-medium text-kumo-strong">{g.title || 'Untitled Workspace'}</span>
+            </Link>
           </span>
         ),
         sort: (a, b) =>
@@ -347,8 +356,6 @@ function GadgetsRoute() {
               getSearchText={(g) => g.title || 'Untitled Workspace'}
               searchPlaceholder="Search gadgets…"
               searchLabel="Search gadgets by name"
-              onRowClick={(g) => navigate({ to: '/workspace/$id', params: { id: g.id }, search: {} })}
-              rowActionLabel={(g) => `Open ${g.title || 'Untitled Workspace'}`}
             />
           </div>
         )}

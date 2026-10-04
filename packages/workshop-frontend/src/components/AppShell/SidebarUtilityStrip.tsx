@@ -55,21 +55,27 @@ function StripLink({
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const active = pathname === to
+  // a11y (fire-94): use Tooltip `render` (like ThemeModeButton above) so the Tooltip renders AS the
+  // <Link> — NOT wrapping it in its own base-ui trigger <button>, which nested a <button> around an
+  // <a> (nested-interactive, flagged by axe on every authed surface).
   return (
-    <Tooltip content={label}>
-      <Link
-        to={to}
-        aria-label={label}
-        className={[
-          'flex h-8 w-8 items-center justify-center rounded-md transition-colors',
-          active
-            ? 'bg-kumo-fill text-kumo-brand'
-            : 'text-kumo-inactive hover:bg-kumo-tint hover:text-kumo-default',
-        ].join(' ')}
-      >
-        {children}
-      </Link>
-    </Tooltip>
+    <Tooltip
+      content={label}
+      render={(
+        <Link
+          to={to}
+          aria-label={label}
+          className={[
+            'flex h-8 w-8 items-center justify-center rounded-md transition-colors',
+            active
+              ? 'bg-kumo-fill text-kumo-brand'
+              : 'text-kumo-inactive hover:bg-kumo-tint hover:text-kumo-default',
+          ].join(' ')}
+        >
+          {children}
+        </Link>
+      )}
+    />
   )
 }
 

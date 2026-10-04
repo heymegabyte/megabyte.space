@@ -86,6 +86,20 @@ export default defineConfig(({ mode }) => {
     build: {
       // Production reporting uploads these separately; hidden maps never reveal a map URL to users.
       sourcemap: frontendErrorReporting ? 'hidden' : false,
+      rollupOptions: {
+        output: {
+          // Split heavy, STABLE vendors into their own cacheable chunks so they're not re-bundled into
+          // a per-route chunk. The editor route (/workspace/$id) was a single 2.9MB chunk — monaco
+          // (pulled in via y-monaco + @monaco-editor/react) dominated it. A dedicated `monaco` chunk
+          // caches across deploys + downloads in parallel, shrinking the editor route chunk. `three`
+          // (the WebGL landing) gets the same treatment. Leaf vendors only — safe load order. (fire-111)
+          manualChunks(id: string) {
+            if (/node_modules\/(monaco-editor|@monaco-editor|y-monaco)\//.test(id)) return 'monaco'
+            if (/node_modules\/three\//.test(id)) return 'three'
+            return undefined
+          },
+        },
+      },
     },
   }
 })

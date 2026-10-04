@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   CaretDown,
+  ChartLineUp,
   Clock,
   Cpu,
   Lightning,
@@ -82,6 +83,7 @@ function formatCost(totalCost: number): string {
  *
  *  1. Unlock more models — when the usable model count is below the known catalog.
  *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
+ *  2b. Cost spike — when one gadget dominates (≥60% of) a non-trivial AI spend across ≥2 gadgets.
  *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
  *  3b. Revisit a stale workspace — when a gadget hasn't been opened in ≥2 weeks (re-engagement).
  *  4. Reconnect an integration — when ≥1 connected integration's credentials have expired (urgent:
@@ -155,6 +157,31 @@ export function computeOpportunities(
       actionLabel: 'View gadgets',
       to: '/gadgets',
     })
+  }
+
+  // 2b. Cost spike — TRUE when ONE gadget dominates your AI spend (≥60% of a non-trivial total across
+  //     ≥2 gadgets). Surfaces the priciest gadget + its share so runaway inference cost is visible
+  //     BEFORE it surprises you — the Costs-primitive toe-hold (North Star). Honest by construction:
+  //     never fires on sub-cent/noise totals, on a balanced spread, or on a single gadget (which can't
+  //     "dominate"). Pure (reads only `gadgets[].totalCost`), so it's deterministically unit-tested.
+  const COST_SPIKE_FLOOR = 0.01 // ignore sub-cent totals — noise, not a signal
+  const COST_SPIKE_SHARE = 0.6 // one gadget must be ≥60% of total spend to count as dominating
+  if (gadgets.length >= 2) {
+    const costs = gadgets.map((g) => ({ title: g.title || 'a workspace', cost: g.totalCost ?? 0 }))
+    const totalSpent = costs.reduce((sum, g) => sum + g.cost, 0)
+    const top = costs.reduce((a, b) => (b.cost > a.cost ? b : a), costs[0])
+    if (totalSpent >= COST_SPIKE_FLOOR && top.cost > 0 && top.cost / totalSpent >= COST_SPIKE_SHARE) {
+      const share = Math.round((top.cost / totalSpent) * 100)
+      opportunities.push({
+        id: 'cost-spike',
+        icon: ChartLineUp,
+        title: `“${top.title}” is ${share}% of your AI spend`,
+        summary: `${formatCost(top.cost)} of ${formatCost(totalSpent)} — your priciest gadget by far.`,
+        why: `“${top.title}” has cost ${formatCost(top.cost)} — ${share}% of your ${formatCost(totalSpent)} total across ${gadgets.length} gadgets. Open Gadgets and sort by cost to review whether its model choice or usage is worth the spend.`,
+        actionLabel: 'Review costs',
+        to: '/gadgets',
+      })
+    }
   }
 
   // 3. Pin a favorite — TRUE only when there are gadgets but none are pinned to the sidebar.

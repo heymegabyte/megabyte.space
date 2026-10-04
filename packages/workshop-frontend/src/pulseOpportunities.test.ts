@@ -95,6 +95,23 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     expect(o?.title).toContain('Older')
   })
 
+  it('cost-spike appears only when one gadget dominates a non-trivial spend across ≥2 gadgets (fire-119)', () => {
+    const mk = (title: string, cost: number): GadgetMetadataWithTimestamps =>
+      ({ id: title, title, totalCost: cost, pinned: true }) as unknown as GadgetMetadataWithTimestamps
+    // Dominant: $0.08 of $0.09 ≈ 89% ≥ 60% → fires and names the priciest gadget.
+    const spike = computeOpportunities(models(2), [mk('Pricey', 0.08), mk('Cheap', 0.01)], 'm0', 0, 0, NOW).find(
+      (o) => o.id === 'cost-spike',
+    )
+    expect(spike).toBeTruthy()
+    expect(spike?.title).toContain('Pricey')
+    // Balanced split (50/50 < 60%) → absent (no single gadget dominates).
+    expect(ids([mk('A', 0.05), mk('B', 0.05)], models(2), 'm0')).not.toContain('cost-spike')
+    // Sub-cent total (below the floor) → absent even though the ratio is lopsided (noise, not a signal).
+    expect(ids([mk('A', 0.0008), mk('B', 0.0001)], models(2), 'm0')).not.toContain('cost-spike')
+    // A single gadget can't "dominate" a spread → absent (activity-insight covers the one-gadget case).
+    expect(ids([mk('Solo', 5)], models(2), 'm0')).not.toContain('cost-spike')
+  })
+
   it('a fully-set-up workspace yields ONLY the honest remaining opportunities (no padding)', () => {
     // All models unlocked + default set + a pinned gadget, no integration connected (expired=0): the
     // calm activity insight + the (earned) connect-integration nudge remain…

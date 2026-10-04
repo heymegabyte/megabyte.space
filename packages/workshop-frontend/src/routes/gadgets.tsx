@@ -128,8 +128,10 @@ function CostSummaryStrip({
             ].join(' ')}
           >
             {s.value}
+            {/* Sublabel lives INSIDE the <dd> (not a sibling <p>): a <dl>'s div group may only
+                contain <dt>/<dd>, so a sibling <p> is an a11y (definition-list) violation. (fire-93) */}
+            <span className="mt-0.5 block text-[11px] font-normal text-kumo-subtle">{s.sub}</span>
           </dd>
-          <p className="mt-0.5 text-[11px] text-kumo-subtle">{s.sub}</p>
         </div>
       ))}
     </dl>

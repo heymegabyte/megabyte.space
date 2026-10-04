@@ -28,7 +28,9 @@ type EntryState = 'pending' | 'approved' | 'rejected' | 'observed' | 'enabled'
 const STATUS: Record<EntryState, { label: string; dot: string; text: string }> = {
   pending: { label: 'Waiting', dot: 'bg-kumo-brand', text: 'text-kumo-strong' },
   approved: { label: 'Approved', dot: 'bg-kumo-success', text: 'text-kumo-subtle' },
-  rejected: { label: 'Denied', dot: 'bg-kumo-danger', text: 'text-kumo-danger' },
+  // The red DOT carries the "denied" semantic (graphical, exempt); the LABEL is neutral so it meets
+  // AA at 11px in the light theme (small danger-red text is only ~3.7:1 on the light base).
+  rejected: { label: 'Denied', dot: 'bg-kumo-danger', text: 'text-kumo-default' },
   observed: { label: 'Observed', dot: 'bg-kumo-inactive', text: 'text-kumo-subtle' },
   enabled: { label: 'Enabled', dot: 'bg-kumo-success', text: 'text-kumo-subtle' },
 }

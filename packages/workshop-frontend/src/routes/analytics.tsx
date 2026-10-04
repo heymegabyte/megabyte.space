@@ -116,12 +116,10 @@ function AnalyticsPage() {
                 {s.value}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
-                <span
-                  className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${
-                    s.up ? 'text-kumo-brand' : 'text-kumo-inactive'
-                  }`}
-                >
-                  <Trend size={12} weight="bold" />
+                {/* The % is neutral text (AA at 11px on light); the Trend ARROW carries sentiment via
+                    its color (brand=up / muted=down) — an icon is graphical, exempt from text-contrast. */}
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-kumo-default">
+                  <Trend size={12} weight="bold" className={s.up ? 'text-kumo-brand' : 'text-kumo-inactive'} />
                   {s.delta}
                 </span>
                 <span className="truncate text-[11px] leading-4 text-kumo-inactive">{s.sub}</span>
@@ -239,7 +237,7 @@ function AnalyticsPage() {
                 <p className="mt-1.5 text-[17px] font-semibold tabular-nums text-kumo-strong">{m.value}</p>
                 <span
                   className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${
-                    m.good ? 'bg-kumo-brand/15 text-kumo-brand' : 'bg-kumo-tint text-kumo-subtle'
+                    m.good ? 'bg-kumo-brand/15 text-kumo-default' : 'bg-kumo-tint text-kumo-subtle'
                   }`}
                 >
                   {m.good ? 'Good' : 'Needs work'}

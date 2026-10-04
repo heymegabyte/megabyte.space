@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate } from '@tanstack/react-router'
 import {
   Blueprint,
+  CircleHalf,
   Compass,
   Cube,
   GridFour,
@@ -10,21 +11,30 @@ import {
   PlugsConnected,
   Plus,
   ShareNetwork,
+  SignOut,
   Sparkle,
   SquaresFour,
   Stack,
+  User,
 } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
 import { useAuthenticatedApi } from '../../AuthContext'
+import { useTheme } from '../../ThemeContext'
+import type { ThemeMode } from '../../theme'
 import { useUiFeatureFlag } from '../../FeatureFlagsContext'
 import type { GadgetMetadataWithTimestamps, OutputFormatOffer } from '@gadgets/workshop-shared/api'
 import { FormatGlyph } from '../format/FormatVisuals'
 import { createFromFormat } from '../format/useOutputFormats'
 
-// A ⌘K command palette: jump to a workspace or a primary destination. Because it's keyboard-driven
-// and opened many times a day, it deliberately has *no* open/close animation (instant feels faster
-// than any transition here — see the Raycast example in our motion guidance). Results stream in as
-// the gadget list loads.
+// A ⌘K command palette: jump to a workspace/destination OR run a global action (theme, sign out) —
+// the universal command-ACTION surface, not just navigation. Because it's keyboard-driven and opened
+// many times a day, it deliberately has *no* open/close animation (instant feels faster than any
+// transition here — see the Raycast example in our motion guidance). Results stream as gadgets load.
+
+// Theme cycle for the "Switch theme" action (mirrors SidebarUtilityStrip's ThemeModeButton).
+const THEME_SEQUENCE: ThemeMode[] = ['system', 'light', 'dark']
+const nextThemeMode = (mode: ThemeMode): ThemeMode =>
+  THEME_SEQUENCE[(THEME_SEQUENCE.indexOf(mode) + 1) % THEME_SEQUENCE.length]
 
 type Command = {
   id: string
@@ -149,9 +159,10 @@ export default function CommandPalette({
   open: boolean
   onClose: () => void
 }) {
-  const { authenticatedApi } = useAuthenticatedApi()
+  const { authenticatedApi, logout } = useAuthenticatedApi()
   const navigate = useNavigate()
   const toasts = useKumoToastManager()
+  const { themeMode, setThemeMode } = useTheme()
 
   // Gate the flag-controlled destinations exactly as the Sidebar does, so ⌘K never offers a
   // command for a route the sidebar is hiding (no doomed navigation).
@@ -339,6 +350,31 @@ export default function CommandPalette({
         hint: 'Connections',
         icon: <PlugsConnected size={15} />,
         run: () => navigate({ to: '/gatekeepers' }),
+      },
+      // Global ACTIONS (the §44 command-actions primitive) — ⌘K is the universal action surface, not
+      // just navigation. Profile is another menu-reached route (UserMenu); theme + sign-out lived only
+      // in the sidebar strip / user menu. `themeMode` is read fresh each render (nav is a plain const),
+      // so the cycle is never stale.
+      {
+        id: 'nav-profile',
+        label: 'Profile',
+        hint: 'Account',
+        icon: <User size={15} />,
+        run: () => navigate({ to: '/profile' }),
+      },
+      {
+        id: 'action-theme',
+        label: 'Switch theme',
+        hint: `${themeMode} → ${nextThemeMode(themeMode)}`,
+        icon: <CircleHalf size={15} />,
+        run: () => setThemeMode(nextThemeMode(themeMode)),
+      },
+      {
+        id: 'action-signout',
+        label: 'Sign out',
+        hint: 'Account',
+        icon: <SignOut size={15} />,
+        run: () => { void logout() },
       },
     ]
 

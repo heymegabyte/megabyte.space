@@ -83,9 +83,11 @@ function formatCost(totalCost: number): string {
  *  1. Unlock more models — when the usable model count is below the known catalog.
  *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
  *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
- *  4. Connect an integration — a gentle always-available nudge toward the gatekeepers surface.
+ *  4. Connect an integration — ONLY once you have a gadget that could use one (never a standing nudge).
+ *
+ * Exported so the honesty contract above is locked by a pure-function unit test (pulseOpportunities.test.ts).
  */
-function computeOpportunities(
+export function computeOpportunities(
   availableModels: readonly AiChatAuthorInfo[],
   gadgets: readonly GadgetMetadataWithTimestamps[],
   preferredModel: string | null,
@@ -162,16 +164,22 @@ function computeOpportunities(
     })
   }
 
-  // 4. Connect an integration — a calm, always-relevant nudge toward the gatekeepers surface.
-  opportunities.push({
-    id: 'connect-integration',
-    icon: PlugsConnected,
-    title: 'Connect an integration',
-    summary: 'Give your gadgets access to more of your world.',
-    why: 'Gatekeepers let your gadgets reach the services you already use — connect one to unlock richer, more useful tools.',
-    actionLabel: 'Browse integrations',
-    to: '/gatekeepers',
-  })
+  // 4. Connect an integration — TRUE only once there's a gadget that could USE one. A standing
+  //    "always shown" nudge would be padding (the engine's contract forbids it); a brand-new user
+  //    with 0 gadgets gets "Build your first gadget" instead, not a premature integrations prompt.
+  //    (A deeper fix — hide it once integrations are ALREADY connected — needs a one-shot
+  //    connected-accounts count the API doesn't expose yet; tracked in BACKLOG WS-M2.)
+  if (gadgets.length > 0) {
+    opportunities.push({
+      id: 'connect-integration',
+      icon: PlugsConnected,
+      title: 'Connect an integration',
+      summary: 'Give your gadgets access to more of your world.',
+      why: 'Gatekeepers let your gadgets reach the services you already use — connect one to unlock richer, more useful tools.',
+      actionLabel: 'Browse integrations',
+      to: '/gatekeepers',
+    })
+  }
 
   return opportunities
 }

@@ -143,6 +143,23 @@ export interface ConnectedAccountsSubscriber {
 }
 
 /**
+ * A one-shot, serializable snapshot of one connected gatekeeper account — the display data the
+ * subscription streams (`ConnectedAccountsSubscriber.add`), minus the live RPC stubs. Returned by
+ * `AuthenticatedApi.listConnectedAccounts()` for read-only inventory surfaces (the unified
+ * Connections view) that don't need a live subscription.
+ */
+export type ConnectedAccountSummary = {
+  id: number;
+  vendorId: string;
+  /** Human label: the account's display name, else its unique name (email/username), else vendorId. */
+  label: string;
+  /** False when credentials are known-expired (the UI should prompt a reconnect). */
+  credentialsValid: boolean;
+  /** True for Workshop-auto-provisioned accounts (protected from manual disconnect). */
+  autoProvisioned: boolean;
+};
+
+/**
  * When listing gatekeeper vendors or connected accounts, you can filter to only vendors/accounts
  * that support certain features. This type specifies the filter.
  */
@@ -446,6 +463,12 @@ export interface AuthenticatedApi extends RpcTarget {
    * "connect an integration" once at least one integration is connected.
    */
   getConnectedAccountCount(): Promise<number>;
+
+  /**
+   * List the user's connected gatekeeper accounts as serializable summaries (no live stubs) — for
+   * read-only inventory surfaces (the unified Connections view). Ordered most-recently-added last.
+   */
+  listConnectedAccounts(): Promise<ConnectedAccountSummary[]>;
 
   /** Returns true if the user has completed the onboarding wizard. */
   isOnboardingCompleted(): Promise<boolean>;

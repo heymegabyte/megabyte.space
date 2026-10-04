@@ -9,6 +9,7 @@ import {
   MagnifyingGlass,
   PlugsConnected,
   Plus,
+  ShareNetwork,
   Sparkle,
   SquaresFour,
   Stack,
@@ -318,6 +319,13 @@ export default function CommandPalette({
       // Connection surfaces (reached elsewhere from the Header + user menu, not the sidebar) — added
       // so ⌘K still reaches EVERY surface per the universal-command principle. Searchable by their
       // label + the "Connections" hint, so typing "connect" / "integration" finds them too.
+      {
+        id: 'nav-connections',
+        label: 'Connections',
+        hint: 'All · inventory',
+        icon: <ShareNetwork size={15} />,
+        run: () => navigate({ to: '/connections' }),
+      },
       {
         id: 'nav-providers',
         label: 'Providers',

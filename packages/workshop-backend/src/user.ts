@@ -1,5 +1,5 @@
 import { RpcStub } from "capnweb";
-import { GadgetMetadataWithTimestamps, AiChatAuthorInfo, AiModelConfig, SUGGESTED_MODELS, CollaboratorRole, ConnectedAccountsSubscriber, ConnectedAccountsFilter, GatekeeperVendorFilter, GadgetMetadata, BlueprintMetadata, BlueprintLibrarySummary, BlueprintSource, BlueprintUserSummary, BLUEPRINT_SCREENSHOT_R2_PREFIX, GatekeeperVendorInfo, BlueprintOutput, OutputSummary, WorkpieceId, ListOutputsResult, AUTH_ERROR_CODES, createAuthError } from '@gadgets/workshop-shared/api';
+import { GadgetMetadataWithTimestamps, AiChatAuthorInfo, AiModelConfig, SUGGESTED_MODELS, CollaboratorRole, ConnectedAccountsSubscriber, ConnectedAccountSummary, ConnectedAccountsFilter, GatekeeperVendorFilter, GadgetMetadata, BlueprintMetadata, BlueprintLibrarySummary, BlueprintSource, BlueprintUserSummary, BLUEPRINT_SCREENSHOT_R2_PREFIX, GatekeeperVendorInfo, BlueprintOutput, OutputSummary, WorkpieceId, ListOutputsResult, AUTH_ERROR_CODES, createAuthError } from '@gadgets/workshop-shared/api';
 import { Gatekeeper, GatekeeperUser, GatekeeperUserVerifier, GatekeeperVendor, AccountDescription, VendorDescription, GatekeeperConnectCallback, SupportedResource, ResourceConfiguratorFrame, AppUiContext, GatekeeperUiFrame } from "@gadgets/workshop-shared/gatekeeper";
 import { shouldAutoProvisionAccount, ambientGatekeeperMode } from "./provisioning-policy.js";
 import { CloudflareGatekeeperUser } from "@gadgets/workshop-shared/cloudflare-gatekeeper";
@@ -662,6 +662,22 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     let count = 0;
     for (let _rec of this.#connectedAccountRecords()) count++;
     return count;
+  }
+
+  async listConnectedAccounts(): Promise<ConnectedAccountSummary[]> {
+    // Serializable snapshot (no live stubs) for read-only inventory surfaces — same resilient
+    // iterator + validity check the subscription uses, mapped to the display fields it streams.
+    let result: ConnectedAccountSummary[] = [];
+    for (let rec of this.#connectedAccountRecords()) {
+      result.push({
+        id: rec.id,
+        vendorId: rec.vendorId,
+        label: rec.description.displayName || rec.description.uniqueName || rec.vendorId,
+        credentialsValid: areCredentialsValid(rec),
+        autoProvisioned: rec.autoProvisioned ?? false,
+      });
+    }
+    return result;
   }
 
   async isOnboardingCompleted(): Promise<boolean> {

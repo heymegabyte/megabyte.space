@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { GridFour, Star } from '@phosphor-icons/react'
+import { Clock, CurrencyDollar, GridFour, Star } from '@phosphor-icons/react'
 import type { GadgetMetadataWithTimestamps } from '@gadgets/workshop-shared/api'
 import DataTable, { type DataTableColumn } from '../components/DataTable'
 import { getGradient } from '../components/BlueprintCard'
@@ -39,6 +39,101 @@ function formatRelativeTime(date: Date): string {
 /** USD formatter for the per-gadget AI inference cost (4dp — costs are small). */
 function formatCost(totalCost: number | undefined): string {
   return totalCost != null ? `$${totalCost.toFixed(4)}` : '—'
+}
+
+/** Format a USD total: 2dp at/above a dollar, 4dp for the sub-cent AI-inference costs below it. */
+function formatUsd(amount: number): string {
+  return amount >= 1 ? `$${amount.toFixed(2)}` : `$${amount.toFixed(4)}`
+}
+
+/**
+ * Cost/activity summary — the Governance/Metrics primitive (North Star WS-N4) computed over the
+ * already-resolved gadget rows (NO new RPC). A calm, Coinbase-Pro-dense strip: total AI spend (with
+ * per-gadget average), gadget count, favorites, and most-recent activity. Rendered only when there's
+ * ≥1 gadget so it never shows an all-zero "lying-empty" band. Total-spend card carries the cyan brand
+ * accent as the primary metric.
+ */
+function CostSummaryStrip({
+  totalCost,
+  avgCost,
+  count,
+  favorites,
+  lastActiveMs,
+}: {
+  totalCost: number
+  avgCost: number
+  count: number
+  favorites: number
+  lastActiveMs: number
+}) {
+  const stats = [
+    {
+      key: 'spend',
+      label: 'Total spend',
+      icon: <CurrencyDollar size={13} weight="bold" />,
+      value: formatUsd(totalCost),
+      sub: `avg ${formatUsd(avgCost)} / gadget`,
+      accent: true,
+    },
+    {
+      key: 'count',
+      label: 'Gadgets',
+      icon: <GridFour size={13} />,
+      value: String(count),
+      sub: 'workspaces built',
+      accent: false,
+    },
+    {
+      key: 'favorites',
+      label: 'Favorites',
+      icon: <Star size={13} weight={favorites > 0 ? 'fill' : 'regular'} />,
+      value: String(favorites),
+      sub: 'pinned to sidebar',
+      accent: false,
+    },
+    {
+      key: 'active',
+      label: 'Last active',
+      icon: <Clock size={13} />,
+      value: lastActiveMs > 0 ? formatRelativeTime(new Date(lastActiveMs)) : '—',
+      sub: 'most recent',
+      accent: false,
+    },
+  ]
+  return (
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {stats.map((s) => (
+        <div
+          key={s.key}
+          className={[
+            'rounded-xl border p-3',
+            s.accent
+              ? 'border-kumo-brand/30 bg-gradient-to-br from-kumo-brand/10 to-transparent'
+              : 'border-kumo-line bg-kumo-elevated',
+          ].join(' ')}
+        >
+          <dt
+            className={[
+              'flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider',
+              s.accent ? 'text-kumo-brand' : 'text-kumo-inactive',
+            ].join(' ')}
+          >
+            {s.icon}
+            {s.label}
+          </dt>
+          <dd
+            className={[
+              'mt-1.5 text-xl font-semibold tabular-nums',
+              s.accent ? 'text-kumo-brand' : 'text-kumo-strong',
+            ].join(' ')}
+          >
+            {s.value}
+          </dd>
+          <p className="mt-0.5 text-[11px] text-kumo-subtle">{s.sub}</p>
+        </div>
+      ))}
+    </dl>
+  )
 }
 
 function GadgetsRoute() {
@@ -166,6 +261,19 @@ function GadgetsRoute() {
     [handleTogglePin],
   )
 
+  // Aggregates for the cost/activity strip — computed over the already-resolved rows (no new RPC).
+  const summary = useMemo(() => {
+    const totalCost = gadgets.reduce((sum, g) => sum + (g.totalCost ?? 0), 0)
+    const favorites = gadgets.filter((g) => g.pinned).length
+    const lastActiveMs = gadgets.reduce((max, g) => Math.max(max, g.lastActive.getTime()), 0)
+    return {
+      totalCost,
+      favorites,
+      lastActiveMs,
+      avgCost: gadgets.length ? totalCost / gadgets.length : 0,
+    }
+  }, [gadgets])
+
   // Flag off (or still resolving) → minimal "not available" state, never the table. Matches
   // models.tsx + the server-guard doctrine: a disabled feature reveals nothing, it isn't a 403.
   if (flagLoading || !enabled) {
@@ -216,20 +324,31 @@ function GadgetsRoute() {
             Unable to load your gadgets. Check your connection and try refreshing.
           </div>
         ) : (
-          <DataTable<GadgetMetadataWithTimestamps>
-            columns={columns}
-            rows={gadgets}
-            rowKey={(g) => g.id}
-            caption="Your gadgets: workspace, last active, created, and cost"
-            initialSort={{ key: 'lastActive', dir: 'desc' }}
-            emptyState="No gadgets yet — build one from the home composer."
-            searchable
-            getSearchText={(g) => g.title || 'Untitled Workspace'}
-            searchPlaceholder="Search gadgets…"
-            searchLabel="Search gadgets by name"
-            onRowClick={(g) => navigate({ to: '/workspace/$id', params: { id: g.id }, search: {} })}
-            rowActionLabel={(g) => `Open ${g.title || 'Untitled Workspace'}`}
-          />
+          <div className="flex flex-col gap-4">
+            {gadgets.length > 0 && (
+              <CostSummaryStrip
+                totalCost={summary.totalCost}
+                avgCost={summary.avgCost}
+                count={gadgets.length}
+                favorites={summary.favorites}
+                lastActiveMs={summary.lastActiveMs}
+              />
+            )}
+            <DataTable<GadgetMetadataWithTimestamps>
+              columns={columns}
+              rows={gadgets}
+              rowKey={(g) => g.id}
+              caption="Your gadgets: workspace, last active, created, and cost"
+              initialSort={{ key: 'lastActive', dir: 'desc' }}
+              emptyState="No gadgets yet — build one from the home composer."
+              searchable
+              getSearchText={(g) => g.title || 'Untitled Workspace'}
+              searchPlaceholder="Search gadgets…"
+              searchLabel="Search gadgets by name"
+              onRowClick={(g) => navigate({ to: '/workspace/$id', params: { id: g.id }, search: {} })}
+              rowActionLabel={(g) => `Open ${g.title || 'Untitled Workspace'}`}
+            />
+          </div>
         )}
       </div>
     </div>

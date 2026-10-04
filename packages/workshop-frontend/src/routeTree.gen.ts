@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BlueprintsRouteImport } from './routes/blueprints'
 import { Route as ContextRouteImport } from './routes/context'
 import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as GadgetsRouteImport } from './routes/gadgets'
 import { Route as GatekeepersRouteImport } from './routes/gatekeepers'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as OutputsRouteImport } from './routes/outputs'
@@ -50,6 +51,11 @@ const ContextRoute = ContextRouteImport.update({
 const ExploreRoute = ExploreRouteImport.update({
   id: '/explore',
   path: '/explore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GadgetsRoute = GadgetsRouteImport.update({
+  id: '/gadgets',
+  path: '/gadgets',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GatekeepersRoute = GatekeepersRouteImport.update({
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/blueprints': typeof BlueprintsRoute
   '/context': typeof ContextRoute
   '/explore': typeof ExploreRoute
+  '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/blueprints': typeof BlueprintsRoute
   '/context': typeof ContextRoute
   '/explore': typeof ExploreRoute
+  '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/blueprints': typeof BlueprintsRoute
   '/context': typeof ContextRoute
   '/explore': typeof ExploreRoute
+  '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
@@ -179,6 +188,7 @@ export interface FileRouteTypes {
     | '/blueprints'
     | '/context'
     | '/explore'
+    | '/gadgets'
     | '/gatekeepers'
     | '/models'
     | '/outputs'
@@ -198,6 +208,7 @@ export interface FileRouteTypes {
     | '/blueprints'
     | '/context'
     | '/explore'
+    | '/gadgets'
     | '/gatekeepers'
     | '/models'
     | '/outputs'
@@ -217,6 +228,7 @@ export interface FileRouteTypes {
     | '/blueprints'
     | '/context'
     | '/explore'
+    | '/gadgets'
     | '/gatekeepers'
     | '/models'
     | '/outputs'
@@ -237,6 +249,7 @@ export interface RootRouteChildren {
   BlueprintsRoute: typeof BlueprintsRoute
   ContextRoute: typeof ContextRoute
   ExploreRoute: typeof ExploreRoute
+  GadgetsRoute: typeof GadgetsRoute
   GatekeepersRoute: typeof GatekeepersRoute
   ModelsRoute: typeof ModelsRoute
   OutputsRoute: typeof OutputsRoute
@@ -286,6 +299,13 @@ declare module '@tanstack/react-router' {
       path: '/explore'
       fullPath: '/explore'
       preLoaderRoute: typeof ExploreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gadgets': {
+      id: '/gadgets'
+      path: '/gadgets'
+      fullPath: '/gadgets'
+      preLoaderRoute: typeof GadgetsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gatekeepers': {
@@ -381,6 +401,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlueprintsRoute: BlueprintsRoute,
   ContextRoute: ContextRoute,
   ExploreRoute: ExploreRoute,
+  GadgetsRoute: GadgetsRoute,
   GatekeepersRoute: GatekeepersRoute,
   ModelsRoute: ModelsRoute,
   OutputsRoute: OutputsRoute,

@@ -4,6 +4,7 @@ import {
   BookOpen,
   Compass,
   Cube,
+  GridFour,
   Hexagon,
   House,
   MagnifyingGlass,
@@ -51,6 +52,8 @@ export default function Sidebar({
   // The Models catalog nav row only appears when its flag is on — never a dead link to a route that
   // would render "not available" (per the embarrassingly-easy-to-use never-doomed-control rule).
   const { enabled: modelCatalogEnabled } = useUiFeatureFlag('model-catalog')
+  // Same gate for the Gadgets table row — no dead link when the flag is off.
+  const { enabled: gadgetsTableEnabled } = useUiFeatureFlag('gadgets-table')
 
   return (
     <aside
@@ -196,6 +199,14 @@ export default function Sidebar({
                 to="/models"
                 label="Models"
                 icon={<Cube size={14} weight="regular" />}
+                collapsed={collapsed}
+              />
+            )}
+            {gadgetsTableEnabled && (
+              <SidebarItem
+                to="/gadgets"
+                label="Gadgets"
+                icon={<GridFour size={14} weight="regular" />}
                 collapsed={collapsed}
               />
             )}

@@ -9,6 +9,10 @@ export const UI_FEATURE_FLAGS = [
   // The AI model catalog route (/models). dev:true = visible in local dev; default:false = dark on
   // prod until promoted via Flagship/admin. First real feature flag (projectsites-absorption slice).
   { key: "model-catalog", dev: true, default: true },
+  // The Gadgets table route (/gadgets). A benign read-only Notion-style listing of the user's
+  // workspaces (reuses the DataTable primitive). Two-way door, so the flag is a killswitch — same
+  // rationale as model-catalog. dev:true = visible locally; default:true = on (nothing destructive).
+  { key: "gadgets-table", dev: true, default: true },
 ] as const satisfies readonly UiFeatureFlagDefinition[];
 
 type UiFeatureFlag = (typeof UI_FEATURE_FLAGS)[number];

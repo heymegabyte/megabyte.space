@@ -10,6 +10,7 @@ import { getAiGatewayConfig } from "./ai-gateway.js";
 import { utcDayKey, nextUtcMidnightIso, DailyQuotaResult } from "./ai-gateway-billing/limits/config.js";
 import type { AdminSettings } from "./admin-settings.js";
 import { isReservedBlueprintKey, readBlueprintKvRecord } from "./blueprint-archive.js";
+import { isStorableOpportunityId, addDismissed, removeDismissed, addSnooze, removeSnooze, pruneSnoozes } from "./opportunityStore.js";
 import { filterEnabledResources, isResourceDisabled, readAdminConfig } from "./admin-config.js";
 import { buildGatekeeperVendorMap } from "./auth/auth-vendors.js";
 
@@ -614,45 +615,38 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
   }
 
   async dismissOpportunity(id: string): Promise<void> {
-    // Idempotent: filter any existing copy, then prepend — re-dismissing a dismissed id is a no-op
-    // beyond moving it to most-recent. Mirrors the pinnedBlueprints array discipline above.
-    let dismissed = this.storage.dismissedOpportunities.get().filter(existing => existing !== id);
-    dismissed.unshift(id);
-    this.storage.dismissedOpportunities.put(dismissed);
+    // id is client-supplied → bound it (length) + the stored set (count) via the pure helpers, so a
+    // buggy/hostile client can't grow this user's DO storage without limit. Idempotent + most-recent.
+    if (!isStorableOpportunityId(id)) return;
+    this.storage.dismissedOpportunities.put(addDismissed(this.storage.dismissedOpportunities.get(), id));
   }
 
   async restoreOpportunity(id: string): Promise<void> {
-    this.storage.dismissedOpportunities.put(
-      this.storage.dismissedOpportunities.get().filter(existing => existing !== id));
+    this.storage.dismissedOpportunities.put(removeDismissed(this.storage.dismissedOpportunities.get(), id));
   }
 
   async getSnoozedOpportunities(): Promise<Record<string, number>> {
-    // Lazily prune expired snoozes so the map never grows unbounded, then return the still-active
-    // set. A lapsed snooze simply drops out here, so the opportunity re-surfaces on the next load.
-    let snoozed = this.storage.snoozedOpportunities.get();
-    let now = Date.now();
-    let active: Record<string, number> = {};
-    let changed = false;
-    for (let [id, until] of Object.entries(snoozed)) {
-      if (until > now) active[id] = until;
-      else changed = true;
+    // Lazily prune expired snoozes (a lapsed snooze drops out here, so the opportunity re-surfaces on
+    // the next load). prune only REMOVES, so a size change ⟺ something expired → persist the smaller map.
+    let current = this.storage.snoozedOpportunities.get();
+    let active = pruneSnoozes(current, Date.now());
+    if (Object.keys(active).length !== Object.keys(current).length) {
+      this.storage.snoozedOpportunities.put(active);
     }
-    if (changed) this.storage.snoozedOpportunities.put(active);
     return active;
   }
 
   async snoozeOpportunity(id: string, durationMs: number): Promise<void> {
-    // Server computes the until-time (no trust in client clock). Clamp the duration to a sane range.
+    // id is client-supplied → bound it + the stored map (count) via the pure helpers. Server computes
+    // the until-time (no trust in client clock); clamp the duration to a sane range.
+    if (!isStorableOpportunityId(id)) return;
     let clamped = Math.min(Math.max(0, durationMs), 365 * 24 * 60 * 60 * 1000);
-    let snoozed = { ...this.storage.snoozedOpportunities.get() };
-    snoozed[id] = Date.now() + clamped;
-    this.storage.snoozedOpportunities.put(snoozed);
+    this.storage.snoozedOpportunities.put(
+      addSnooze(this.storage.snoozedOpportunities.get(), id, Date.now() + clamped));
   }
 
   async unsnoozeOpportunity(id: string): Promise<void> {
-    let snoozed = { ...this.storage.snoozedOpportunities.get() };
-    delete snoozed[id];
-    this.storage.snoozedOpportunities.put(snoozed);
+    this.storage.snoozedOpportunities.put(removeSnooze(this.storage.snoozedOpportunities.get(), id));
   }
 
   async getConnectedAccountCount(): Promise<number> {

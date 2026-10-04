@@ -27,6 +27,12 @@
   font-family: var(--font-mono, monospace);
   font-size: 0.85em;
 }
+/* Light theme: the brand teal (--color-kumo-brand #0098b3) is too light for small inline code on the
+   light tint — 3.07:1, a WCAG AA fail. A darker teal clears 4.5:1 while staying on-brand. Dark mode
+   keeps the bright #00e5ff (already passing). */
+:global([data-mode='light']) .markdownContent code {
+  color: #0e7490;
+}
 
 .markdownContent pre {
   background-color: var(--color-kumo-elevated);

@@ -119,15 +119,18 @@ export function computeOpportunities(
     })
   }
 
-  // 1b. Choose a default model — TRUE only when models ARE usable but none is set as the quick-task
-  //     default (getPreferredModel() === null). Links to the catalog where set-default lives.
+  // 1b. Choose a default model — TRUE only when models ARE usable but none is set as the DEFAULT
+  //     model for chats & gadgets (getPreferredModel() === null). Links to /models, where setting a
+  //     default lives (the DefaultBadge row). NOTE: this is `preferredModel` (the default a new chat
+  //     uses) — NOT the "quick model" (lightweight title-gen) on /providers, which is hardcoded in
+  //     AI Gateway mode anyway. The copy names the DEFAULT model so it matches what clicking it sets.
   if (preferredModel === null && available > 0) {
     opportunities.push({
       id: 'set-default-model',
       icon: Cpu,
       title: 'Choose your default model',
-      summary: 'Pick which model handles quick tasks.',
-      why: 'No default model is set, so quick background tasks (like naming a chat) fall back to a built-in. Choosing one in the model catalog keeps Megabyte’s quick responses consistent and on your preferred provider.',
+      summary: 'Pick the model your chats and gadgets use by default.',
+      why: 'No default model is set, so new chats and gadgets fall back to whichever model happens to be first available. Choosing one in the model catalog makes your preferred model — and provider — the default everywhere.',
       actionLabel: 'Choose a model',
       to: '/models',
     })

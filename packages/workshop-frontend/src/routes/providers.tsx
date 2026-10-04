@@ -198,7 +198,7 @@ function ProvidersPage() {
     } catch (err) {
       console.error('Failed to set quick model:', err)
       setQuickModel(quickModel) // revert
-      toasts.add({ title: 'Failed to update default model', variant: 'error' })
+      toasts.add({ title: 'Failed to update quick model', variant: 'error' })
     } finally {
       quickInFlight.current = false
     }

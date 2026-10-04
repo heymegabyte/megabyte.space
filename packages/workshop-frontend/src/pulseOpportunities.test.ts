@@ -53,6 +53,19 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     expect(ids([], models(0), null)).not.toContain('set-default-model') // no usable models to default to
   })
 
+  it('set-default-model copy describes the DEFAULT chat/gadget model, not the (inert) quick model (fire-120)', () => {
+    // The card fires on preferredModel===null and navigates to /models (where the DefaultBadge/default
+    // is set) — so its copy must name the DEFAULT model, NOT "quick tasks" (that's the quickModel on
+    // /providers, which is hardcoded + inert in AI Gateway mode). Guards the fire-120 lying-copy fix.
+    const card = computeOpportunities(models(2), [], null, 0, 0, NOW).find((o) => o.id === 'set-default-model')
+    expect(card).toBeTruthy()
+    const copy = `${card!.title} ${card!.summary} ${card!.why}`.toLowerCase()
+    expect(copy).toContain('default')
+    expect(copy).toContain('chats') // about chats & gadgets (the preferredModel surface)
+    expect(copy).not.toContain('quick') // the quick model is a DIFFERENT, gateway-hardcoded setting
+    expect(card!.to).toBe('/models') // navigates where preferredModel (DefaultBadge) is actually set
+  })
+
   it('first-gadget and activity-insight are mutually exclusive on gadget count', () => {
     expect(ids([])).toContain('first-gadget')
     expect(ids([])).not.toContain('activity-insight')

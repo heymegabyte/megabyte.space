@@ -3,6 +3,7 @@ import {
   ArrowsClockwise,
   Blueprint,
   BookOpen,
+  ChartLineUp,
   Compass,
   Cube,
   GridFour,
@@ -161,6 +162,12 @@ export default function Sidebar({
               to="/agents"
               label="Agents"
               icon={<UsersThree size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/analytics"
+              label="Analytics"
+              icon={<ChartLineUp size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

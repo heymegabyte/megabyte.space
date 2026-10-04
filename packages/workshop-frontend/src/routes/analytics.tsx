@@ -1,0 +1,252 @@
+import { createFileRoute } from '@tanstack/react-router'
+import {
+  ArrowUpRight,
+  ChartLineUp,
+  Desktop,
+  DeviceMobile,
+  DeviceTablet,
+  Eye,
+  Gauge,
+  Globe,
+  MagnifyingGlass,
+  ShareNetwork,
+  Target,
+  Timer,
+  TrendDown,
+  TrendUp,
+  Users,
+  type Icon,
+} from '@phosphor-icons/react'
+import { useDocumentTitle } from '../useDocumentTitle'
+
+/**
+ * Analytics — the OS's observability surface (the "PostHog telemetry → action" North-Star
+ * characteristic + ULTIMATE-REQUIREMENTS §45 Analytics Dashboard, a P1 that previously existed only
+ * as a mock inside /admin). A gorgeous, glanceable dashboard: visitors + pageviews + session + a
+ * 14-day trend chart, top pages, traffic sources, device mix, and Core Web Vitals.
+ *
+ * DEMO-LEVEL + HONEST: the numbers here are clearly-labeled SAMPLE data (the "Preview · sample data"
+ * chip), not live traffic — so this never lies-empty or claims traffic that isn't there (per the
+ * verify-against-source-of-truth rule). The live pipeline (D1 visitor_events → aggregates) lands in
+ * a later slice; the surface + shape are visible + on-brand today.
+ */
+export const Route = createFileRoute('/analytics')({
+  component: AnalyticsPage,
+})
+
+type Stat = { label: string; value: string; delta: string; up: boolean; icon: Icon; sub: string }
+const STATS: Stat[] = [
+  { label: 'Visitors', value: '12,840', delta: '12.4%', up: true, icon: Users, sub: 'unique · last 30 days' },
+  { label: 'Pageviews', value: '38,210', delta: '8.1%', up: true, icon: Eye, sub: '2.98 per visitor' },
+  { label: 'Avg. session', value: '2m 47s', delta: '3.2%', up: true, icon: Timer, sub: 'time on site' },
+  { label: 'Conversion', value: '4.6%', delta: '0.8%', up: false, icon: Target, sub: 'visit → signup' },
+]
+
+// 14-day visitor trend — deterministic sample series so the chart is stable across snapshots.
+const SERIES: { day: string; v: number }[] = [
+  { day: 'M', v: 640 }, { day: 'T', v: 720 }, { day: 'W', v: 690 }, { day: 'T', v: 810 },
+  { day: 'F', v: 940 }, { day: 'S', v: 560 }, { day: 'S', v: 480 }, { day: 'M', v: 870 },
+  { day: 'T', v: 960 }, { day: 'W', v: 1020 }, { day: 'T', v: 1180 }, { day: 'F', v: 1240 },
+  { day: 'S', v: 760 }, { day: 'S', v: 690 },
+]
+const SERIES_MAX = Math.max(...SERIES.map((d) => d.v))
+
+const TOP_PAGES: { path: string; views: number; pct: number }[] = [
+  { path: '/', views: 9820, pct: 100 },
+  { path: '/pricing', views: 5140, pct: 52 },
+  { path: '/blog/launch', views: 3610, pct: 37 },
+  { path: '/signup', views: 2480, pct: 25 },
+  { path: '/docs', views: 1720, pct: 18 },
+]
+
+const SOURCES: { name: string; pct: number; icon: Icon }[] = [
+  { name: 'Direct', pct: 41, icon: Globe },
+  { name: 'Organic search', pct: 33, icon: MagnifyingGlass },
+  { name: 'Social', pct: 16, icon: ShareNetwork },
+  { name: 'Referral', pct: 10, icon: ArrowUpRight },
+]
+
+const DEVICES: { name: string; pct: number; icon: Icon }[] = [
+  { name: 'Desktop', pct: 58, icon: Desktop },
+  { name: 'Mobile', pct: 37, icon: DeviceMobile },
+  { name: 'Tablet', pct: 5, icon: DeviceTablet },
+]
+
+// Core Web Vitals — "good" = cyan brand chip; "needs work" = muted. House targets per quality-metrics.
+const CWV: { name: string; value: string; good: boolean; hint: string }[] = [
+  { name: 'LCP', value: '1.8s', good: true, hint: 'target ≤ 2.0s' },
+  { name: 'CLS', value: '0.03', good: true, hint: 'target ≤ 0.05' },
+  { name: 'INP', value: '142ms', good: false, hint: 'target ≤ 100ms' },
+]
+
+function AnalyticsPage() {
+  useDocumentTitle('Analytics')
+  return (
+    <div className="mx-auto flex h-full w-full max-w-5xl flex-col overflow-y-auto px-6 pb-12 sm:px-10">
+      <header className="flex flex-wrap items-start justify-between gap-3 px-1 pb-5 pt-10">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-kumo-default">Analytics</h1>
+          <p className="mt-1 text-[13px] leading-[18px] tracking-[-0.25px] text-kumo-subtle">
+            Who’s visiting, what they do, and how fast it feels — so Megabyte can act on it.
+          </p>
+        </div>
+        <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-kumo-brand/10 px-2.5 py-1 text-[11px] font-medium text-kumo-brand/90">
+          <ChartLineUp size={13} weight="bold" />
+          Preview · sample data
+        </span>
+      </header>
+
+      {/* Top stat cards */}
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {STATS.map((s) => {
+          const StatIcon = s.icon
+          const Trend = s.up ? TrendUp : TrendDown
+          return (
+            <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
+              <div className="flex items-center gap-2 text-kumo-subtle">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">
+                  <StatIcon size={16} weight="regular" />
+                </span>
+                <span className="text-[12px] font-medium tracking-[-0.1px]">{s.label}</span>
+              </div>
+              <p className="mt-3 text-[26px] font-semibold leading-none tracking-[-0.6px] text-kumo-strong">
+                {s.value}
+              </p>
+              <div className="mt-2 flex items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${
+                    s.up ? 'text-kumo-brand' : 'text-kumo-inactive'
+                  }`}
+                >
+                  <Trend size={12} weight="bold" />
+                  {s.delta}
+                </span>
+                <span className="truncate text-[11px] leading-4 text-kumo-inactive">{s.sub}</span>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+
+      {/* Visitors trend chart */}
+      <section className="mt-4 rounded-2xl border border-kumo-line bg-kumo-base p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[13px] font-semibold tracking-[-0.1px] text-kumo-strong">Visitors</h2>
+          <span className="text-[11px] font-medium text-kumo-inactive">last 14 days</span>
+        </div>
+        <div className="mt-5" role="img" aria-label="Daily visitors over the last 14 days (sample data)">
+          {/* Bars are DIRECT children of the fixed-height flex so `height:%` has a definite basis
+              (a bar nested in an auto-height column collapses to 0). Labels ride a separate row that
+              shares the same flex-1 columns so each label stays centered under its bar. */}
+          <div className="flex h-40 items-end gap-1.5">
+            {SERIES.map((d, i) => (
+              <div
+                key={i}
+                className="min-w-0 flex-1 rounded-t-md bg-gradient-to-t from-kumo-brand/40 to-kumo-brand transition-[height] duration-500"
+                style={{ height: `${Math.max(4, Math.round((d.v / SERIES_MAX) * 100))}%` }}
+                title={`${d.v.toLocaleString()} visitors`}
+              />
+            ))}
+          </div>
+          <div className="mt-1.5 flex gap-1.5">
+            {SERIES.map((d, i) => (
+              <span key={i} className="min-w-0 flex-1 text-center text-[9px] leading-none text-kumo-inactive">
+                {d.day}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Top pages + traffic sources */}
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <section className="rounded-2xl border border-kumo-line bg-kumo-base p-5">
+          <h2 className="text-[13px] font-semibold tracking-[-0.1px] text-kumo-strong">Top pages</h2>
+          <ul className="mt-3.5 flex flex-col gap-3">
+            {TOP_PAGES.map((p) => (
+              <li key={p.path}>
+                <div className="flex items-center justify-between gap-3 text-[12px]">
+                  <span className="min-w-0 flex-1 truncate font-medium text-kumo-default">{p.path}</span>
+                  <span className="shrink-0 tabular-nums text-kumo-subtle">{p.views.toLocaleString()}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-kumo-tint">
+                  <div className="h-full rounded-full bg-kumo-brand/70" style={{ width: `${p.pct}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-kumo-line bg-kumo-base p-5">
+          <h2 className="text-[13px] font-semibold tracking-[-0.1px] text-kumo-strong">Traffic sources</h2>
+          <ul className="mt-3.5 flex flex-col gap-3">
+            {SOURCES.map((s) => {
+              const SourceIcon = s.icon
+              return (
+                <li key={s.name}>
+                  <div className="flex items-center justify-between gap-3 text-[12px]">
+                    <span className="flex min-w-0 flex-1 items-center gap-2 font-medium text-kumo-default">
+                      <SourceIcon size={14} weight="regular" className="shrink-0 text-kumo-subtle" />
+                      <span className="truncate">{s.name}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums text-kumo-subtle">{s.pct}%</span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-kumo-tint">
+                    <div className="h-full rounded-full bg-kumo-brand/70" style={{ width: `${s.pct}%` }} />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      </div>
+
+      {/* Devices + Core Web Vitals */}
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <section className="rounded-2xl border border-kumo-line bg-kumo-base p-5">
+          <h2 className="text-[13px] font-semibold tracking-[-0.1px] text-kumo-strong">Devices</h2>
+          <ul className="mt-3.5 flex flex-col gap-3">
+            {DEVICES.map((d) => {
+              const DeviceIcon = d.icon
+              return (
+                <li key={d.name} className="flex items-center gap-3">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">
+                    <DeviceIcon size={16} weight="regular" />
+                  </span>
+                  <span className="w-16 shrink-0 text-[12px] font-medium text-kumo-default">{d.name}</span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-kumo-tint">
+                    <div className="h-full rounded-full bg-kumo-brand/70" style={{ width: `${d.pct}%` }} />
+                  </div>
+                  <span className="w-9 shrink-0 text-right text-[12px] tabular-nums text-kumo-subtle">{d.pct}%</span>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-kumo-line bg-kumo-base p-5">
+          <div className="flex items-center gap-1.5">
+            <Gauge size={15} weight="regular" className="text-kumo-subtle" />
+            <h2 className="text-[13px] font-semibold tracking-[-0.1px] text-kumo-strong">Core Web Vitals</h2>
+          </div>
+          <ul className="mt-3.5 grid grid-cols-3 gap-3">
+            {CWV.map((m) => (
+              <li key={m.name} className="rounded-xl border border-kumo-line px-3 py-3 text-center">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-kumo-inactive">{m.name}</p>
+                <p className="mt-1.5 text-[17px] font-semibold tabular-nums text-kumo-strong">{m.value}</p>
+                <span
+                  className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${
+                    m.good ? 'bg-kumo-brand/15 text-kumo-brand' : 'bg-kumo-tint text-kumo-subtle'
+                  }`}
+                >
+                  {m.good ? 'Good' : 'Needs work'}
+                </span>
+                <p className="mt-1.5 text-[10px] leading-3 text-kumo-inactive">{m.hint}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  )
+}

@@ -11,12 +11,16 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AgentsRouteImport } from './routes/agents'
+import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as AutomationsRouteImport } from './routes/automations'
 import { Route as BlueprintsRouteImport } from './routes/blueprints'
 import { Route as ConnectionsRouteImport } from './routes/connections'
 import { Route as ContextRouteImport } from './routes/context'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as GadgetsRouteImport } from './routes/gadgets'
 import { Route as GatekeepersRouteImport } from './routes/gatekeepers'
+import { Route as GoalsRouteImport } from './routes/goals'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as OutputsRouteImport } from './routes/outputs'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -38,6 +42,21 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsRoute = AgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnalyticsRoute = AnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AutomationsRoute = AutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlueprintsRoute = BlueprintsRouteImport.update({
@@ -68,6 +87,11 @@ const GadgetsRoute = GadgetsRouteImport.update({
 const GatekeepersRoute = GatekeepersRouteImport.update({
   id: '/gatekeepers',
   path: '/gatekeepers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GoalsRoute = GoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ModelsRoute = ModelsRouteImport.update({
@@ -134,12 +158,16 @@ const WorkspaceIdRoute = WorkspaceIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/agents': typeof AgentsRoute
+  '/analytics': typeof AnalyticsRoute
+  '/automations': typeof AutomationsRoute
   '/blueprints': typeof BlueprintsRoute
   '/connections': typeof ConnectionsRoute
   '/context': typeof ContextRoute
   '/explore': typeof ExploreRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
+  '/goals': typeof GoalsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -156,12 +184,16 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/agents': typeof AgentsRoute
+  '/analytics': typeof AnalyticsRoute
+  '/automations': typeof AutomationsRoute
   '/blueprints': typeof BlueprintsRoute
   '/connections': typeof ConnectionsRoute
   '/context': typeof ContextRoute
   '/explore': typeof ExploreRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
+  '/goals': typeof GoalsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -179,12 +211,16 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/agents': typeof AgentsRoute
+  '/analytics': typeof AnalyticsRoute
+  '/automations': typeof AutomationsRoute
   '/blueprints': typeof BlueprintsRoute
   '/connections': typeof ConnectionsRoute
   '/context': typeof ContextRoute
   '/explore': typeof ExploreRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
+  '/goals': typeof GoalsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -203,12 +239,16 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/agents'
+    | '/analytics'
+    | '/automations'
     | '/blueprints'
     | '/connections'
     | '/context'
     | '/explore'
     | '/gadgets'
     | '/gatekeepers'
+    | '/goals'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -225,12 +265,16 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/agents'
+    | '/analytics'
+    | '/automations'
     | '/blueprints'
     | '/connections'
     | '/context'
     | '/explore'
     | '/gadgets'
     | '/gatekeepers'
+    | '/goals'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -247,12 +291,16 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/agents'
+    | '/analytics'
+    | '/automations'
     | '/blueprints'
     | '/connections'
     | '/context'
     | '/explore'
     | '/gadgets'
     | '/gatekeepers'
+    | '/goals'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -270,12 +318,16 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  AgentsRoute: typeof AgentsRoute
+  AnalyticsRoute: typeof AnalyticsRoute
+  AutomationsRoute: typeof AutomationsRoute
   BlueprintsRoute: typeof BlueprintsRoute
   ConnectionsRoute: typeof ConnectionsRoute
   ContextRoute: typeof ContextRoute
   ExploreRoute: typeof ExploreRoute
   GadgetsRoute: typeof GadgetsRoute
   GatekeepersRoute: typeof GatekeepersRoute
+  GoalsRoute: typeof GoalsRoute
   ModelsRoute: typeof ModelsRoute
   OutputsRoute: typeof OutputsRoute
   ProfileRoute: typeof ProfileRoute
@@ -304,6 +356,27 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents': {
+      id: '/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof AgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/analytics': {
+      id: '/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof AnalyticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/automations': {
+      id: '/automations'
+      path: '/automations'
+      fullPath: '/automations'
+      preLoaderRoute: typeof AutomationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blueprints': {
@@ -346,6 +419,13 @@ declare module '@tanstack/react-router' {
       path: '/gatekeepers'
       fullPath: '/gatekeepers'
       preLoaderRoute: typeof GatekeepersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goals': {
+      id: '/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof GoalsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/models': {
@@ -438,12 +518,16 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  AgentsRoute: AgentsRoute,
+  AnalyticsRoute: AnalyticsRoute,
+  AutomationsRoute: AutomationsRoute,
   BlueprintsRoute: BlueprintsRoute,
   ConnectionsRoute: ConnectionsRoute,
   ContextRoute: ContextRoute,
   ExploreRoute: ExploreRoute,
   GadgetsRoute: GadgetsRoute,
   GatekeepersRoute: GatekeepersRoute,
+  GoalsRoute: GoalsRoute,
   ModelsRoute: ModelsRoute,
   OutputsRoute: OutputsRoute,
   ProfileRoute: ProfileRoute,

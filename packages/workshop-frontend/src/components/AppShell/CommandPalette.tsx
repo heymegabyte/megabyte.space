@@ -4,6 +4,7 @@ import {
   ArrowsClockwise,
   Blueprint,
   BookOpen,
+  ChartLineUp,
   CircleHalf,
   Compass,
   Cube,
@@ -291,6 +292,13 @@ export default function CommandPalette({
         hint: 'Outcomes',
         icon: <Target size={15} />,
         run: () => navigate({ to: '/goals' }),
+      },
+      {
+        id: 'nav-analytics',
+        label: 'Analytics',
+        hint: 'Traffic & vitals',
+        icon: <ChartLineUp size={15} />,
+        run: () => navigate({ to: '/analytics' }),
       },
       {
         id: 'nav-workspaces',

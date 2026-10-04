@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, CalendarDots, ChartBar, ClockCounterClockwise, Cube, Database, Globe, HardDrives, Key, PlugsConnected, Terminal, type Icon } from '@phosphor-icons/react'
+import { BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Database, Globe, HardDrives, Key, PlugsConnected, Terminal, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -27,6 +27,7 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Deployments', blurb: 'Version history with instant rollback.', detail: 'Every publish is versioned', icon: ClockCounterClockwise, status: 'soon' },
   { name: 'Schedule', blurb: 'Scheduled + event-triggered runs.', detail: 'Cron + triggers', icon: CalendarDots, status: 'soon' },
   { name: 'Metrics', blurb: 'This gadget’s activity + latency.', detail: 'Requests · errors · p95', icon: ChartBar, status: 'soon' },
+  { name: 'Analytics', blurb: 'Visitor traffic + usage trends.', detail: 'Views · sources · conversions · Web Vitals', icon: ChartLineUp, status: 'preview' },
   { name: 'Domains', blurb: 'Custom routes this gadget serves.', detail: '*.megabyte.space + custom', icon: Globe, status: 'soon' },
 ]
 

@@ -1,5 +1,5 @@
 import { logRpcFailure } from '../rpcErrors'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { createRootRoute, Outlet, useRouterState, useNavigate } from '@tanstack/react-router'
 import { TooltipProvider, Toasty } from '@cloudflare/kumo'
 import { RpcStub } from 'capnweb'
@@ -10,12 +10,16 @@ import { useAuth, CF_ACCESS_MODE } from '../useAuth'
 import { AuthProvider } from '../AuthContext'
 import { FeatureFlagsProvider } from '../FeatureFlagsContext'
 import Header from '../components/Header'
-import AppShell from '../components/AppShell/AppShell'
-import CommandPaletteHost from '../components/AppShell/CommandPaletteHost'
 import LoginPage from '../LoginPage'
-import OnboardingWizard from '../OnboardingWizard'
-import AccountSelectionModal from '../components/billing/AccountSelectionModal'
 import LandingHomepage from '../components/LandingHomepage'
+
+// Authed-only chrome — lazy-loaded so the ANONYMOUS landing (LandingHomepage, eager above) doesn't
+// ship them in the critical `index.js` bundle (fire-142: the anon LCP was the hero H1 waiting on the
+// full OS app bundle). These load behind a Suspense fallback once a visitor is authenticated.
+const AppShell = lazy(() => import('../components/AppShell/AppShell'))
+const CommandPaletteHost = lazy(() => import('../components/AppShell/CommandPaletteHost'))
+const OnboardingWizard = lazy(() => import('../OnboardingWizard'))
+const AccountSelectionModal = lazy(() => import('../components/billing/AccountSelectionModal'))
 
 export const Route = createRootRoute({
   component: RootComponent,
@@ -151,6 +155,16 @@ function RootComponent() {
   )
 }
 
+/** Full-screen brand spinner — the Suspense fallback while lazy authed chrome loads, and the
+ *  onboarding-status loading state. */
+function ShellSpinner() {
+  return (
+    <div className="min-h-screen flex items-center justify-center flex-col gap-4 bg-kumo-base">
+      <div className="w-8 h-8 border-2 border-kumo-brand border-t-transparent rounded-full animate-spin" />
+    </div>
+  )
+}
+
 /**
  * Inner shell that checks onboarding status and either shows the wizard
  * or the normal app chrome. Lives inside AuthProvider so the wizard can
@@ -208,16 +222,16 @@ function AuthenticatedShell({
 
   // Still checking onboarding status
   if (onboardingNeeded === null) {
-    return (
-      <div className="min-h-screen flex items-center justify-center flex-col gap-4 bg-kumo-base">
-        <div className="w-8 h-8 border-2 border-kumo-brand border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
+    return <ShellSpinner />
   }
 
-  // Show onboarding wizard
+  // Show onboarding wizard (lazy — loaded behind the Suspense fallback)
   if (onboardingNeeded) {
-    return <OnboardingWizard onComplete={() => setOnboardingNeeded(false)} />
+    return (
+      <Suspense fallback={<ShellSpinner />}>
+        <OnboardingWizard onComplete={() => setOnboardingNeeded(false)} />
+      </Suspense>
+    )
   }
 
   // Normal app shell. The workspace editor is rendered fullscreen (no chrome); everything else
@@ -225,7 +239,7 @@ function AuthenticatedShell({
   // those two top bars is showing, never by a banner that reflows the page (see ReconnectingChip).
   const fullscreen = isWorkspaceEditor
   return (
-    <>
+    <Suspense fallback={<ShellSpinner />}>
       <AccountSelectionModal />
       {/* ⌘K is mounted here — OUTSIDE the fullscreen/AppShell split — so it works on every authed
           surface, including the fullscreen workspace editor (fire-86, WS-N3). */}
@@ -239,6 +253,6 @@ function AuthenticatedShell({
           <Outlet />
         </AppShell>
       )}
-    </>
+    </Suspense>
   )
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   CaretDown,
+  Clock,
   Cpu,
   Lightning,
   PlugsConnected,
@@ -34,9 +35,11 @@ import { useDocumentTitle } from '../useDocumentTitle'
 // kept as a killswitch). Authed routes render inside AppShell; this just supplies the page body.
 //
 // Each opportunity is a calm card: a cyan icon + bold title + one-line + an expandable "Why"
-// (the evidence, a real disclosure toggle with aria-expanded) + an actions row (a primary cyan
-// "Implement" that navigates to where the move happens, + a subtle "Dismiss" that hides it and
-// persists the dismissed id server-side per-user, so it stays gone on return and across devices).
+// (the evidence, a real disclosure toggle with aria-expanded) + an actions row — a primary cyan
+// "Implement" that navigates to where the move happens, a "Snooze" that hides it for 3 days (it
+// re-surfaces on its own after), and a "Dismiss" that hides it for good. Both the dismissed ids and
+// the snooze-until times persist server-side per-user, so they sync across devices + survive a
+// storage clear; each action offers a calm inline Undo.
 
 export const Route = createFileRoute('/pulse')({
   component: PulseRoute,
@@ -55,6 +58,9 @@ type Opportunity = {
   /** Where "Implement" navigates to. */
   to: string
 }
+
+/** How long "Snooze" hides an opportunity before it re-surfaces on its own. One obvious default. */
+const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000 // 3 days
 
 /** Count every model in the known catalog (`SUGGESTED_MODELS`), across all providers. */
 function countKnownModels(): number {
@@ -190,19 +196,22 @@ function PulseRoute() {
     setLoadError(false)
     ;(async () => {
       try {
-        const [models, list, preferred, dismissedIds] = await Promise.all([
+        const [models, list, preferred, dismissedIds, snoozedMap] = await Promise.all([
           authenticatedApi.listModels(),
           authenticatedApi.listGadgets(),
           authenticatedApi.getPreferredModel(),
           authenticatedApi.getDismissedOpportunities(),
+          authenticatedApi.getSnoozedOpportunities(),
         ])
         if (cancelled) return
         setAvailableModels(models)
         setGadgets(list)
         setPreferred(preferred)
-        // Server is the source of truth for dismissals — seeded here, before the list renders (the
-        // `loading` gate below holds the cards back until this resolves), so nothing flashes.
+        // Server is the source of truth for dismissals + snoozes — seeded here, before the list
+        // renders (the `loading` gate below holds the cards back until this resolves), so nothing
+        // flashes. getSnoozedOpportunities() already pruned expired snoozes, so every id here is live.
         setDismissed(new Set(dismissedIds))
+        setSnoozed(new Set(Object.keys(snoozedMap)))
       } catch (err) {
         // Fail-soft: no opportunities computed, a calm "couldn’t load" note instead of a crash.
         console.error('Failed to load Pulse signals:', err)
@@ -216,29 +225,36 @@ function PulseRoute() {
     }
   }, [authenticatedApi])
 
-  // Dismissed ids — empty until the server load (above) seeds them. Server-backed, not localStorage,
-  // so a dismissal syncs across devices and survives a storage clear.
+  // Dismissed + snoozed ids — empty until the server load (above) seeds them. Both server-backed
+  // (not localStorage), so they sync across devices + survive a storage clear. Dismiss hides an
+  // opportunity forever; Snooze hides it until its timer lapses (then it re-surfaces on next load).
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
-  // The most-recent dismissal THIS session, kept so we can offer a calm inline "Undo" that restores
-  // it server-side (undo on every action). Cleared when undone or superseded. Session-only by design.
-  const [lastDismissed, setLastDismissed] = useState<Opportunity | null>(null)
+  const [snoozed, setSnoozed] = useState<ReadonlySet<string>>(() => new Set())
+  // The most-recent dismiss/snooze THIS session, kept so we can offer a calm inline "Undo" that
+  // reverses it server-side (undo on every action). Cleared when undone or superseded. Session-only.
+  const [lastAction, setLastAction] = useState<{ opportunity: Opportunity; kind: 'dismissed' | 'snoozed' } | null>(null)
 
-  const dismiss = useCallback(
-    (opportunity: Opportunity) => {
+  const act = useCallback(
+    (opportunity: Opportunity, kind: 'dismissed' | 'snoozed') => {
       const { id } = opportunity
-      setLastDismissed(opportunity)
-      setDismissed((prev) => {
+      const setHidden = kind === 'dismissed' ? setDismissed : setSnoozed
+      setLastAction({ opportunity, kind })
+      setHidden((prev) => {
         if (prev.has(id)) return prev
         const next = new Set(prev)
         next.add(id)
         return next
       })
       // Persist server-side (per-user). Optimistic: on failure, revert so the UI matches the store
-      // — the card would reappear on the next reload anyway (per sync-ui-async-backing).
-      authenticatedApi.dismissOpportunity(id).catch((err) => {
-        console.error('Failed to persist Pulse dismissal:', err)
-        setLastDismissed((prev) => (prev?.id === id ? null : prev))
-        setDismissed((prev) => {
+      // — a hidden card would reappear on the next reload anyway (per sync-ui-async-backing).
+      const persist =
+        kind === 'dismissed'
+          ? authenticatedApi.dismissOpportunity(id)
+          : authenticatedApi.snoozeOpportunity(id, SNOOZE_MS)
+      persist.catch((err) => {
+        console.error(`Failed to ${kind === 'dismissed' ? 'dismiss' : 'snooze'} Pulse opportunity:`, err)
+        setLastAction((prev) => (prev?.opportunity.id === id ? null : prev))
+        setHidden((prev) => {
           const next = new Set(prev)
           next.delete(id)
           return next
@@ -248,19 +264,25 @@ function PulseRoute() {
     [authenticatedApi],
   )
 
-  const restore = useCallback(
-    (id: string) => {
-      setLastDismissed((prev) => (prev?.id === id ? null : prev))
-      setDismissed((prev) => {
+  const undo = useCallback(
+    (action: { opportunity: Opportunity; kind: 'dismissed' | 'snoozed' }) => {
+      const { id } = action.opportunity
+      const setHidden = action.kind === 'dismissed' ? setDismissed : setSnoozed
+      setLastAction((prev) => (prev?.opportunity.id === id ? null : prev))
+      setHidden((prev) => {
         if (!prev.has(id)) return prev
         const next = new Set(prev)
         next.delete(id)
         return next
       })
-      // Un-dismiss server-side. Optimistic: on failure, re-hide so the UI matches the store.
-      authenticatedApi.restoreOpportunity(id).catch((err) => {
-        console.error('Failed to restore Pulse opportunity:', err)
-        setDismissed((prev) => {
+      // Reverse it server-side. Optimistic: on failure, re-hide so the UI matches the store.
+      const reverse =
+        action.kind === 'dismissed'
+          ? authenticatedApi.restoreOpportunity(id)
+          : authenticatedApi.unsnoozeOpportunity(id)
+      reverse.catch((err) => {
+        console.error('Failed to undo Pulse action:', err)
+        setHidden((prev) => {
           const next = new Set(prev)
           next.add(id)
           return next
@@ -275,8 +297,8 @@ function PulseRoute() {
     [availableModels, gadgets, preferredModel],
   )
   const visible = useMemo(
-    () => allOpportunities.filter((o) => !dismissed.has(o.id)),
-    [allOpportunities, dismissed],
+    () => allOpportunities.filter((o) => !dismissed.has(o.id) && !snoozed.has(o.id)),
+    [allOpportunities, dismissed, snoozed],
   )
 
   // Flag off (or still resolving) → minimal "not available" state, never the surface. Matches
@@ -327,20 +349,21 @@ function PulseRoute() {
                 key={o.id}
                 opportunity={o}
                 onImplement={() => navigate({ to: o.to })}
-                onDismiss={() => dismiss(o)}
+                onDismiss={() => act(o, 'dismissed')}
+                onSnooze={() => act(o, 'snoozed')}
               />
             ))}
           </ul>
         )}
 
-        {/* Calm inline undo for the most recent dismissal — session-scoped, restores server-side. */}
-        {lastDismissed && dismissed.has(lastDismissed.id) && (
+        {/* Calm inline undo for the most recent dismiss/snooze — session-scoped, reverses server-side. */}
+        {lastAction && (lastAction.kind === 'dismissed' ? dismissed : snoozed).has(lastAction.opportunity.id) && (
           <div className="mt-4 flex items-center justify-center" aria-live="polite">
             <p className="text-[12px] leading-[16px] text-kumo-subtle">
-              Dismissed “{lastDismissed.title}”.{' '}
+              {lastAction.kind === 'dismissed' ? 'Dismissed' : 'Snoozed for 3 days'} “{lastAction.opportunity.title}”.{' '}
               <button
                 type="button"
-                onClick={() => restore(lastDismissed.id)}
+                onClick={() => undo(lastAction)}
                 className="rounded font-medium text-kumo-brand underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand/40"
                 data-testid="pulse-undo-dismiss"
               >
@@ -378,10 +401,12 @@ function OpportunityCard({
   opportunity,
   onImplement,
   onDismiss,
+  onSnooze,
 }: {
   opportunity: Opportunity
   onImplement: () => void
   onDismiss: () => void
+  onSnooze: () => void
 }) {
   const [showWhy, setShowWhy] = useState(false)
   const whyId = `pulse-why-${opportunity.id}`
@@ -432,7 +457,7 @@ function OpportunityCard({
         )}
       </div>
 
-      {/* Actions — primary cyan Implement + subtle Dismiss. Both ≥40px tall, keyboard-focusable. */}
+      {/* Actions — primary cyan Implement + subtle Snooze + Dismiss. All ≥40px, keyboard-focusable. */}
       <div className="mt-3.5 flex items-center gap-2">
         <button
           type="button"
@@ -441,14 +466,25 @@ function OpportunityCard({
         >
           {opportunity.actionLabel}
         </button>
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label={`Dismiss: ${opportunity.title}`}
-          className="inline-flex min-h-[40px] cursor-pointer items-center rounded-lg px-3 text-[13px] font-medium tracking-[-0.1px] text-kumo-inactive transition-colors hover:bg-kumo-tint hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
-        >
-          Dismiss
-        </button>
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onSnooze}
+            aria-label={`Snooze for 3 days: ${opportunity.title}`}
+            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium tracking-[-0.1px] text-kumo-inactive transition-colors hover:bg-kumo-tint hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+          >
+            <Clock size={15} weight="regular" aria-hidden />
+            Snooze
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label={`Dismiss: ${opportunity.title}`}
+            className="inline-flex min-h-[40px] cursor-pointer items-center rounded-lg px-3 text-[13px] font-medium tracking-[-0.1px] text-kumo-inactive transition-colors hover:bg-kumo-tint hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+          >
+            Dismiss
+          </button>
+        </div>
       </div>
     </li>
   )

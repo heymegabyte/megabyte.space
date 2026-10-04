@@ -216,6 +216,11 @@ function makeUserStorage(storage: DurableObjectStorage) {
       // a dismissal syncs across devices and survives a browser-storage clear. Most-recent first.
       dismissedOpportunities: <string[]>[],
 
+      // Pulse opportunities the user has SNOOZED → the epoch-ms until which each stays hidden. Same
+      // per-user persistence rationale as dismissedOpportunities; expired entries are pruned lazily
+      // on read so the opportunity re-surfaces on its own once the snooze lapses.
+      snoozedOpportunities: <Record<string, number>>{},
+
       // Per-user free-tier daily LLM-call counter (only used when ENABLE_CLOUDFLARE_LIMITS is on).
       // Stores the current UTC day and the calls made that day; a stale `day` implicitly resets the
       // count. Folds the former standalone RateLimitDO into the user object.
@@ -619,6 +624,35 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
   async restoreOpportunity(id: string): Promise<void> {
     this.storage.dismissedOpportunities.put(
       this.storage.dismissedOpportunities.get().filter(existing => existing !== id));
+  }
+
+  async getSnoozedOpportunities(): Promise<Record<string, number>> {
+    // Lazily prune expired snoozes so the map never grows unbounded, then return the still-active
+    // set. A lapsed snooze simply drops out here, so the opportunity re-surfaces on the next load.
+    let snoozed = this.storage.snoozedOpportunities.get();
+    let now = Date.now();
+    let active: Record<string, number> = {};
+    let changed = false;
+    for (let [id, until] of Object.entries(snoozed)) {
+      if (until > now) active[id] = until;
+      else changed = true;
+    }
+    if (changed) this.storage.snoozedOpportunities.put(active);
+    return active;
+  }
+
+  async snoozeOpportunity(id: string, durationMs: number): Promise<void> {
+    // Server computes the until-time (no trust in client clock). Clamp the duration to a sane range.
+    let clamped = Math.min(Math.max(0, durationMs), 365 * 24 * 60 * 60 * 1000);
+    let snoozed = { ...this.storage.snoozedOpportunities.get() };
+    snoozed[id] = Date.now() + clamped;
+    this.storage.snoozedOpportunities.put(snoozed);
+  }
+
+  async unsnoozeOpportunity(id: string): Promise<void> {
+    let snoozed = { ...this.storage.snoozedOpportunities.get() };
+    delete snoozed[id];
+    this.storage.snoozedOpportunities.put(snoozed);
   }
 
   async isOnboardingCompleted(): Promise<boolean> {

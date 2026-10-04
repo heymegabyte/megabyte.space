@@ -159,6 +159,15 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
   restoreOpportunity(id: string): Promise<void> {
     return this.#user.restoreOpportunity(id);
   }
+  getSnoozedOpportunities(): Promise<Record<string, number>> {
+    return this.#user.getSnoozedOpportunities();
+  }
+  snoozeOpportunity(id: string, durationMs: number): Promise<void> {
+    return this.#user.snoozeOpportunity(id, durationMs);
+  }
+  unsnoozeOpportunity(id: string): Promise<void> {
+    return this.#user.unsnoozeOpportunity(id);
+  }
   isOnboardingCompleted(): Promise<boolean> {
     return this.#user.isOnboardingCompleted();
   }

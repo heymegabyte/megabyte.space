@@ -429,6 +429,18 @@ export interface AuthenticatedApi extends RpcTarget {
   /** Restore (un-dismiss) a previously dismissed Pulse opportunity by id. */
   restoreOpportunity(id: string): Promise<void>;
 
+  /**
+   * Get the user's active opportunity snoozes as a map of opportunity id → epoch-ms until which it
+   * stays hidden. Expired snoozes are pruned server-side, so every entry returned is still active.
+   */
+  getSnoozedOpportunities(): Promise<Record<string, number>>;
+
+  /** Snooze a Pulse opportunity for `durationMs` from now (the server computes the until-time). */
+  snoozeOpportunity(id: string, durationMs: number): Promise<void>;
+
+  /** Un-snooze a previously snoozed Pulse opportunity by id (clears its snooze). */
+  unsnoozeOpportunity(id: string): Promise<void>;
+
   /** Returns true if the user has completed the onboarding wizard. */
   isOnboardingCompleted(): Promise<boolean>;
 

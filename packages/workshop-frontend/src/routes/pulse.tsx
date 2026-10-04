@@ -83,6 +83,7 @@ function formatCost(totalCost: number): string {
  *  1. Unlock more models — when the usable model count is below the known catalog.
  *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
  *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
+ *  3b. Revisit a stale workspace — when a gadget hasn't been opened in ≥2 weeks (re-engagement).
  *  4. Reconnect an integration — when ≥1 connected integration's credentials have expired (urgent:
  *     gadgets using it will fail until reconnected).
  *  5. Connect an integration — ONLY when you have a gadget that could use one AND haven't connected
@@ -96,6 +97,7 @@ export function computeOpportunities(
   preferredModel: string | null,
   connectedAccountCount: number,
   expiredConnectionCount: number,
+  now: number,
 ): Opportunity[] {
   const opportunities: Opportunity[] = []
 
@@ -164,6 +166,30 @@ export function computeOpportunities(
       title: 'Pin a gadget to Favorites',
       summary: 'Keep your most-used workspace one tap away.',
       why: 'None of your gadgets are pinned yet. Starring one adds it to the sidebar Favorites for instant access — handy once you have a gadget you keep returning to.',
+      actionLabel: 'View gadgets',
+      to: '/gadgets',
+    })
+  }
+
+  // 3b. Revisit a stale workspace — TRUE when a gadget hasn't been opened in ≥2 weeks. Surfaces the
+  //     STALEST one so neglected work resurfaces (revisit or archive). `now` is injected (not read
+  //     inside) so the branch stays a pure, deterministically-testable function.
+  const STALE_MS = 14 * 24 * 60 * 60 * 1000
+  let stalest: { title: string; days: number } | null = null
+  for (const g of gadgets) {
+    const age = now - new Date(g.lastActive).getTime()
+    if (age >= STALE_MS) {
+      const days = Math.floor(age / (24 * 60 * 60 * 1000))
+      if (!stalest || days > stalest.days) stalest = { title: g.title || 'a workspace', days }
+    }
+  }
+  if (stalest) {
+    opportunities.push({
+      id: 'stale-gadget',
+      icon: Clock,
+      title: `Revisit “${stalest.title}”`,
+      summary: `Untouched for ${stalest.days} days — reopen it or archive it.`,
+      why: `“${stalest.title}” hasn’t been opened in ${stalest.days} days. Reopen it to pick up where you left off, or delete it from Gadgets to keep your workspace focused.`,
       actionLabel: 'View gadgets',
       to: '/gadgets',
     })
@@ -327,7 +353,7 @@ function PulseRoute() {
   )
 
   const allOpportunities = useMemo(
-    () => computeOpportunities(availableModels, gadgets, preferredModel, connectedCount, expiredCount),
+    () => computeOpportunities(availableModels, gadgets, preferredModel, connectedCount, expiredCount, Date.now()),
     [availableModels, gadgets, preferredModel, connectedCount, expiredCount],
   )
   const visible = useMemo(

@@ -22,11 +22,15 @@ function countKnown(): number {
 }
 const TOTAL = countKnown()
 
-// computeOpportunities only reads `.length` of availableModels and `.pinned`/`.totalCost`/`.length`
-// of gadgets, so minimal cast stand-ins exercise every branch faithfully.
+// A fixed clock + day unit so the stale-gadget branch is deterministic (no real `Date.now()`).
+const NOW = 1_700_000_000_000
+const DAY = 24 * 60 * 60 * 1000
+
+// computeOpportunities reads `.length`/`.pinned`/`.totalCost`/`.lastActive` of gadgets, so minimal
+// cast stand-ins exercise every branch faithfully. (No `lastActive` ⇒ never stale.)
 const models = (n: number): AiChatAuthorInfo[] =>
   Array.from({ length: n }, (_, i) => ({ type: 'ai', name: `m${i}`, id: `m${i}` }) as unknown as AiChatAuthorInfo)
-const gadget = (over: { pinned?: boolean; totalCost?: number } = {}): GadgetMetadataWithTimestamps =>
+const gadget = (over: { pinned?: boolean; totalCost?: number; lastActive?: Date | number } = {}): GadgetMetadataWithTimestamps =>
   ({ id: 'g', title: 'G', ...over }) as unknown as GadgetMetadataWithTimestamps
 const ids = (
   osGadgets: GadgetMetadataWithTimestamps[],
@@ -34,7 +38,8 @@ const ids = (
   pref: string | null = null,
   connected = 0,
   expired = 0,
-) => computeOpportunities(m, osGadgets, pref, connected, expired).map((o) => o.id)
+  now = NOW,
+) => computeOpportunities(m, osGadgets, pref, connected, expired, now).map((o) => o.id)
 
 describe('computeOpportunities — honesty contract (never padded)', () => {
   it('unlock-models appears only when fewer models are usable than the catalog knows', () => {
@@ -74,15 +79,31 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     expect(ids([], models(2), null, 2, 2)).toContain('reconnect-integration') // fires even with 0 gadgets
   })
 
+  it('stale-gadget appears only for a gadget untouched ≥2 weeks, naming the stalest (fire-115)', () => {
+    expect(ids([gadget({ lastActive: new Date(NOW - 1 * DAY) })])).not.toContain('stale-gadget') // fresh
+    expect(ids([gadget()])).not.toContain('stale-gadget') // no lastActive ⇒ never stale
+    expect(ids([gadget({ lastActive: new Date(NOW - 20 * DAY) })])).toContain('stale-gadget') // 20d → stale
+    // Names the STALEST when several are stale.
+    const o = computeOpportunities(
+      models(2),
+      [
+        { id: 'a', title: 'Older', lastActive: new Date(NOW - 30 * DAY) },
+        { id: 'b', title: 'Newer', lastActive: new Date(NOW - 16 * DAY) },
+      ] as unknown as GadgetMetadataWithTimestamps[],
+      'm0', 0, 0, NOW,
+    ).find((x) => x.id === 'stale-gadget')
+    expect(o?.title).toContain('Older')
+  })
+
   it('a fully-set-up workspace yields ONLY the honest remaining opportunities (no padding)', () => {
     // All models unlocked + default set + a pinned gadget, no integration connected (expired=0): the
     // calm activity insight + the (earned) connect-integration nudge remain…
     expect(
-      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 0, 0).map((o) => o.id),
+      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 0, 0, NOW).map((o) => o.id),
     ).toEqual(['activity-insight', 'connect-integration'])
     // …and once an integration IS connected (none expired), ONLY the activity insight remains.
     expect(
-      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 1, 0).map((o) => o.id),
+      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 1, 0, NOW).map((o) => o.id),
     ).toEqual(['activity-insight'])
   })
 
@@ -95,7 +116,7 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
   })
 
   it('every returned opportunity carries a stable id + the fields the card renders', () => {
-    for (const o of computeOpportunities(models(2), [gadget()], null, 0, 0)) {
+    for (const o of computeOpportunities(models(2), [gadget()], null, 0, 0, NOW)) {
       expect(o.id).toBeTruthy()
       expect(o.title).toBeTruthy()
       expect(o.summary).toBeTruthy()

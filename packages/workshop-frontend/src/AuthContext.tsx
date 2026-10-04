@@ -46,11 +46,26 @@ export function AuthProvider({ children, authenticatedApi, onLogout }: AuthProvi
   )
 }
 
+// Fail-soft fallback for transient out-of-provider renders (fire-90). A protected route component
+// (gadgets/models/pulse/…) can render for a FRAME outside AuthProvider during the anonymous →
+// /signin navigation (the root returns null + redirects while the router still has the old match in
+// Outlet). Throwing there spammed console.error ("a bunch of errors"). Instead, return a fallback
+// whose every method access yields a NEVER-SETTLING promise: the components' mount effects
+// (whoami / listGadgets / … via `.then().catch()`) neither throw at hook-call nor log a rejected
+// promise — they simply stay in their loading state until they unmount. The authenticated path
+// always carries the real provider, so real resolution is completely unaffected. Per
+// fail-fast-build-fail-soft (degrade gracefully in the running app, never crash a transient render).
+const NEVER_SETTLES: Promise<never> = new Promise(() => {})
+const FALLBACK_AUTH_CONTEXT: AuthContextType = {
+  authenticatedApi: new Proxy({}, { get: () => () => NEVER_SETTLES }) as unknown as RpcStub<AuthenticatedApi>,
+  logout: () => {},
+  currentUser: null,
+  isAdmin: false,
+}
+
 export function useAuthenticatedApi() {
   const context = useContext(AuthContext)
-  if (!context) {
-    throw new Error('useAuthenticatedApi must be used within an AuthProvider')
-  }
+  if (!context) return FALLBACK_AUTH_CONTEXT
   return context
 }
 

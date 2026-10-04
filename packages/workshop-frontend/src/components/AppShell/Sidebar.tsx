@@ -9,6 +9,7 @@ import {
   House,
   MagnifyingGlass,
   SidebarSimple,
+  Sparkle,
   SquaresFour,
   Stack,
 } from '@phosphor-icons/react'
@@ -54,6 +55,9 @@ export default function Sidebar({
   const { enabled: modelCatalogEnabled } = useUiFeatureFlag('model-catalog')
   // Same gate for the Gadgets table row — no dead link when the flag is off.
   const { enabled: gadgetsTableEnabled } = useUiFeatureFlag('gadgets-table')
+  // Pulse (the Opportunity Engine) is the proactive entry point, so its row sits FIRST in the nav
+  // (above Home). Same gate — no dead link to a "not available" route when the flag is off.
+  const { enabled: pulseEnabled } = useUiFeatureFlag('pulse')
 
   return (
     <aside
@@ -125,6 +129,16 @@ export default function Sidebar({
         <div className="flex shrink-0 flex-col gap-3 pt-3">
           {/* Primary nav */}
           <nav className="flex flex-col gap-0.5 px-2">
+            {/* Pulse — the proactive Opportunity Engine entry point, listed FIRST (above Home)
+                when its flag is on. */}
+            {pulseEnabled && (
+              <SidebarItem
+                to="/pulse"
+                label="Pulse"
+                icon={<Sparkle size={14} weight="regular" />}
+                collapsed={collapsed}
+              />
+            )}
             <SidebarItem
               to="/"
               label="Home"

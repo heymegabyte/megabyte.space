@@ -1,0 +1,375 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+  CaretDown,
+  Lightning,
+  PlugsConnected,
+  Pulse,
+  Sparkle,
+  TrendUp,
+  type Icon,
+} from '@phosphor-icons/react'
+import {
+  SUGGESTED_MODELS,
+  type AiChatAuthorInfo,
+  type AiModelProvider,
+  type GadgetMetadataWithTimestamps,
+} from '@gadgets/workshop-shared/api'
+import { useAuthenticatedApi } from '../AuthContext'
+import { useUiFeatureFlag } from '../FeatureFlagsContext'
+import { useDocumentTitle } from '../useDocumentTitle'
+
+// Pulse — the Opportunity Engine, first slice (North Star WS-N1). The North Star's defining
+// principle is that Megabyte operates around OPPORTUNITIES + OUTCOMES, not commands: instead of a
+// blank prompt waiting for an instruction, Pulse proactively surfaces the next worthwhile move.
+//
+// HONEST + REAL (frontend-only, existing RPCs — no new backend): on mount we fetch the user's
+// available models (`listModels()`) and gadgets (`listGadgets()`), then COMPUTE the opportunities.
+// `SUGGESTED_MODELS` is the full known catalog (9); `listModels()` is what's actually usable
+// (currently ~2 Cloudflare). We only ever render an opportunity that is GENUINELY TRUE for this
+// workspace — never fabricated, never padded. Fails SOFT: an RPC error leaves a calm empty state,
+// never a crash. Gated behind the `pulse` UI flag (dev:true → visible locally; default:true, flag
+// kept as a killswitch). Authed routes render inside AppShell; this just supplies the page body.
+//
+// Each opportunity is a calm card: a cyan icon + bold title + one-line + an expandable "Why"
+// (the evidence, a real disclosure toggle with aria-expanded) + an actions row (a primary cyan
+// "Implement" that navigates to where the move happens, + a subtle "Dismiss" that hides it this
+// session and persists the dismissed id to localStorage so it stays gone on return).
+
+export const Route = createFileRoute('/pulse')({
+  component: PulseRoute,
+})
+
+/** localStorage key holding the array of dismissed opportunity ids (persists across sessions). */
+const DISMISSED_STORAGE_KEY = 'megabyteOS_pulse_dismissed'
+
+/** A single computed opportunity. `id` is stable so a dismissal persists across reloads. */
+type Opportunity = {
+  id: string
+  icon: Icon
+  title: string
+  summary: string
+  /** The evidence behind the opportunity — shown in the expandable "Why". */
+  why: string
+  /** Label for the primary action button. */
+  actionLabel: string
+  /** Where "Implement" navigates to. */
+  to: string
+}
+
+/** Count every model in the known catalog (`SUGGESTED_MODELS`), across all providers. */
+function countKnownModels(): number {
+  let total = 0
+  for (const provider of Object.keys(SUGGESTED_MODELS) as AiModelProvider[]) {
+    total += Object.keys(SUGGESTED_MODELS[provider]).length
+  }
+  return total
+}
+
+/** USD formatter for the per-workspace AI inference cost (4dp — costs are small). */
+function formatCost(totalCost: number): string {
+  return `$${totalCost.toFixed(4)}`
+}
+
+/**
+ * Compute the TRUE opportunities for this workspace. Only genuinely-true ones are returned — an
+ * opportunity that doesn't apply is simply absent (never a fabricated or padded card).
+ *
+ *  1. Unlock more models — when the usable model count is below the known catalog.
+ *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
+ *  3. Connect an integration — a gentle always-available nudge toward the gatekeepers surface.
+ */
+function computeOpportunities(
+  availableModels: readonly AiChatAuthorInfo[],
+  gadgets: readonly GadgetMetadataWithTimestamps[],
+): Opportunity[] {
+  const opportunities: Opportunity[] = []
+
+  // 1. Unlock more AI models — TRUE only when fewer models are usable than the catalog knows about.
+  const totalKnown = countKnownModels()
+  const available = availableModels.length
+  if (available < totalKnown) {
+    const locked = totalKnown - available
+    opportunities.push({
+      id: 'unlock-models',
+      icon: Lightning,
+      title: `Unlock ${locked} more AI model${locked === 1 ? '' : 's'}`,
+      summary: `Only ${available} of ${totalKnown} models are usable right now.`,
+      why: `Only ${available} of ${totalKnown} models are usable. Enabling more providers (Anthropic, OpenAI, Google, DeepSeek) unlocks Claude, GPT & Gemini for your gadgets.`,
+      actionLabel: 'Enable providers',
+      to: '/models',
+    })
+  }
+
+  // 2. First gadget (0) → a clear launchpad. Otherwise → a calm activity insight.
+  if (gadgets.length === 0) {
+    opportunities.push({
+      id: 'first-gadget',
+      icon: Sparkle,
+      title: 'Build your first gadget',
+      summary: 'Your workspace is empty — start with one idea.',
+      why: 'You haven’t built a gadget yet. The home composer turns a single sentence into a working tool — the fastest way to see what Megabyte can do.',
+      actionLabel: 'Start building',
+      to: '/',
+    })
+  } else {
+    const n = gadgets.length
+    // Sum known costs; treat unknown (undefined) as 0 so the insight stays honest.
+    const spent = gadgets.reduce((sum, g) => sum + (g.totalCost ?? 0), 0)
+    opportunities.push({
+      id: 'activity-insight',
+      icon: TrendUp,
+      title: `You’ve built ${n} gadget${n === 1 ? '' : 's'} for ${formatCost(spent)}`,
+      summary: 'A quiet look at what you’ve made so far.',
+      why: `Across ${n} gadget${n === 1 ? '' : 's'} you’ve spent ${formatCost(spent)} on AI inference. Open your gadgets to revisit, refine, or build on what’s working.`,
+      actionLabel: 'View gadgets',
+      to: '/gadgets',
+    })
+  }
+
+  // 3. Connect an integration — a calm, always-relevant nudge toward the gatekeepers surface.
+  opportunities.push({
+    id: 'connect-integration',
+    icon: PlugsConnected,
+    title: 'Connect an integration',
+    summary: 'Give your gadgets access to more of your world.',
+    why: 'Gatekeepers let your gadgets reach the services you already use — connect one to unlock richer, more useful tools.',
+    actionLabel: 'Browse integrations',
+    to: '/gatekeepers',
+  })
+
+  return opportunities
+}
+
+function PulseRoute() {
+  useDocumentTitle('Pulse')
+  const { enabled, loading: flagLoading } = useUiFeatureFlag('pulse')
+  const { authenticatedApi } = useAuthenticatedApi()
+  const navigate = useNavigate()
+
+  // The two signals Pulse computes from, fetched once on mount. Fails SOFT: an RPC error leaves a
+  // calm empty state (handled below), never a crash.
+  const [availableModels, setAvailableModels] = useState<AiChatAuthorInfo[]>([])
+  const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setLoadError(false)
+    ;(async () => {
+      try {
+        const [models, list] = await Promise.all([
+          authenticatedApi.listModels(),
+          authenticatedApi.listGadgets(),
+        ])
+        if (cancelled) return
+        setAvailableModels(models)
+        setGadgets(list)
+      } catch (err) {
+        // Fail-soft: no opportunities computed, a calm "couldn’t load" note instead of a crash.
+        console.error('Failed to load Pulse signals:', err)
+        if (!cancelled) setLoadError(true)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+
+  // Dismissed ids — seeded from localStorage so a dismissal survives a reload, updated in-session.
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => {
+    if (typeof window === 'undefined') return new Set()
+    try {
+      const raw = window.localStorage.getItem(DISMISSED_STORAGE_KEY)
+      const parsed = raw ? (JSON.parse(raw) as unknown) : []
+      return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [])
+    } catch {
+      // Corrupt/unavailable storage — start with nothing dismissed, never crash.
+      return new Set()
+    }
+  })
+
+  const dismiss = useCallback((id: string) => {
+    setDismissed((prev) => {
+      if (prev.has(id)) return prev
+      const next = new Set(prev)
+      next.add(id)
+      try {
+        window.localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify([...next]))
+      } catch {
+        // Persistence is best-effort; the in-session dismissal still holds.
+      }
+      return next
+    })
+  }, [])
+
+  const allOpportunities = useMemo(
+    () => computeOpportunities(availableModels, gadgets),
+    [availableModels, gadgets],
+  )
+  const visible = useMemo(
+    () => allOpportunities.filter((o) => !dismissed.has(o.id)),
+    [allOpportunities, dismissed],
+  )
+
+  // Flag off (or still resolving) → minimal "not available" state, never the surface. Matches
+  // models.tsx + the server-guard doctrine: a disabled feature reveals nothing, it isn't a 403.
+  if (flagLoading || !enabled) {
+    return (
+      <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-6 sm:px-10">
+        <div className="flex flex-1 items-center justify-center py-24 text-center">
+          <p className="text-[13px] text-kumo-subtle">
+            {flagLoading ? 'Loading…' : 'This area is not available.'}
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-6 sm:px-10">
+      <header className="px-1 pb-5 pt-10">
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-kumo-default">
+          <Pulse size={22} weight="regular" className="text-kumo-brand" />
+          Pulse
+        </h1>
+        <p className="mt-1 text-[13px] leading-[18px] tracking-[-0.25px] text-kumo-subtle">
+          Opportunities Megabyte found for you.
+        </p>
+      </header>
+
+      <div className="min-h-0 flex-1 pb-10">
+        {loading ? (
+          // Calm skeleton while the two signals load — mirrors the opportunity card height.
+          <div className="flex flex-col gap-3" aria-busy="true" aria-live="polite">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-[108px] animate-pulse rounded-2xl border border-kumo-line bg-kumo-elevated"
+              />
+            ))}
+          </div>
+        ) : loadError ? (
+          <EmptyState message="Couldn’t load your opportunities just now — check your connection and refresh." />
+        ) : visible.length === 0 ? (
+          <EmptyState message="All clear — nothing needs your attention right now." />
+        ) : (
+          <ul className="flex flex-col gap-3" aria-label="Opportunities">
+            {visible.map((o) => (
+              <OpportunityCard
+                key={o.id}
+                opportunity={o}
+                onImplement={() => navigate({ to: o.to })}
+                onDismiss={() => dismiss(o.id)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The calm empty / all-dismissed / error state — a soft centered line, never a jarring block. */
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-20 text-center">
+      <span className="grid h-11 w-11 place-items-center rounded-full bg-kumo-brand/10 text-kumo-brand">
+        <Pulse size={20} weight="regular" />
+      </span>
+      <p className="max-w-sm text-[13px] leading-[18px] tracking-[-0.1px] text-kumo-subtle">
+        {message}
+      </p>
+    </div>
+  )
+}
+
+/**
+ * One opportunity card. Calm + on-brand: a cyan icon chip, a bold title, a one-line summary, an
+ * expandable "Why" (a real disclosure button carrying aria-expanded, the evidence revealed below),
+ * then the actions row — a prominent cyan "Implement" + a subtle "Dismiss". Every control is a real
+ * button, ≥24px, keyboard-focusable with a visible cyan ring.
+ */
+function OpportunityCard({
+  opportunity,
+  onImplement,
+  onDismiss,
+}: {
+  opportunity: Opportunity
+  onImplement: () => void
+  onDismiss: () => void
+}) {
+  const [showWhy, setShowWhy] = useState(false)
+  const whyId = `pulse-why-${opportunity.id}`
+  const OppIcon = opportunity.icon
+
+  return (
+    <li className="rounded-2xl border border-kumo-line bg-kumo-elevated p-4 transition-colors hover:border-kumo-brand/40 sm:p-5">
+      <div className="flex items-start gap-3.5">
+        <span
+          aria-hidden
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-kumo-brand/10 text-kumo-brand"
+        >
+          <OppIcon size={20} weight="regular" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-semibold leading-[20px] tracking-[-0.2px] text-kumo-strong">
+            {opportunity.title}
+          </h2>
+          <p className="mt-0.5 text-[13px] leading-[18px] tracking-[-0.1px] text-kumo-subtle">
+            {opportunity.summary}
+          </p>
+        </div>
+      </div>
+
+      {/* Why disclosure — a real toggle, aria-expanded + aria-controls, cyan focus ring. */}
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={() => setShowWhy((v) => !v)}
+          aria-expanded={showWhy}
+          aria-controls={whyId}
+          className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-md px-1 text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle transition-colors hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+        >
+          <CaretDown
+            size={13}
+            weight="bold"
+            className={['transition-transform', showWhy ? 'rotate-180' : ''].join(' ')}
+          />
+          {showWhy ? 'Hide why' : 'Why'}
+        </button>
+        {showWhy && (
+          <p
+            id={whyId}
+            className="mt-1.5 rounded-lg border border-kumo-line bg-kumo-base px-3 py-2 text-[12px] leading-[17px] tracking-[-0.1px] text-kumo-default"
+          >
+            {opportunity.why}
+          </p>
+        )}
+      </div>
+
+      {/* Actions — primary cyan Implement + subtle Dismiss. Both ≥40px tall, keyboard-focusable. */}
+      <div className="mt-3.5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onImplement}
+          className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-kumo-brand px-4 text-[13px] font-semibold tracking-[-0.1px] text-kumo-inverse transition-colors hover:bg-kumo-brand/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-kumo-elevated focus-visible:ring-kumo-brand"
+        >
+          {opportunity.actionLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label={`Dismiss: ${opportunity.title}`}
+          className="inline-flex min-h-[40px] cursor-pointer items-center rounded-lg px-3 text-[13px] font-medium tracking-[-0.1px] text-kumo-inactive transition-colors hover:bg-kumo-tint hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+        >
+          Dismiss
+        </button>
+      </div>
+    </li>
+  )
+}

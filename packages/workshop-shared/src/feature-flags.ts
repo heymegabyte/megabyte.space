@@ -13,6 +13,11 @@ export const UI_FEATURE_FLAGS = [
   // workspaces (reuses the DataTable primitive). Two-way door, so the flag is a killswitch — same
   // rationale as model-catalog. dev:true = visible locally; default:true = on (nothing destructive).
   { key: "gadgets-table", dev: true, default: true },
+  // The Pulse route (/pulse) — the Opportunity Engine, first slice (North Star WS-N1). Proactively
+  // surfaces REAL computed opportunities (models to unlock, first gadget to build, integrations)
+  // from existing RPCs — frontend-only, read-only, every opportunity is TRUE or not shown. Benign,
+  // so the flag is a killswitch. dev:true = visible locally; default:true = on (nothing destructive).
+  { key: "pulse", dev: true, default: true },
 ] as const satisfies readonly UiFeatureFlagDefinition[];
 
 type UiFeatureFlag = (typeof UI_FEATURE_FLAGS)[number];

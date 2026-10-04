@@ -5,6 +5,7 @@ import {
   Lightning,
   PlugsConnected,
   Pulse,
+  PushPin,
   Sparkle,
   TrendUp,
   type Icon,
@@ -77,7 +78,8 @@ function formatCost(totalCost: number): string {
  *
  *  1. Unlock more models — when the usable model count is below the known catalog.
  *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
- *  3. Connect an integration — a gentle always-available nudge toward the gatekeepers surface.
+ *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
+ *  4. Connect an integration — a gentle always-available nudge toward the gatekeepers surface.
  */
 function computeOpportunities(
   availableModels: readonly AiChatAuthorInfo[],
@@ -127,7 +129,21 @@ function computeOpportunities(
     })
   }
 
-  // 3. Connect an integration — a calm, always-relevant nudge toward the gatekeepers surface.
+  // 3. Pin a favorite — TRUE only when there are gadgets but none are pinned to the sidebar.
+  //    Interconnects with the /gadgets star (pin → sidebar Favorites) for one-tap return access.
+  if (gadgets.length > 0 && gadgets.every((g) => !g.pinned)) {
+    opportunities.push({
+      id: 'pin-favorite',
+      icon: PushPin,
+      title: 'Pin a gadget to Favorites',
+      summary: 'Keep your most-used workspace one tap away.',
+      why: 'None of your gadgets are pinned yet. Starring one adds it to the sidebar Favorites for instant access — handy once you have a gadget you keep returning to.',
+      actionLabel: 'View gadgets',
+      to: '/gadgets',
+    })
+  }
+
+  // 4. Connect an integration — a calm, always-relevant nudge toward the gatekeepers surface.
   opportunities.push({
     id: 'connect-integration',
     icon: PlugsConnected,

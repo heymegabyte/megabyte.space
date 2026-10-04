@@ -2,8 +2,9 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { ArrowsClockwise, BookOpen, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Hexagon, PlugsConnected, Pulse, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
+import { ArrowsClockwise, BookOpen, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Flag, Hexagon, PlugsConnected, Pulse, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
+import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
 import { applyAccentColor, DEFAULT_ACCENT_COLOR } from './theme'
 import { cacheBustSiteLogoUrl, prepareSiteLogo } from './siteLogoUtils'
@@ -60,6 +61,14 @@ const AUDIT_TRAIL: { who: string; action: string; when: string }[] = [
   { who: 'hey@megabyte.space', action: 'Promoted feature flag “pulse” → stable', when: 'yesterday' },
   { who: 'blzalewski@gmail.com', action: 'Updated the workspace name', when: '2 days ago' },
 ]
+
+// The "Feature flags" tab — human labels for the UI flags; the live on/off state is read from
+// useUiFeatureFlags() (REAL data, not mock). Falls back to the raw key for any unmapped flag.
+const FLAG_META: Record<string, { label: string; blurb: string }> = {
+  'model-catalog': { label: 'Model catalog', blurb: 'The AI model catalog surface (/models).' },
+  'gadgets-table': { label: 'Gadgets table', blurb: 'The Gadgets listing (/gadgets).' },
+  pulse: { label: 'Pulse', blurb: 'The Opportunity Engine (/pulse).' },
+}
 
 // Preset accent colors offered in the Theme section ('' = default brand).
 const ACCENT_PRESETS: { label: string; value: string }[] = [
@@ -133,6 +142,7 @@ export default function AdminPage() {
 
   const [activeTab, setActiveTab] = useState('general')
   const navigate = useNavigate()
+  const { flags: uiFlags, loading: flagsLoading } = useUiFeatureFlags()
 
   // Promoted output formats, in menu order (see AdminFormatsPanel).
   const [formats, setFormats] = useState<AdminFormat[]>([])
@@ -457,6 +467,7 @@ export default function AdminPage() {
           { value: 'metrics', label: 'Metrics' },
           { value: 'permissions', label: 'Permissions' },
           { value: 'provenance', label: 'Provenance' },
+          { value: 'flags', label: 'Feature flags' },
           { value: 'gatekeepers', label: 'Gatekeepers' },
           { value: 'formats', label: 'Formats' },
           { value: 'access', label: 'Access' },
@@ -619,6 +630,58 @@ export default function AdminPage() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {/* Feature flags — live on/off state for every UI flag (real data via useUiFeatureFlags) */}
+      {activeTab === 'flags' && (
+        <div className="bg-kumo-elevated border border-kumo-line rounded-xl p-6">
+          <div className="flex items-center gap-4">
+            <div className="w-9 h-9 rounded-lg flex-shrink-0 flex items-center justify-center bg-kumo-tint">
+              <Flag size={18} className="text-kumo-subtle" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-lg font-semibold text-kumo-strong">Feature flags</h2>
+              <p className="text-sm text-kumo-subtle mt-0.5">Which UI features are live for this deployment — flags gate surfaces without a redeploy.</p>
+            </div>
+          </div>
+          {flagsLoading ? (
+            <p className="mt-5 text-sm text-kumo-subtle">Loading flags…</p>
+          ) : (
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full border-collapse text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-kumo-line text-kumo-subtle">
+                    <th className="py-2 pr-3 font-medium">Feature</th>
+                    <th className="px-3 py-2 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(uiFlags).map(([key, on]) => {
+                    const meta = FLAG_META[key] ?? { label: key, blurb: '' }
+                    return (
+                      <tr key={key} className="border-b border-kumo-line/60 last:border-0">
+                        <td className="py-2.5 pr-3">
+                          <p className="font-medium text-kumo-strong">{meta.label}</p>
+                          {meta.blurb && <p className="text-[12px] text-kumo-subtle">{meta.blurb}</p>}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${
+                              on ? 'bg-kumo-brand/15 text-kumo-brand' : 'bg-kumo-tint text-kumo-subtle'
+                            }`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${on ? 'bg-kumo-brand' : 'bg-kumo-inactive'}`} />
+                            {on ? 'On' : 'Off'}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

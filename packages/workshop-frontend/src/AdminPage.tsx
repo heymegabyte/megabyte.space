@@ -44,6 +44,23 @@ const METRIC_STATS: { label: string; value: string; delta: string; up: boolean }
 ]
 const METRIC_TREND = [52, 61, 48, 73, 67, 85, 92] // last-7-days request volume (mock %)
 
+// The "Permissions" tab — a demo roles × capabilities matrix (sample roles).
+const PERMISSION_CAPS = ['Build gadgets', 'Manage models', 'Connect integrations', 'Invite members', 'Billing + admin']
+const PERMISSION_ROLES: { role: string; grants: boolean[] }[] = [
+  { role: 'Owner', grants: [true, true, true, true, true] },
+  { role: 'Admin', grants: [true, true, true, true, false] },
+  { role: 'Member', grants: [true, true, true, false, false] },
+  { role: 'Viewer', grants: [false, false, false, false, false] },
+]
+// The "Provenance" tab — a demo audit trail (sample events).
+const AUDIT_TRAIL: { who: string; action: string; when: string }[] = [
+  { who: 'hey@megabyte.space', action: 'Set default model → Claude Opus 4.8', when: '2m ago' },
+  { who: 'ba-e2e@megabyte.space', action: 'Created gadget “Invoice parser”', when: '1h ago' },
+  { who: 'hey@megabyte.space', action: 'Connected a GitHub integration', when: '3h ago' },
+  { who: 'hey@megabyte.space', action: 'Promoted feature flag “pulse” → stable', when: 'yesterday' },
+  { who: 'blzalewski@gmail.com', action: 'Updated the workspace name', when: '2 days ago' },
+]
+
 // Preset accent colors offered in the Theme section ('' = default brand).
 const ACCENT_PRESETS: { label: string; value: string }[] = [
   { label: 'Default', value: '' },
@@ -438,6 +455,8 @@ export default function AdminPage() {
           { value: 'general', label: 'General' },
           { value: 'platform', label: 'Platform' },
           { value: 'metrics', label: 'Metrics' },
+          { value: 'permissions', label: 'Permissions' },
+          { value: 'provenance', label: 'Provenance' },
           { value: 'gatekeepers', label: 'Gatekeepers' },
           { value: 'formats', label: 'Formats' },
           { value: 'access', label: 'Access' },
@@ -529,6 +548,77 @@ export default function AdminPage() {
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Permissions — demo roles × capabilities (sample roles) */}
+      {activeTab === 'permissions' && (
+        <div className="bg-kumo-elevated border border-kumo-line rounded-xl p-6">
+          <div className="flex items-center gap-4">
+            <div className="w-9 h-9 rounded-lg flex-shrink-0 flex items-center justify-center bg-kumo-tint">
+              <ShieldCheck size={18} className="text-kumo-subtle" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-lg font-semibold text-kumo-strong">
+                Permissions{' '}
+                <span className="align-middle rounded-full bg-kumo-brand/10 px-2 py-0.5 text-[10px] font-medium text-kumo-brand">Preview · sample roles</span>
+              </h2>
+              <p className="text-sm text-kumo-subtle mt-0.5">Who can do what — roles and their resource grants.</p>
+            </div>
+          </div>
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-kumo-line text-kumo-subtle">
+                  <th className="py-2 pr-3 font-medium">Role</th>
+                  {PERMISSION_CAPS.map((c) => (
+                    <th key={c} className="px-3 py-2 font-medium">{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {PERMISSION_ROLES.map((r) => (
+                  <tr key={r.role} className="border-b border-kumo-line/60 last:border-0">
+                    <td className="py-2 pr-3 font-medium text-kumo-strong">{r.role}</td>
+                    {r.grants.map((g, i) => (
+                      <td key={i} className="px-3 py-2">
+                        {g ? <span className="text-kumo-brand">✓</span> : <span className="text-kumo-inactive">—</span>}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Provenance — demo audit trail (sample events) */}
+      {activeTab === 'provenance' && (
+        <div className="bg-kumo-elevated border border-kumo-line rounded-xl p-6">
+          <div className="flex items-center gap-4">
+            <div className="w-9 h-9 rounded-lg flex-shrink-0 flex items-center justify-center bg-kumo-tint">
+              <ClockCounterClockwise size={18} className="text-kumo-subtle" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-lg font-semibold text-kumo-strong">
+                Provenance{' '}
+                <span className="align-middle rounded-full bg-kumo-brand/10 px-2 py-0.5 text-[10px] font-medium text-kumo-brand">Preview · sample events</span>
+              </h2>
+              <p className="text-sm text-kumo-subtle mt-0.5">An audit trail of every change — who did what, and when.</p>
+            </div>
+          </div>
+          <ul className="mt-5 flex flex-col">
+            {AUDIT_TRAIL.map((e, i) => (
+              <li key={i} className="flex items-start gap-3 border-b border-kumo-line/60 py-2.5 last:border-0">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-kumo-brand/70" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] text-kumo-default">{e.action}</p>
+                  <p className="text-[11px] text-kumo-subtle">{e.who} · {e.when}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

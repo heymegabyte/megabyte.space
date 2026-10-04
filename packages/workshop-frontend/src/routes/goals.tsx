@@ -15,10 +15,40 @@ export const Route = createFileRoute('/goals')({
   component: GoalsPage,
 })
 
-const EXAMPLE_GOALS: { title: string; pct: number; opps: number; tasks: number; status: string }[] = [
-  { title: 'Grow newsletter signups 20% this quarter', pct: 62, opps: 4, tasks: 7, status: 'On track' },
-  { title: 'Cut average response time below 2s', pct: 38, opps: 2, tasks: 3, status: 'In progress' },
-  { title: 'Launch the referral program', pct: 85, opps: 1, tasks: 5, status: 'Almost there' },
+type TaskState = 'done' | 'running' | 'queued'
+const TASK_STATE: Record<TaskState, { label: string; dot: string }> = {
+  done: { label: 'Done', dot: 'h-1.5 w-1.5 shrink-0 rounded-full bg-kumo-brand' },
+  running: { label: 'Running', dot: 'h-1.5 w-1.5 shrink-0 rounded-full bg-kumo-brand/50 animate-pulse' },
+  queued: { label: 'Queued', dot: 'h-1.5 w-1.5 shrink-0 rounded-full border border-kumo-line' },
+}
+
+// Each goal decomposes into TASKS (the North-Star Tasks primitive) — shown here so the goal→task
+// breakdown is visible, not just a count.
+const EXAMPLE_GOALS: { title: string; pct: number; opps: number; status: string; taskItems: { label: string; state: TaskState }[] }[] = [
+  {
+    title: 'Grow newsletter signups 20% this quarter', pct: 62, opps: 4, status: 'On track',
+    taskItems: [
+      { label: 'Add an exit-intent signup modal', state: 'done' },
+      { label: 'A/B test the hero CTA copy', state: 'running' },
+      { label: 'Launch a lead-magnet PDF', state: 'queued' },
+    ],
+  },
+  {
+    title: 'Cut average response time below 2s', pct: 38, opps: 2, status: 'In progress',
+    taskItems: [
+      { label: 'Add edge caching to the API', state: 'done' },
+      { label: 'Profile the slowest 3 endpoints', state: 'running' },
+      { label: 'Preload the model on cold start', state: 'queued' },
+    ],
+  },
+  {
+    title: 'Launch the referral program', pct: 85, opps: 1, status: 'Almost there',
+    taskItems: [
+      { label: 'Build the referral link generator', state: 'done' },
+      { label: 'Wire reward payouts', state: 'done' },
+      { label: 'Write the announcement email', state: 'running' },
+    ],
+  },
 ]
 
 function GoalsPage() {
@@ -72,8 +102,21 @@ function GoalsPage() {
                   <div className="h-full rounded-full bg-kumo-brand" style={{ width: `${g.pct}%` }} />
                 </div>
                 <p className="mt-1.5 text-[12px] leading-4 tracking-[-0.1px] text-kumo-subtle">
-                  {g.opps} opportunities · {g.tasks} tasks · {g.pct}% complete
+                  {g.opps} opportunities · {g.taskItems.length} tasks · {g.pct}% complete
                 </p>
+                <ul className="mt-2.5 flex flex-col gap-1 border-t border-kumo-line/60 pt-2.5">
+                  {g.taskItems.map((t) => (
+                    <li key={t.label} className="flex items-center gap-2 text-[12px] leading-4">
+                      <span className={TASK_STATE[t.state].dot} />
+                      <span className={`min-w-0 flex-1 truncate ${t.state === 'done' ? 'text-kumo-subtle line-through' : 'text-kumo-default'}`}>
+                        {t.label}
+                      </span>
+                      <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider text-kumo-inactive">
+                        {TASK_STATE[t.state].label}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ))}
           </div>

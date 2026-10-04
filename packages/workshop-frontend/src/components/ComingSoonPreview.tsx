@@ -3,8 +3,10 @@ import type { ReactNode } from 'react'
 
 /**
  * Wraps a non-functional design mock: renders the (frosted, non-interactive) mock as `children`
- * and lays a centered "coming soon" card on top. Used by Outputs and Context & Skills
- * so every not-yet-built destination gets the same treatment.
+ * and lays a centered "coming soon" card on top. Used by the coming-soon surfaces (Context & Skills,
+ * Goals, Automations, Agents) so every not-yet-built destination gets the same treatment. The frost
+ * is LIGHT by design — the mock must stay glimpseable (it's a PREVIEW of the feature), while the
+ * opaque "coming soon" card still reads clearly over it.
  */
 export default function ComingSoonPreview({
   icon: Icon,
@@ -23,7 +25,7 @@ export default function ComingSoonPreview({
         {children}
       </div>
 
-      <div className="absolute inset-0 z-10 flex items-start justify-center bg-kumo-base/55 px-6 pt-16 backdrop-blur-[3px] sm:pt-20">
+      <div className="absolute inset-0 z-10 flex items-start justify-center bg-kumo-base/40 px-6 pt-16 backdrop-blur-[1.5px] sm:pt-20">
         <div className="themed-compact-shadow flex flex-col items-center gap-3 rounded-2xl border border-kumo-line bg-kumo-base px-6 py-5 text-center">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-kumo-fill text-kumo-subtle">
             <Icon size={18} />

@@ -55,7 +55,13 @@ export function FeatureFlagsProvider({ children }: { children: ReactNode }) {
 export function useUiFeatureFlags() {
   const context = useContext(FeatureFlagsContext)
   if (!context) {
-    throw new Error('useUiFeatureFlags must be used within FeatureFlagsProvider')
+    // Fail-soft (fire-90): during route transitions — e.g. an anonymous visitor with the
+    // `megabyteOS_entered` flag being redirected to /signin — a flag-reading route component
+    // (models/gadgets/pulse) can render for a frame OUTSIDE the provider (which wraps only the
+    // authenticated branch). Throwing here spammed `console.error` on every such transition
+    // ("a bunch of errors"). Degrade gracefully to safe defaults + loading instead; the authed
+    // path always has the provider, so real resolution is unaffected. Per fail-fast-build-fail-soft.
+    return { flags: DEFAULT_UI_FEATURE_FLAGS, loading: true }
   }
   return context
 }

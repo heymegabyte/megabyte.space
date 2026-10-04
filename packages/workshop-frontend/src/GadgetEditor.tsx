@@ -17,6 +17,7 @@ import { RpcStub, RpcTarget } from 'capnweb'
 import { useAuthenticatedApi } from './AuthContext'
 import UserMenu from './components/UserMenu'
 import SiteLogo from './components/SiteLogo'
+import ResourcesPanel from './components/ResourcesPanel'
 
 import {
   GadgetClient,
@@ -146,7 +147,7 @@ function formatConsoleLogs(logs: BufferedLogEntry[]): string {
 
 // ─── right-panel tabs ─────────────────────────────────────────────────────────
 
-type RightTab = 'app' | 'code' | 'connections'
+type RightTab = 'app' | 'code' | 'connections' | 'resources'
 
 type WorkspaceView =
   | { mode: 'chat' }
@@ -167,6 +168,7 @@ function rightTabs(output?: BlueprintOutput): { value: RightTab; label: string }
     { value: 'app', label: formatOf(output).noun },
     { value: 'code', label: 'Code' },
     { value: 'connections', label: 'Connections' },
+    { value: 'resources', label: 'Resources' },
   ]
 }
 
@@ -1715,6 +1717,10 @@ export default function GadgetEditor() {
               ) : (
                 <NoGadgetPlaceholder height={RIGHT_CONTENT_H} />
               )}
+            </div>
+
+            <div className={activeTab === 'resources' ? 'h-full overflow-auto' : 'hidden'}>
+              <ResourcesPanel height={RIGHT_CONTENT_H} />
             </div>
 
             </div>

@@ -35,6 +35,15 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Provenance', blurb: 'An audit trail of every change.', icon: ClockCounterClockwise, status: 'soon' },
 ]
 
+// The "Metrics" tab — a demo observability dashboard (sample data until the metrics pipeline lands).
+const METRIC_STATS: { label: string; value: string; delta: string; up: boolean }[] = [
+  { label: 'Requests today', value: '12.4k', delta: '+8.2% vs yesterday', up: true },
+  { label: 'Success rate', value: '99.2%', delta: '+0.3pt', up: true },
+  { label: 'p95 latency', value: '142ms', delta: '−11ms', up: true },
+  { label: 'Active gadgets', value: '8', delta: '2 new this week', up: false },
+]
+const METRIC_TREND = [52, 61, 48, 73, 67, 85, 92] // last-7-days request volume (mock %)
+
 // Preset accent colors offered in the Theme section ('' = default brand).
 const ACCENT_PRESETS: { label: string; value: string }[] = [
   { label: 'Default', value: '' },
@@ -428,6 +437,7 @@ export default function AdminPage() {
         tabs={[
           { value: 'general', label: 'General' },
           { value: 'platform', label: 'Platform' },
+          { value: 'metrics', label: 'Metrics' },
           { value: 'gatekeepers', label: 'Gatekeepers' },
           { value: 'formats', label: 'Formats' },
           { value: 'access', label: 'Access' },
@@ -484,6 +494,41 @@ export default function AdminPage() {
               )
             })}
           </ul>
+        </div>
+      )}
+
+      {/* Metrics — demo observability dashboard (sample data) */}
+      {activeTab === 'metrics' && (
+        <div className="bg-kumo-elevated border border-kumo-line rounded-xl p-6">
+          <div className="flex items-center gap-4">
+            <div className="w-9 h-9 rounded-lg flex-shrink-0 flex items-center justify-center bg-kumo-tint">
+              <ChartBar size={18} className="text-kumo-subtle" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-lg font-semibold text-kumo-strong">
+                Metrics{' '}
+                <span className="align-middle rounded-full bg-kumo-brand/10 px-2 py-0.5 text-[10px] font-medium text-kumo-brand">Preview · sample data</span>
+              </h2>
+              <p className="text-sm text-kumo-subtle mt-0.5">Activity, reliability, and latency across your workspace.</p>
+            </div>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {METRIC_STATS.map((s) => (
+              <div key={s.label} className="rounded-xl border border-kumo-line bg-kumo-base p-3.5">
+                <p className="text-[12px] text-kumo-subtle">{s.label}</p>
+                <p className="mt-1 text-2xl font-semibold tracking-tight text-kumo-strong">{s.value}</p>
+                <p className={`mt-0.5 text-[11px] font-medium ${s.up ? 'text-kumo-brand' : 'text-kumo-subtle'}`}>{s.delta}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 rounded-xl border border-kumo-line bg-kumo-base p-4">
+            <p className="text-[12px] font-medium text-kumo-subtle mb-3">Requests · last 7 days</p>
+            <div className="flex items-end gap-1.5 h-24" role="img" aria-label="Request volume over the last 7 days (sample data)">
+              {METRIC_TREND.map((v, i) => (
+                <div key={i} className="flex-1 rounded-t bg-kumo-brand/70" style={{ height: `${v}%` }} />
+              ))}
+            </div>
+          </div>
         </div>
       )}
 

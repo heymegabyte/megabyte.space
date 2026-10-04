@@ -67,10 +67,11 @@
   --text-color-kumo-inverse: #03030a;
   --text-color-kumo-strong: #100f0d;
   --text-color-kumo-subtle: oklch(52% 0.006 60);
-  /* a11y (fire-98): oklch(66%) rendered ~#95918f = 2.93:1 on the ~#f8f8f7 light surfaces — below
-     WCAG AA 4.5:1 for the small uppercase labels/sort-indicators. oklch(50%) ≈ 4.7:1 (still muted,
-     just slightly dimmer than --subtle). Mirrors the dark-mode fix (fire-93). */
-  --text-color-kumo-inactive: oklch(50% 0.005 60);
+  /* a11y (fire-98): oklch(66%) rendered ~#95918f = 2.93:1 on the light surfaces — below WCAG AA
+     4.5:1 for the small uppercase labels/sort-indicators. oklch(50%) still missed on the darker
+     recessed surface #e8e7e4 (4.46:1, 10px); oklch(47%) ≈ 5:1 there (and higher on #f8f8f7/#fcfcfb).
+     Mirrors the dark-mode fix (fire-93). */
+  --text-color-kumo-inactive: oklch(47% 0.005 60);
   --text-color-kumo-brand: #0891b2;
   --text-color-kumo-link: #0891b2;
   --text-color-kumo-success: oklch(72.3% 0.219 149.579);

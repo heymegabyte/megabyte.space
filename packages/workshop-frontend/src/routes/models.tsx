@@ -4,6 +4,7 @@ import { Cube } from '@phosphor-icons/react'
 import { Dialog } from '@cloudflare/kumo'
 import { SUGGESTED_MODELS, type AiModelProvider } from '@gadgets/workshop-shared/api'
 import DataTable, { type DataTableColumn } from '../components/DataTable'
+import { useAuthenticatedApi } from '../AuthContext'
 import { useUiFeatureFlag } from '../FeatureFlagsContext'
 import { useDocumentTitle } from '../useDocumentTitle'
 
@@ -13,6 +14,13 @@ import { useDocumentTitle } from '../useDocumentTitle'
 // routes render inside AppShell automatically; this just supplies the page body. Notion/Airtable
 // interactivity: a search box (provider + model + id) + provider filter chips, both frontend-only.
 // Clicking a row opens a Kumo Dialog detail (provider, model, full id, token budget + copy-id).
+//
+// HONEST + ACTIONABLE (frontend-only, existing RPCs): on mount we fetch `listModels()` (the models
+// actually available to this user — enabled gateway providers + user models) and
+// `getPreferredModel()` (the current default). A catalog row whose id is in that available set gets
+// a cyan "Available" badge; the preferred row gets a cyan "Default" badge. The detail Dialog lets
+// the user set an available model as their default (`setPreferredModel`) — never a doomed control:
+// the current default shows a disabled pill, an unavailable model shows a muted "not enabled" line.
 
 export const Route = createFileRoute('/models')({
   component: ModelsRoute,
@@ -61,11 +69,82 @@ const NUM = new Intl.NumberFormat('en-US')
 /** "all" = no provider filter; otherwise the chosen provider. */
 type ProviderFilter = AiModelProvider | 'all'
 
+/** A small cyan check glyph, reused by the "Available" / "Default" badges and the set-default button. */
+function CheckGlyph({ size = 12 }: { size?: number }) {
+  return (
+    <svg aria-hidden width={size} height={size} viewBox="0 0 16 16" fill="none">
+      <path
+        d="M13 4.5L6 11.5L3 8.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+/** On-brand cyan "Available" pill — present ONLY on rows whose model the workspace actually enables. */
+function AvailableBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-kumo-brand/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.4px] text-kumo-brand">
+      <CheckGlyph size={10} />
+      Available
+    </span>
+  )
+}
+
+/** On-brand cyan "Default" pill — the one row that is the user's current preferred model. */
+function DefaultBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full bg-kumo-brand px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.4px] text-kumo-inverse">
+      Default
+    </span>
+  )
+}
+
 function ModelsRoute() {
   useDocumentTitle('Models')
   const { enabled, loading } = useUiFeatureFlag('model-catalog')
+  const { authenticatedApi } = useAuthenticatedApi()
 
   const rows = useMemo(() => flattenModels(), [])
+
+  // HONEST availability + current default, fetched once on mount. `availableIds` is the set of model
+  // ids this workspace can actually run (enabled gateway providers + user models); `preferredModel`
+  // is the current default id. Both fail SOFT — a network/RPC error leaves the catalog fully usable
+  // (search/filter/sort/copy) with no badges + no set-default action, never a crash.
+  const [availableIds, setAvailableIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [preferredModel, setPreferredModel] = useState<string | null>(null)
+  const [availabilityLoaded, setAvailabilityLoaded] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const [models, preferred] = await Promise.all([
+          authenticatedApi.listModels(),
+          authenticatedApi.getPreferredModel(),
+        ])
+        if (cancelled) return
+        setAvailableIds(new Set(models.map((m) => m.id)))
+        setPreferredModel(preferred)
+      } catch (err) {
+        // Fail-soft: the catalog is still fully browsable; we just can't mark availability/default.
+        console.error('Failed to load model availability:', err)
+      } finally {
+        if (!cancelled) setAvailabilityLoaded(true)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+
+  // Optimistically move the "Default" badge the instant a set-default succeeds (the Dialog calls this).
+  const applyPreferred = useCallback((modelId: string) => {
+    setPreferredModel(modelId)
+  }, [])
 
   // Provider chips reflect only the providers actually present in the catalog, in catalog order.
   const providersPresent = useMemo(() => {
@@ -106,8 +185,11 @@ function ModelsRoute() {
         key: 'provider',
         header: 'Provider',
         cell: (r) => (
-          <span className="inline-flex items-center rounded-md bg-kumo-tint px-2 py-0.5 text-[12px] font-medium text-kumo-default">
-            {PROVIDER_LABEL[r.provider]}
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center rounded-md bg-kumo-tint px-2 py-0.5 text-[12px] font-medium text-kumo-default">
+              {PROVIDER_LABEL[r.provider]}
+            </span>
+            {availableIds.has(r.modelId) && <AvailableBadge />}
           </span>
         ),
         sort: (a, b) => PROVIDER_LABEL[a.provider].localeCompare(PROVIDER_LABEL[b.provider]),
@@ -116,8 +198,11 @@ function ModelsRoute() {
         key: 'name',
         header: 'Model',
         cell: (r) => (
-          <div className="flex flex-col">
-            <span className="font-medium text-kumo-strong">{r.name}</span>
+          <div className="flex flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="font-medium text-kumo-strong">{r.name}</span>
+              {preferredModel === r.modelId && <DefaultBadge />}
+            </span>
             <span className="font-mono text-[11px] text-kumo-inactive">{r.modelId}</span>
           </div>
         ),
@@ -146,7 +231,7 @@ function ModelsRoute() {
         sortLabel: 'Sort by output token limit',
       },
     ],
-    [],
+    [availableIds, preferredModel],
   )
 
   // Flag off (or still resolving) → minimal "not available" state, never the catalog. Matches the
@@ -171,6 +256,9 @@ function ModelsRoute() {
   const countLabel =
     providerFilter === 'all' ? `${rows.length} models` : `${filteredRows.length} of ${rows.length}`
 
+  // Honest headline hint: how many of the catalog's models this workspace can actually run.
+  const availableCount = rows.reduce((n, r) => (availableIds.has(r.modelId) ? n + 1 : n), 0)
+
   return (
     <div className="mx-auto flex h-full w-full max-w-5xl flex-col px-6 sm:px-10">
       <header className="flex items-end justify-between gap-4 px-1 pb-4 pt-10">
@@ -181,7 +269,14 @@ function ModelsRoute() {
           </h1>
           <p className="mt-1 text-[13px] leading-[18px] tracking-[-0.25px] text-kumo-subtle">
             Every AI model the Workshop can run, with its token budget. Search, filter by provider, or
-            click a column to sort.
+            click a column to sort.{' '}
+            {availabilityLoaded && (
+              <span className="text-kumo-default">
+                {availableCount > 0
+                  ? `${availableCount} enabled in this workspace — open one to set your default.`
+                  : 'None enabled in this workspace yet.'}
+              </span>
+            )}
           </p>
         </div>
         <span className="shrink-0 rounded-md border border-kumo-line px-2 py-1 text-[12px] font-medium tabular-nums text-kumo-subtle">
@@ -234,7 +329,14 @@ function ModelsRoute() {
         />
       </div>
 
-      <ModelDetailDialog model={selected} onClose={closeDetail} />
+      <ModelDetailDialog
+        model={selected}
+        onClose={closeDetail}
+        available={selected ? availableIds.has(selected.modelId) : false}
+        isDefault={selected ? preferredModel === selected.modelId : false}
+        setPreferredModel={(id) => authenticatedApi.setPreferredModel(id)}
+        onDefaultApplied={applyPreferred}
+      />
     </div>
   )
 }
@@ -245,20 +347,43 @@ function ModelsRoute() {
  * prominent "Copy model ID" button with a transient cyan "Copied!" confirmation. Rendering is driven
  * by `model` — `null` keeps it closed. `onClose` fires on backdrop click / Esc / the Done button and
  * returns focus to the triggering row.
+ *
+ * Actionable default: when the model is AVAILABLE and not already the default, a prominent cyan
+ * "Set as default model" button calls `setPreferredModel(id)`; on success it flips to "✓ Your
+ * default" and tells the parent to move the Default badge. The CURRENT default shows a disabled
+ * "Current default" pill (never a doomed button). An UNAVAILABLE model shows a muted
+ * "Not enabled in this workspace yet" line (no set button — never a doomed control).
  */
 function ModelDetailDialog({
   model,
   onClose,
+  available,
+  isDefault,
+  setPreferredModel,
+  onDefaultApplied,
 }: {
   model: ModelRow | null
   onClose: () => void
+  available: boolean
+  isDefault: boolean
+  setPreferredModel: (id: string) => Promise<void>
+  onDefaultApplied: (modelId: string) => void
 }) {
   const [copied, setCopied] = useState(false)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Reset the "Copied!" flash whenever a different model opens, and clear any pending timer on unmount.
+  // Local set-default state: idle → saving → done, plus a soft inline error on throw. Reset per model.
+  const [saving, setSaving] = useState(false)
+  const [justSet, setJustSet] = useState(false)
+  const [setError, setSetError] = useState(false)
+
+  // Reset the "Copied!" flash + the set-default state whenever a different model opens, and clear any
+  // pending copy timer on unmount.
   useEffect(() => {
     setCopied(false)
+    setSaving(false)
+    setJustSet(false)
+    setSetError(false)
     return () => {
       if (copyTimer.current) clearTimeout(copyTimer.current)
     }
@@ -277,6 +402,26 @@ function ModelDetailDialog({
     }
   }, [model])
 
+  const handleSetDefault = useCallback(async () => {
+    if (!model || saving) return
+    setSaving(true)
+    setSetError(false)
+    try {
+      await setPreferredModel(model.modelId)
+      setJustSet(true)
+      onDefaultApplied(model.modelId) // move the Default badge in the table
+    } catch (err) {
+      // setPreferredModel throws if the model isn't actually available — surface a small inline error.
+      console.error('Failed to set default model:', err)
+      setSetError(true)
+    } finally {
+      setSaving(false)
+    }
+  }, [model, saving, setPreferredModel, onDefaultApplied])
+
+  // The current default once the Dialog opened, OR a default we just set this session.
+  const isCurrentDefault = isDefault || justSet
+
   return (
     <Dialog.Root
       open={model !== null}
@@ -288,8 +433,11 @@ function ModelDetailDialog({
         {model ? (
           <div className="flex flex-col gap-4">
             <div>
-              <span className="inline-flex items-center rounded-md bg-kumo-tint px-2 py-0.5 text-[12px] font-medium text-kumo-default">
-                {PROVIDER_LABEL[model.provider]}
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center rounded-md bg-kumo-tint px-2 py-0.5 text-[12px] font-medium text-kumo-default">
+                  {PROVIDER_LABEL[model.provider]}
+                </span>
+                {available && <AvailableBadge />}
               </span>
               <Dialog.Title className="mt-2 text-lg font-semibold tracking-tight text-kumo-strong">
                 {model.name}
@@ -329,6 +477,45 @@ function ModelDetailDialog({
               </div>
             </dl>
 
+            {/* Default-model affordance — honest + never doomed:
+                  • current default        → disabled "Current default" pill
+                  • available, not default  → prominent cyan "Set as default model" button
+                  • not available           → muted "not enabled" line, no control */}
+            <div className="flex min-h-[40px] flex-col gap-1.5">
+              {isCurrentDefault ? (
+                <span
+                  className="inline-flex min-h-[40px] w-fit items-center gap-2 rounded-lg bg-kumo-brand/10 px-4 text-[13px] font-semibold tracking-[-0.1px] text-kumo-brand"
+                  aria-live="polite"
+                >
+                  <CheckGlyph size={15} />
+                  {justSet ? 'Your default' : 'Current default'}
+                </span>
+              ) : available ? (
+                <button
+                  type="button"
+                  onClick={handleSetDefault}
+                  disabled={saving}
+                  aria-live="polite"
+                  className="inline-flex min-h-[40px] w-fit cursor-pointer items-center gap-2 rounded-lg bg-kumo-brand px-4 text-[13px] font-semibold tracking-[-0.1px] text-kumo-inverse transition-colors hover:bg-kumo-brand/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-kumo-elevated focus-visible:ring-kumo-brand disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {saving ? (
+                    <span className="min-w-[14ch] text-left">Setting default…</span>
+                  ) : (
+                    <span className="min-w-[14ch] text-left">Set as default model</span>
+                  )}
+                </button>
+              ) : (
+                <p className="text-[12px] leading-[16px] tracking-[-0.1px] text-kumo-subtle">
+                  Not enabled in this workspace yet.
+                </p>
+              )}
+              {setError && (
+                <p className="text-[12px] leading-[16px] text-kumo-danger" role="alert">
+                  Couldn’t set as default. Please try again.
+                </p>
+              )}
+            </div>
+
             <div className="mt-1 flex items-center justify-between gap-3">
               <button
                 type="button"
@@ -339,20 +526,12 @@ function ModelDetailDialog({
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-kumo-elevated focus-visible:ring-kumo-brand',
                   copied
                     ? 'bg-kumo-brand/15 text-kumo-brand'
-                    : 'bg-kumo-brand text-kumo-inverse hover:bg-kumo-brand/90',
+                    : 'bg-kumo-tint text-kumo-default hover:bg-kumo-line',
                 ].join(' ')}
               >
                 {copied ? (
                   <>
-                    <svg aria-hidden width="15" height="15" viewBox="0 0 16 16" fill="none">
-                      <path
-                        d="M13 4.5L6 11.5L3 8.5"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    <CheckGlyph size={15} />
                     <span className="min-w-[8ch] text-left">Copied!</span>
                   </>
                 ) : (

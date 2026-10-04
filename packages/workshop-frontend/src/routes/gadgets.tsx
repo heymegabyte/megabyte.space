@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Clock, CurrencyDollar, GridFour, Star } from '@phosphor-icons/react'
+import { Clock, CurrencyDollar, GridFour, PencilSimple, Star } from '@phosphor-icons/react'
 import type { GadgetMetadataWithTimestamps } from '@gadgets/workshop-shared/api'
 import DataTable, { type DataTableColumn } from '../components/DataTable'
 import { getGradient } from '../components/BlueprintCard'
@@ -138,6 +138,83 @@ function CostSummaryStrip({
   )
 }
 
+/**
+ * The Workspace cell: a favorite star + the title (a <Link> that opens the workspace) + a pencil
+ * that flips the title into an inline rename input (Enter saves, Escape cancels, blur saves). Holds
+ * its OWN editing/draft state so keystrokes don't rebuild the parent's column defs (keeping input
+ * focus). The actual persist + optimistic-with-revert lives in the parent `onRename`. (fire-96)
+ */
+function EditableGadgetTitle({
+  gadget: g,
+  onRename,
+  onTogglePin,
+}: {
+  gadget: GadgetMetadataWithTimestamps
+  onRename: (g: GadgetMetadataWithTimestamps, nextTitle: string) => void
+  onTogglePin: (g: GadgetMetadataWithTimestamps) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(g.title || '')
+
+  const commit = () => {
+    setEditing(false)
+    const next = draft.trim()
+    if (next && next !== (g.title || '')) onRename(g, next)
+  }
+
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2.5">
+      {/* Favorite star — toggles pin (→ sidebar FAVORITES). */}
+      <button
+        type="button"
+        onClick={() => onTogglePin(g)}
+        aria-label={g.pinned ? `Unfavorite ${g.title || 'workspace'}` : `Favorite ${g.title || 'workspace'}`}
+        aria-pressed={!!g.pinned}
+        className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-kumo-inactive transition-colors hover:bg-kumo-fill hover:text-kumo-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+      >
+        <Star size={15} weight={g.pinned ? 'fill' : 'regular'} className={g.pinned ? 'text-kumo-brand' : ''} />
+      </button>
+
+      {editing ? (
+        <input
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); commit() }
+            else if (e.key === 'Escape') { e.preventDefault(); setEditing(false); setDraft(g.title || '') }
+          }}
+          onBlur={commit}
+          aria-label={`Rename ${g.title || 'workspace'}`}
+          className="min-w-0 flex-1 rounded-md border border-kumo-brand bg-kumo-control px-1.5 py-0.5 text-[13px] font-medium text-kumo-strong focus:outline-none focus:ring-2 focus:ring-kumo-brand"
+        />
+      ) : (
+        <>
+          {/* Title = the row's primary action (a real <Link>, not a role=button row wrapper — a11y). */}
+          <Link
+            to="/workspace/$id"
+            params={{ id: g.id }}
+            search={{}}
+            aria-label={`Open ${g.title || 'Untitled Workspace'}`}
+            className="inline-flex min-w-0 items-center gap-2.5 rounded hover:text-kumo-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+          >
+            <span aria-hidden className={`h-7 w-7 shrink-0 rounded-md bg-gradient-to-br ${getGradient(g.id)}`} />
+            <span className="truncate font-medium text-kumo-strong">{g.title || 'Untitled Workspace'}</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => { setDraft(g.title || ''); setEditing(true) }}
+            aria-label={`Rename ${g.title || 'workspace'}`}
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-kumo-inactive transition-colors hover:bg-kumo-fill hover:text-kumo-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+          >
+            <PencilSimple size={13} />
+          </button>
+        </>
+      )}
+    </span>
+  )
+}
+
 function GadgetsRoute() {
   useDocumentTitle('Gadgets')
   const { enabled, loading: flagLoading } = useUiFeatureFlag('gadgets-table')
@@ -191,51 +268,32 @@ function GadgetsRoute() {
     [authenticatedApi],
   )
 
+  // Rename a gadget: optimistic title swap + persist via the gadget stub's setTitle (mirrors
+  // handleTogglePin), reverting the optimistic title if the RPC fails.
+  const handleRename = useCallback(
+    async (g: GadgetMetadataWithTimestamps, nextTitle: string) => {
+      const prevTitle = g.title
+      setGadgets((prev) => prev.map((x) => (x.id === g.id ? { ...x, title: nextTitle } : x)))
+      const stub = authenticatedApi.openGadget(g.id)
+      try {
+        await stub.setTitle(nextTitle)
+      } catch (err) {
+        console.error('Failed to rename gadget:', err)
+        setGadgets((prev) => prev.map((x) => (x.id === g.id ? { ...x, title: prevTitle } : x)))
+      } finally {
+        ;(await stub)[Symbol.dispose]()
+      }
+    },
+    [authenticatedApi],
+  )
+
   const columns = useMemo<DataTableColumn<GadgetMetadataWithTimestamps>[]>(
     () => [
       {
         key: 'title',
         header: 'Workspace',
         cell: (g) => (
-          <span className="inline-flex items-center gap-2.5">
-            {/* Favorite star — toggles pin (→ sidebar FAVORITES). stopPropagation so it doesn't open the row. */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                void handleTogglePin(g)
-              }}
-              aria-label={
-                g.pinned
-                  ? `Unfavorite ${g.title || 'workspace'}`
-                  : `Favorite ${g.title || 'workspace'}`
-              }
-              aria-pressed={!!g.pinned}
-              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-kumo-inactive transition-colors hover:bg-kumo-fill hover:text-kumo-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
-            >
-              <Star
-                size={15}
-                weight={g.pinned ? 'fill' : 'regular'}
-                className={g.pinned ? 'text-kumo-brand' : ''}
-              />
-            </button>
-            {/* The title is the row's primary action — a real <Link> (not a role=button <tr> wrapping
-                this + the star, which was a nested-interactive a11y violation). Star is a sibling. */}
-            <Link
-              to="/workspace/$id"
-              params={{ id: g.id }}
-              search={{}}
-              aria-label={`Open ${g.title || 'Untitled Workspace'}`}
-              className="inline-flex min-w-0 items-center gap-2.5 rounded hover:text-kumo-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
-            >
-              {/* Deterministic brand-family gradient swatch — identical palette to the cards + sidebar. */}
-              <span
-                aria-hidden
-                className={`h-7 w-7 shrink-0 rounded-md bg-gradient-to-br ${getGradient(g.id)}`}
-              />
-              <span className="truncate font-medium text-kumo-strong">{g.title || 'Untitled Workspace'}</span>
-            </Link>
-          </span>
+          <EditableGadgetTitle gadget={g} onRename={handleRename} onTogglePin={handleTogglePin} />
         ),
         sort: (a, b) =>
           (a.title || 'Untitled Workspace').localeCompare(b.title || 'Untitled Workspace'),
@@ -269,7 +327,7 @@ function GadgetsRoute() {
         sortLabel: 'Sort by total cost',
       },
     ],
-    [handleTogglePin],
+    [handleTogglePin, handleRename],
   )
 
   // Aggregates for the cost/activity strip — computed over the already-resolved rows (no new RPC).

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Cube } from '@phosphor-icons/react'
 import { SUGGESTED_MODELS, type AiModelProvider } from '@gadgets/workshop-shared/api'
@@ -9,7 +9,8 @@ import { useDocumentTitle } from '../useDocumentTitle'
 // The AI model catalog — the first projectsites-absorption slice. A read-only Notion-style table
 // of every model the Workshop offers (`SUGGESTED_MODELS`), gated behind the `model-catalog` UI
 // feature flag (dev:true → visible locally; default:false → dark on prod until promoted). Authed
-// routes render inside AppShell automatically; this just supplies the page body.
+// routes render inside AppShell automatically; this just supplies the page body. Notion/Airtable
+// interactivity: a search box (provider + model + id) + provider filter chips, both frontend-only.
 
 export const Route = createFileRoute('/models')({
   component: ModelsRoute,
@@ -55,11 +56,29 @@ const PROVIDER_LABEL: Record<AiModelProvider, string> = {
 /** Compact "262,144" grouping for token counts. */
 const NUM = new Intl.NumberFormat('en-US')
 
+/** "all" = no provider filter; otherwise the chosen provider. */
+type ProviderFilter = AiModelProvider | 'all'
+
 function ModelsRoute() {
   useDocumentTitle('Models')
   const { enabled, loading } = useUiFeatureFlag('model-catalog')
 
   const rows = useMemo(() => flattenModels(), [])
+
+  // Provider chips reflect only the providers actually present in the catalog, in catalog order.
+  const providersPresent = useMemo(() => {
+    const seen: AiModelProvider[] = []
+    for (const r of rows) if (!seen.includes(r.provider)) seen.push(r.provider)
+    return seen
+  }, [rows])
+
+  const [providerFilter, setProviderFilter] = useState<ProviderFilter>('all')
+
+  // The provider chips filter the rows before the DataTable's own search narrows them further.
+  const filteredRows = useMemo(
+    () => (providerFilter === 'all' ? rows : rows.filter((r) => r.provider === providerFilter)),
+    [rows, providerFilter],
+  )
 
   const columns = useMemo<DataTableColumn<ModelRow>[]>(
     () => [
@@ -124,6 +143,14 @@ function ModelsRoute() {
     )
   }
 
+  const filterChips: ReadonlyArray<{ value: ProviderFilter; label: string }> = [
+    { value: 'all', label: 'All' },
+    ...providersPresent.map((p) => ({ value: p as ProviderFilter, label: PROVIDER_LABEL[p] })),
+  ]
+
+  const countLabel =
+    providerFilter === 'all' ? `${rows.length} models` : `${filteredRows.length} of ${rows.length}`
+
   return (
     <div className="mx-auto flex h-full w-full max-w-5xl flex-col px-6 sm:px-10">
       <header className="flex items-end justify-between gap-4 px-1 pb-4 pt-10">
@@ -133,21 +160,55 @@ function ModelsRoute() {
             Models
           </h1>
           <p className="mt-1 text-[13px] leading-[18px] tracking-[-0.25px] text-kumo-subtle">
-            Every AI model the Workshop can run, with its token budget. Click a column to sort.
+            Every AI model the Workshop can run, with its token budget. Search, filter by provider, or
+            click a column to sort.
           </p>
         </div>
         <span className="shrink-0 rounded-md border border-kumo-line px-2 py-1 text-[12px] font-medium tabular-nums text-kumo-subtle">
-          {rows.length} models
+          {countLabel}
         </span>
       </header>
+
+      {/* Provider filter chips — real toggle buttons, cyan when active, aria-pressed, keyboard-focusable. */}
+      <div className="flex flex-wrap items-center gap-1.5 px-1 pb-3" role="group" aria-label="Filter models by provider">
+        {filterChips.map((chip) => {
+          const active = providerFilter === chip.value
+          return (
+            <button
+              key={chip.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setProviderFilter(chip.value)}
+              className={[
+                'inline-flex min-h-[28px] cursor-pointer items-center rounded-full border px-3 text-[12px] font-medium tracking-[-0.1px] transition-colors',
+                'focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand',
+                active
+                  ? 'border-kumo-brand bg-kumo-brand text-kumo-inverse'
+                  : 'border-kumo-line bg-kumo-base text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default',
+              ].join(' ')}
+            >
+              {chip.label}
+            </button>
+          )
+        })}
+      </div>
+
       <div className="min-h-0 flex-1 pb-10">
         <DataTable<ModelRow>
           columns={columns}
-          rows={rows}
+          rows={filteredRows}
           rowKey={(r) => `${r.provider}:${r.modelId}`}
           caption="AI model catalog: provider, model, context window, and output limit"
           initialSort={{ key: 'provider', dir: 'asc' }}
-          emptyState="No models are configured."
+          emptyState={
+            providerFilter === 'all'
+              ? 'No models are configured.'
+              : `No ${PROVIDER_LABEL[providerFilter as AiModelProvider]} models.`
+          }
+          searchable
+          getSearchText={(r) => `${PROVIDER_LABEL[r.provider]} ${r.name} ${r.modelId}`}
+          searchPlaceholder="Search models…"
+          searchLabel="Search models by provider, name, or ID"
         />
       </div>
     </div>

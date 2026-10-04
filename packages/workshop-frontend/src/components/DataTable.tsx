@@ -1,14 +1,15 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 /**
  * A generic, read-only Notion/Airtable-style data table for the OS. Typed columns + rows so later
  * absorption fires can reuse it (workspaces, gadgets, outputs, …) — a route just supplies
  * `columns` + `rows`. Semantic `<table>` markup, click-to-sort headers with `aria-sort`, hover row
- * highlight, compact density. On-brand on the OS dark surfaces: cyan (#00E5FF via the `kumo-brand`
- * token) accents on the sorted header + focus ring, hairline `kumo-line` dividers.
+ * highlight, compact density, and OPTIONAL Notion-style search. On-brand on the OS dark surfaces:
+ * cyan (#00E5FF via the `kumo-brand` token) accents on the sorted header, focus ring, and search box;
+ * hairline `kumo-line` dividers.
  *
- * FRONTEND-ONLY: no data fetching here — rows are passed in already-resolved. Sorting is purely
- * client-side over the provided rows.
+ * FRONTEND-ONLY: no data fetching here — rows are passed in already-resolved. Searching + sorting are
+ * purely client-side over the provided rows. Search filters FIRST, then sort applies to the result.
  */
 
 export type DataTableColumn<Row> = {
@@ -52,6 +53,23 @@ function SortGlyph({ dir }: { dir: 'asc' | 'desc' | null }) {
   )
 }
 
+function SearchGlyph() {
+  // Magnifier affordance inside the search box. Inline SVG — no icon dependency.
+  return (
+    <svg
+      aria-hidden
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-kumo-inactive"
+    >
+      <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export type DataTableProps<Row> = {
   columns: ReadonlyArray<DataTableColumn<Row>>
   rows: ReadonlyArray<Row>
@@ -63,6 +81,20 @@ export type DataTableProps<Row> = {
   emptyState?: ReactNode
   /** Initial sort — defaults to unsorted (rows render in supplied order). */
   initialSort?: { key: string; dir: 'asc' | 'desc' }
+  /**
+   * Render a Notion-style search box above the table. Requires `getSearchText` to have any effect —
+   * without it there's nothing to match against, so the box is not rendered.
+   */
+  searchable?: boolean
+  /**
+   * Return the searchable text for a row (e.g. `${provider} ${name} ${id}`). Matching is
+   * case-insensitive substring. When absent, search is disabled even if `searchable` is true.
+   */
+  getSearchText?: (row: Row) => string
+  /** Placeholder for the search input. */
+  searchPlaceholder?: string
+  /** Accessible label for the search input (defaults to the placeholder or "Search table"). */
+  searchLabel?: string
 }
 
 export default function DataTable<Row>({
@@ -72,18 +104,35 @@ export default function DataTable<Row>({
   caption,
   emptyState,
   initialSort,
+  searchable,
+  getSearchText,
+  searchPlaceholder = 'Search…',
+  searchLabel,
 }: DataTableProps<Row>) {
   const [sort, setSort] = useState<SortState>(initialSort ?? null)
+  const [query, setQuery] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // Search is only live when the caller both opts in AND supplies a text extractor.
+  const searchEnabled = Boolean(searchable && getSearchText)
+
+  const filteredRows = useMemo(() => {
+    if (!searchEnabled) return rows
+    const q = query.trim().toLowerCase()
+    if (!q) return rows
+    const getText = getSearchText! // guarded by searchEnabled
+    return rows.filter((row) => getText(row).toLowerCase().includes(q))
+  }, [rows, query, searchEnabled, getSearchText])
 
   const sortedRows = useMemo(() => {
-    if (!sort) return rows
+    if (!sort) return filteredRows
     const col = columns.find((c) => c.key === sort.key)
-    if (!col?.sort) return rows
+    if (!col?.sort) return filteredRows
     const cmp = col.sort
-    const next = rows.slice().sort(cmp)
+    const next = filteredRows.slice().sort(cmp)
     if (sort.dir === 'desc') next.reverse()
     return next
-  }, [rows, sort, columns])
+  }, [filteredRows, sort, columns])
 
   function toggleSort(key: string) {
     setSort((prev) => {
@@ -93,82 +142,144 @@ export default function DataTable<Row>({
     })
   }
 
+  // Keep focus available for Escape-to-clear; no imperative focus steal on mount.
+  useEffect(() => {
+    if (!searchEnabled) setQuery('')
+  }, [searchEnabled])
+
+  const accessibleSearchLabel = searchLabel ?? searchPlaceholder ?? 'Search table'
+  const trimmedQuery = query.trim()
+
+  const searchBox = searchEnabled ? (
+    <div className="relative mb-3">
+      <SearchGlyph />
+      <input
+        ref={inputRef}
+        type="text"
+        role="searchbox"
+        inputMode="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query) {
+            e.preventDefault()
+            setQuery('')
+          }
+        }}
+        placeholder={searchPlaceholder}
+        aria-label={accessibleSearchLabel}
+        className="h-9 w-full rounded-lg border border-kumo-line bg-kumo-base pl-9 pr-9 text-[13px] tracking-[-0.25px] text-kumo-default placeholder:text-kumo-inactive transition-[border-color,box-shadow] duration-150 ease-out focus:border-kumo-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand/50 sm:max-w-xs"
+      />
+      {query ? (
+        <button
+          type="button"
+          onClick={() => {
+            setQuery('')
+            inputRef.current?.focus()
+          }}
+          aria-label="Clear search"
+          className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-kumo-inactive transition-colors hover:bg-kumo-tint hover:text-kumo-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+        >
+          <svg aria-hidden width="13" height="13" viewBox="0 0 14 14" fill="none">
+            <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      ) : null}
+    </div>
+  ) : null
+
+  // Honest-empty (no rows at all) → the caller's empty state, no search box (nothing to search).
   if (rows.length === 0 && emptyState) {
     return <div className="py-16 text-center text-[13px] text-kumo-subtle">{emptyState}</div>
   }
 
+  // Lying-empty would be wrong here: rows exist but the filter matched none → a tailored message
+  // that names the query, with the search box kept so the user can refine/clear.
+  const noMatches = searchEnabled && trimmedQuery.length > 0 && sortedRows.length === 0
+
   return (
-    <div className="overflow-x-auto rounded-xl border border-kumo-line bg-kumo-elevated">
-      <table className="w-full border-collapse text-left text-[13px] leading-[18px] tracking-[-0.25px]">
-        {caption && <caption className="sr-only">{caption}</caption>}
-        <thead>
-          <tr className="border-b border-kumo-line">
-            {columns.map((col) => {
-              const active = sort?.key === col.key
-              const ariaSort: 'ascending' | 'descending' | 'none' = active
-                ? sort!.dir === 'asc'
-                  ? 'ascending'
-                  : 'descending'
-                : 'none'
-              return (
-                <th
-                  key={col.key}
-                  scope="col"
-                  aria-sort={col.sort ? ariaSort : undefined}
-                  className={[
-                    'px-3.5 py-2.5 font-medium text-kumo-subtle',
-                    col.align === 'right' ? 'text-right' : 'text-left',
-                  ].join(' ')}
+    <div>
+      {searchBox}
+      <div className="overflow-x-auto rounded-xl border border-kumo-line bg-kumo-elevated">
+        <table className="w-full border-collapse text-left text-[13px] leading-[18px] tracking-[-0.25px]">
+          {caption && <caption className="sr-only">{caption}</caption>}
+          <thead>
+            <tr className="border-b border-kumo-line">
+              {columns.map((col) => {
+                const active = sort?.key === col.key
+                const ariaSort: 'ascending' | 'descending' | 'none' = active
+                  ? sort!.dir === 'asc'
+                    ? 'ascending'
+                    : 'descending'
+                  : 'none'
+                return (
+                  <th
+                    key={col.key}
+                    scope="col"
+                    aria-sort={col.sort ? ariaSort : undefined}
+                    className={[
+                      'px-3.5 py-2.5 font-medium text-kumo-subtle',
+                      col.align === 'right' ? 'text-right' : 'text-left',
+                    ].join(' ')}
+                  >
+                    {col.sort ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(col.key)}
+                        aria-label={
+                          col.sortLabel ??
+                          `Sort by ${col.header}${active ? (sort!.dir === 'asc' ? ', ascending' : ', descending') : ''}`
+                        }
+                        className={[
+                          'group inline-flex cursor-pointer items-center rounded-md px-1 py-0.5 transition-colors',
+                          'focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand',
+                          active ? 'text-kumo-strong' : 'hover:text-kumo-default',
+                          col.align === 'right' ? 'flex-row-reverse' : '',
+                        ].join(' ')}
+                      >
+                        <span className="uppercase tracking-wider text-[11px]">{col.header}</span>
+                        <SortGlyph dir={active ? sort!.dir : null} />
+                      </button>
+                    ) : (
+                      <span className="inline-block px-1 py-0.5 text-[11px] uppercase tracking-wider">
+                        {col.header}
+                      </span>
+                    )}
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {noMatches ? (
+              <tr>
+                <td colSpan={columns.length} className="px-3.5 py-16 text-center text-[13px] text-kumo-subtle">
+                  No matches for &ldquo;{trimmedQuery}&rdquo;
+                </td>
+              </tr>
+            ) : (
+              sortedRows.map((row, i) => (
+                <tr
+                  key={rowKey(row, i)}
+                  className="border-b border-kumo-line/60 transition-colors last:border-0 hover:bg-kumo-tint"
                 >
-                  {col.sort ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleSort(col.key)}
-                      aria-label={
-                        col.sortLabel ??
-                        `Sort by ${col.header}${active ? (sort!.dir === 'asc' ? ', ascending' : ', descending') : ''}`
-                      }
+                  {columns.map((col) => (
+                    <td
+                      key={col.key}
                       className={[
-                        'group inline-flex cursor-pointer items-center rounded-md px-1 py-0.5 transition-colors',
-                        'focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand',
-                        active ? 'text-kumo-strong' : 'hover:text-kumo-default',
-                        col.align === 'right' ? 'flex-row-reverse' : '',
+                        'px-3.5 py-2.5 text-kumo-default',
+                        col.align === 'right' ? 'text-right tabular-nums' : 'text-left',
                       ].join(' ')}
                     >
-                      <span className="uppercase tracking-wider text-[11px]">{col.header}</span>
-                      <SortGlyph dir={active ? sort!.dir : null} />
-                    </button>
-                  ) : (
-                    <span className="inline-block px-1 py-0.5 text-[11px] uppercase tracking-wider">
-                      {col.header}
-                    </span>
-                  )}
-                </th>
-              )
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {sortedRows.map((row, i) => (
-            <tr
-              key={rowKey(row, i)}
-              className="border-b border-kumo-line/60 transition-colors last:border-0 hover:bg-kumo-tint"
-            >
-              {columns.map((col) => (
-                <td
-                  key={col.key}
-                  className={[
-                    'px-3.5 py-2.5 text-kumo-default',
-                    col.align === 'right' ? 'text-right tabular-nums' : 'text-left',
-                  ].join(' ')}
-                >
-                  {col.cell(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                      {col.cell(row)}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

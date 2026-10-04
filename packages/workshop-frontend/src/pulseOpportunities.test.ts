@@ -33,7 +33,8 @@ const ids = (
   m = models(2),
   pref: string | null = null,
   connected = 0,
-) => computeOpportunities(m, osGadgets, pref, connected).map((o) => o.id)
+  expired = 0,
+) => computeOpportunities(m, osGadgets, pref, connected, expired).map((o) => o.id)
 
 describe('computeOpportunities — honesty contract (never padded)', () => {
   it('unlock-models appears only when fewer models are usable than the catalog knows', () => {
@@ -66,15 +67,22 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     expect(ids([gadget()], models(2), null, 1)).not.toContain('connect-integration') // already connected one (fire-105)
   })
 
+  it('reconnect-integration appears only when ≥1 connected integration is expired (fire-113)', () => {
+    expect(ids([gadget()], models(2), null, 1, 0)).not.toContain('reconnect-integration') // connected, none expired
+    expect(ids([gadget()], models(2), null, 1, 1)).toContain('reconnect-integration') // one expired → reconnect
+    // Ranks above the first-connect nudge; here connected>0 so connect-integration is absent anyway.
+    expect(ids([], models(2), null, 2, 2)).toContain('reconnect-integration') // fires even with 0 gadgets
+  })
+
   it('a fully-set-up workspace yields ONLY the honest remaining opportunities (no padding)', () => {
-    // All models unlocked + default set + a pinned gadget. With no integration connected, the calm
-    // activity insight + the (earned) connect-integration nudge remain…
+    // All models unlocked + default set + a pinned gadget, no integration connected (expired=0): the
+    // calm activity insight + the (earned) connect-integration nudge remain…
     expect(
-      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 0).map((o) => o.id),
+      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 0, 0).map((o) => o.id),
     ).toEqual(['activity-insight', 'connect-integration'])
-    // …and once an integration IS connected, ONLY the activity insight remains — zero padding.
+    // …and once an integration IS connected (none expired), ONLY the activity insight remains.
     expect(
-      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 1).map((o) => o.id),
+      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 1, 0).map((o) => o.id),
     ).toEqual(['activity-insight'])
   })
 
@@ -87,7 +95,7 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
   })
 
   it('every returned opportunity carries a stable id + the fields the card renders', () => {
-    for (const o of computeOpportunities(models(2), [gadget()], null, 0)) {
+    for (const o of computeOpportunities(models(2), [gadget()], null, 0, 0)) {
       expect(o.id).toBeTruthy()
       expect(o.title).toBeTruthy()
       expect(o.summary).toBeTruthy()

@@ -649,15 +649,6 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     this.storage.snoozedOpportunities.put(removeSnooze(this.storage.snoozedOpportunities.get(), id));
   }
 
-  async getConnectedAccountCount(): Promise<number> {
-    // Count every connected gatekeeper account (any vendor) via the same resilient iterator
-    // subscribeConnectedAccounts uses. Pulse reads this to stop nudging "connect an integration"
-    // once the user has connected at least one.
-    let count = 0;
-    for (let _rec of this.#connectedAccountRecords()) count++;
-    return count;
-  }
-
   async listConnectedAccounts(): Promise<ConnectedAccountSummary[]> {
     // Serializable snapshot (no live stubs) for read-only inventory surfaces — same resilient
     // iterator + validity check the subscription uses, mapped to the display fields it streams.

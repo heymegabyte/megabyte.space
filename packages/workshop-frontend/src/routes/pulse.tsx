@@ -83,7 +83,9 @@ function formatCost(totalCost: number): string {
  *  1. Unlock more models — when the usable model count is below the known catalog.
  *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
  *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
- *  4. Connect an integration — ONLY when you have a gadget that could use one AND haven't connected
+ *  4. Reconnect an integration — when ≥1 connected integration's credentials have expired (urgent:
+ *     gadgets using it will fail until reconnected).
+ *  5. Connect an integration — ONLY when you have a gadget that could use one AND haven't connected
  *     any integration yet (never a standing nudge; disappears once you've connected one).
  *
  * Exported so the honesty contract above is locked by a pure-function unit test (pulseOpportunities.test.ts).
@@ -93,6 +95,7 @@ export function computeOpportunities(
   gadgets: readonly GadgetMetadataWithTimestamps[],
   preferredModel: string | null,
   connectedAccountCount: number,
+  expiredConnectionCount: number,
 ): Opportunity[] {
   const opportunities: Opportunity[] = []
 
@@ -166,7 +169,22 @@ export function computeOpportunities(
     })
   }
 
-  // 4. Connect an integration — TRUE only when there's a gadget that could USE one AND no
+  // 4. Reconnect an integration — TRUE when ≥1 connected integration's credentials have expired.
+  //    This is the most actionable/urgent connection signal (gadgets bound to it will FAIL until the
+  //    user reconnects), so it ranks above the first-connect nudge.
+  if (expiredConnectionCount > 0) {
+    opportunities.push({
+      id: 'reconnect-integration',
+      icon: PlugsConnected,
+      title: `Reconnect ${expiredConnectionCount} expired integration${expiredConnectionCount === 1 ? '' : 's'}`,
+      summary: 'A connected integration’s credentials expired — reconnect to keep your gadgets working.',
+      why: `${expiredConnectionCount} of your connected integration${expiredConnectionCount === 1 ? '’s credentials have' : 's’ credentials have'} expired. Any gadget bound to ${expiredConnectionCount === 1 ? 'it' : 'them'} will fail until you reconnect from Gatekeepers.`,
+      actionLabel: 'Reconnect',
+      to: '/gatekeepers',
+    })
+  }
+
+  // 5. Connect an integration — TRUE only when there's a gadget that could USE one AND no
   //    integration is connected yet. A standing "always shown" nudge would be padding (the engine's
   //    contract forbids it): a brand-new user (0 gadgets) gets "Build your first gadget" instead,
   //    and the nudge disappears entirely once they've connected their first integration.
@@ -197,6 +215,7 @@ function PulseRoute() {
   const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>([])
   const [preferredModel, setPreferred] = useState<string | null>(null)
   const [connectedCount, setConnectedCount] = useState(0)
+  const [expiredCount, setExpiredCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -206,19 +225,22 @@ function PulseRoute() {
     setLoadError(false)
     ;(async () => {
       try {
-        const [models, list, preferred, dismissedIds, snoozedMap, accountCount] = await Promise.all([
+        const [models, list, preferred, dismissedIds, snoozedMap, accounts] = await Promise.all([
           authenticatedApi.listModels(),
           authenticatedApi.listGadgets(),
           authenticatedApi.getPreferredModel(),
           authenticatedApi.getDismissedOpportunities(),
           authenticatedApi.getSnoozedOpportunities(),
-          authenticatedApi.getConnectedAccountCount(),
+          authenticatedApi.listConnectedAccounts(),
         ])
         if (cancelled) return
         setAvailableModels(models)
         setGadgets(list)
         setPreferred(preferred)
-        setConnectedCount(accountCount)
+        // listConnectedAccounts gives both the count AND per-account credential validity, so Pulse
+        // can nudge "connect an integration" (none yet) AND "reconnect" (one expired) from one read.
+        setConnectedCount(accounts.length)
+        setExpiredCount(accounts.filter((a) => !a.credentialsValid).length)
         // Server is the source of truth for dismissals + snoozes — seeded here, before the list
         // renders (the `loading` gate below holds the cards back until this resolves), so nothing
         // flashes. getSnoozedOpportunities() already pruned expired snoozes, so every id here is live.
@@ -305,8 +327,8 @@ function PulseRoute() {
   )
 
   const allOpportunities = useMemo(
-    () => computeOpportunities(availableModels, gadgets, preferredModel, connectedCount),
-    [availableModels, gadgets, preferredModel, connectedCount],
+    () => computeOpportunities(availableModels, gadgets, preferredModel, connectedCount, expiredCount),
+    [availableModels, gadgets, preferredModel, connectedCount, expiredCount],
   )
   const visible = useMemo(
     () => allOpportunities.filter((o) => !dismissed.has(o.id) && !snoozed.has(o.id)),

@@ -459,14 +459,9 @@ export interface AuthenticatedApi extends RpcTarget {
   unsnoozeOpportunity(id: string): Promise<void>;
 
   /**
-   * Count the user's connected gatekeeper accounts (any vendor). Pulse reads this to stop nudging
-   * "connect an integration" once at least one integration is connected.
-   */
-  getConnectedAccountCount(): Promise<number>;
-
-  /**
    * List the user's connected gatekeeper accounts as serializable summaries (no live stubs) — for
-   * read-only inventory surfaces (the unified Connections view). Ordered most-recently-added last.
+   * read-only inventory surfaces (the unified Connections view) AND Pulse (which derives both the
+   * count and the expired-credential count from it). Ordered most-recently-added last.
    */
   listConnectedAccounts(): Promise<ConnectedAccountSummary[]>;
 

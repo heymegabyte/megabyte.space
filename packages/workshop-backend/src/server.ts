@@ -168,9 +168,6 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
   unsnoozeOpportunity(id: string): Promise<void> {
     return this.#user.unsnoozeOpportunity(id);
   }
-  getConnectedAccountCount(): Promise<number> {
-    return this.#user.getConnectedAccountCount();
-  }
   listConnectedAccounts(): Promise<ConnectedAccountSummary[]> {
     return this.#user.listConnectedAccounts();
   }

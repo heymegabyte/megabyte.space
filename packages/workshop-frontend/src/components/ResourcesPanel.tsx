@@ -1,38 +1,52 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Database, Globe, HardDrives, Key, PlugsConnected, Terminal, type Icon } from '@phosphor-icons/react'
+import { useNavigate } from '@tanstack/react-router'
+import { ArrowRight, BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, CurrencyDollar, Cube, Database, Globe, HardDrives, Key, ListChecks, PlugsConnected, Queue, Terminal, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
  * The Editor right-pane "Resources" tab — a glanceable grid of everything a workspace's gadget can
- * draw on (models · connections · knowledge · storage · secrets · compute), each a card with a
- * status chip. Demo-level (representative content + Live/Preview/Soon chips) so the Resources surface
- * is visible now; the live data per panel lands in later WS-DEMO slices. Mirrors the /admin Platform
- * tab card style for consistency.
+ * draw on (models · connections · data · knowledge · compute · …), each a card with a status chip.
+ * Cards whose full management surface exists get a "View →" link that jumps to it, so Resources is a
+ * launchpad, not just a legend. Models + Connections show LIVE counts; the rest are demo-level
+ * (representative detail + Live/Preview/Soon chips) until their data pipelines land. Mirrors the
+ * /admin Platform tab card style for consistency.
  */
 type ResourceStatus = 'live' | 'preview' | 'soon'
+// AA-safe in BOTH themes: accent lives on the solid 'live' pill (inverse text = the button contract)
+// and the chip backgrounds; the 'preview' label is a neutral text token on a brand tint, not
+// brand-on-tint (small brand text ≈ 2.8:1 on the light base — see memory kumo-accent-text-not-aa).
 const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
-  live: { label: 'Live', cls: 'bg-kumo-brand/15 text-kumo-brand' },
-  preview: { label: 'Preview', cls: 'bg-kumo-brand/10 text-kumo-brand/80' },
-  soon: { label: 'Soon', cls: 'bg-kumo-tint text-kumo-subtle' },
+  live: { label: 'Live', cls: 'bg-kumo-brand text-kumo-inverse' },
+  preview: { label: 'Preview', cls: 'bg-kumo-brand/15 text-kumo-default' },
+  // text-kumo-default (not -subtle): subtle on the tint is only ~3.75:1 at 10px — sub-AA both themes.
+  soon: { label: 'Soon', cls: 'bg-kumo-tint text-kumo-default' },
 }
 
-const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus }[] = [
-  { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live' },
-  { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live' },
-  { name: 'Knowledge', blurb: 'Context + skills the agent reads.', detail: 'Collections & reusable skills', icon: BookOpen, status: 'preview' },
-  { name: 'Storage', blurb: 'Durable data for this workspace.', detail: 'D1 · KV · R2, provisioned per gadget', icon: Database, status: 'soon' },
+// `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
+// resource has no dedicated surface yet.
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets'
+const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
+  { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
+  { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
+  { name: 'Database', blurb: 'The D1 tables + schema this gadget reads.', detail: 'Browse schema, grids + query shape', icon: Database, status: 'preview', to: '/database' },
+  { name: 'Activity', blurb: 'Every action the agent takes + approvals.', detail: 'Actions · observations · approvals', icon: ListChecks, status: 'preview', to: '/activity' },
+  { name: 'Knowledge', blurb: 'Context + skills the agent reads.', detail: 'Collections & reusable skills', icon: BookOpen, status: 'preview', to: '/context' },
+  { name: 'Analytics', blurb: 'Visitor traffic + usage trends.', detail: 'Views · sources · conversions · Web Vitals', icon: ChartLineUp, status: 'preview', to: '/analytics' },
+  { name: 'Costs', blurb: 'What this gadget spends, by model + run.', detail: 'Per-run spend + monthly total', icon: CurrencyDollar, status: 'preview', to: '/gadgets' },
+  { name: 'Storage', blurb: 'Durable data for this workspace.', detail: 'D1 · KV · R2, provisioned per gadget', icon: HardDrives, status: 'soon' },
   { name: 'Secrets', blurb: 'Encrypted environment variables.', detail: 'Values never shown — set & rotate', icon: Key, status: 'soon' },
   { name: 'Compute', blurb: 'The edge runtime that runs the gadget.', detail: 'Cloudflare Workers · global', icon: HardDrives, status: 'soon' },
   { name: 'Logs', blurb: 'Live runtime logs + console output.', detail: 'Streamed per run', icon: Terminal, status: 'soon' },
   { name: 'Deployments', blurb: 'Version history with instant rollback.', detail: 'Every publish is versioned', icon: ClockCounterClockwise, status: 'soon' },
   { name: 'Schedule', blurb: 'Scheduled + event-triggered runs.', detail: 'Cron + triggers', icon: CalendarDots, status: 'soon' },
   { name: 'Metrics', blurb: 'This gadget’s activity + latency.', detail: 'Requests · errors · p95', icon: ChartBar, status: 'soon' },
-  { name: 'Analytics', blurb: 'Visitor traffic + usage trends.', detail: 'Views · sources · conversions · Web Vitals', icon: ChartLineUp, status: 'preview' },
+  { name: 'Queues', blurb: 'Async work the gadget enqueues.', detail: 'Cloudflare Queues · batched', icon: Queue, status: 'soon' },
   { name: 'Domains', blurb: 'Custom routes this gadget serves.', detail: '*.megabyte.space + custom', icon: Globe, status: 'soon' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {
   const { authenticatedApi } = useAuthenticatedApi()
+  const navigate = useNavigate()
   const [modelCount, setModelCount] = useState<number | null>(null)
   const [connCount, setConnCount] = useState<number | null>(null)
   useEffect(() => {
@@ -66,7 +80,9 @@ export default function ResourcesPanel({ height }: { height: number | string }) 
           return (
             <li
               key={r.name}
-              className={`rounded-xl border border-kumo-line bg-kumo-base p-3.5 ${r.status === 'soon' ? 'opacity-80' : ''}`}
+              // No opacity dimming on 'soon' cards: opacity-80 cut the card's muted text below AA
+              // (subtle/inactive × 0.8 → ~3.99:1). The "Soon" chip already de-emphasizes it.
+              className="rounded-xl border border-kumo-line bg-kumo-base p-3.5"
             >
               <div className="flex items-center gap-2.5">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">
@@ -79,6 +95,19 @@ export default function ResourcesPanel({ height }: { height: number | string }) 
               </div>
               <p className="mt-2 text-[12px] leading-[16px] text-kumo-subtle">{r.blurb}</p>
               <p className="mt-1 text-[11px] leading-[15px] font-medium tracking-[-0.1px] text-kumo-inactive">{detail}</p>
+              {r.to && (
+                <button
+                  type="button"
+                  onClick={() => navigate({ to: r.to! })}
+                  className="press mt-2.5 inline-flex cursor-pointer items-center gap-1 rounded-md text-[11px] font-semibold text-kumo-default outline-none transition-colors hover:text-kumo-brand focus-visible:ring-2 focus-visible:ring-kumo-ring"
+                  aria-label={`View ${r.name}`}
+                >
+                  {/* Neutral label (AA at 11px in light) + a brand arrow (icon is graphical, exempt);
+                      hover brightens the whole control to brand. */}
+                  View
+                  <ArrowRight size={11} weight="bold" className="text-kumo-brand" />
+                </button>
+              )}
             </li>
           )
         })}

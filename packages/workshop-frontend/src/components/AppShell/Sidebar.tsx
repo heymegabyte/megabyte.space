@@ -129,10 +129,13 @@ export default function Sidebar({
       <SidebarWorkspacesProvider>
         {/* Pinned top stack. shrink-0 keeps it from squishing when the lists below grow. */}
         <div className="flex shrink-0 flex-col gap-3 pt-3">
-          {/* Primary nav */}
+          {/* Primary nav — grouped into sections (Operate / Build / Library) so the growing rail
+              stays scannable. Section headers hide when the sidebar is collapsed (icon-only). */}
           <nav className="flex flex-col gap-0.5 px-2">
-            {/* Pulse — the proactive Opportunity Engine entry point, listed FIRST (above Home)
-                when its flag is on. */}
+            {/* ── Operate: the proactive, outcome-driven surfaces ── */}
+            {!collapsed && (
+              <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-kumo-inactive">Operate</p>
+            )}
             {pulseEnabled && (
               <SidebarItem
                 to="/pulse"
@@ -141,14 +144,23 @@ export default function Sidebar({
                 collapsed={collapsed}
               />
             )}
-            {/* Goals — the North-Star outcome surface (coming-soon preview); pairs with Pulse
-                (opportunities) at the top of the rail. */}
             <SidebarItem
               to="/goals"
               label="Goals"
               icon={<Target size={14} weight="regular" />}
               collapsed={collapsed}
             />
+            <SidebarItem
+              to="/automations"
+              label="Automations"
+              icon={<ArrowsClockwise size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+
+            {/* ── Build: where you make + manage your gadgets ── */}
+            {!collapsed && (
+              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-kumo-inactive">Build</p>
+            )}
             <SidebarItem
               to="/"
               label="Home"
@@ -161,6 +173,25 @@ export default function Sidebar({
               icon={<SquaresFour size={14} weight="regular" />}
               collapsed={collapsed}
             />
+            {gadgetsTableEnabled && (
+              <SidebarItem
+                to="/gadgets"
+                label="Gadgets"
+                icon={<GridFour size={14} weight="regular" />}
+                collapsed={collapsed}
+              />
+            )}
+            <SidebarItem
+              to="/outputs"
+              label="Outputs"
+              icon={<Stack size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+
+            {/* ── Library: resources your gadgets draw on ── */}
+            {!collapsed && (
+              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-kumo-inactive">Library</p>
+            )}
             <SidebarItem
               to="/blueprints"
               label="Blueprints"
@@ -168,26 +199,25 @@ export default function Sidebar({
               collapsed={collapsed}
             />
             <SidebarItem
-              to="/outputs"
-              label="Outputs"
-              icon={<Stack size={14} weight="regular" />}
+              to="/explore"
+              label="Explore"
+              icon={<Compass size={14} weight="regular" />}
               collapsed={collapsed}
             />
-            {/* Context & Skills — the knowledge surface (coming-soon preview). Its route existed but
-                had no rail entry (orphaned); wired here so the documented "nav entry" is real. */}
             <SidebarItem
               to="/context"
               label="Context & Skills"
               icon={<BookOpen size={14} weight="regular" />}
               collapsed={collapsed}
             />
-            {/* Automations — recurring/triggered work (coming-soon preview). */}
-            <SidebarItem
-              to="/automations"
-              label="Automations"
-              icon={<ArrowsClockwise size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
+            {modelCatalogEnabled && (
+              <SidebarItem
+                to="/models"
+                label="Models"
+                icon={<Cube size={14} weight="regular" />}
+                collapsed={collapsed}
+              />
+            )}
             {/* Gatekeeper management apps (e.g. the Context Library), listed dynamically. */}
             {gatekeeperApps.map((app) => {
               // Escape the icon URL for safe interpolation into a CSS url("…") string.
@@ -227,28 +257,6 @@ export default function Sidebar({
               />
               )
             })}
-            <SidebarItem
-              to="/explore"
-              label="Explore"
-              icon={<Compass size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            {modelCatalogEnabled && (
-              <SidebarItem
-                to="/models"
-                label="Models"
-                icon={<Cube size={14} weight="regular" />}
-                collapsed={collapsed}
-              />
-            )}
-            {gadgetsTableEnabled && (
-              <SidebarItem
-                to="/gadgets"
-                label="Gadgets"
-                icon={<GridFour size={14} weight="regular" />}
-                collapsed={collapsed}
-              />
-            )}
           </nav>
 
           {/* Workspace tools: search. Pinned so it's always reachable. */}

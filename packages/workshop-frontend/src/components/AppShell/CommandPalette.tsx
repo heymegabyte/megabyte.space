@@ -5,7 +5,9 @@ import {
   Compass,
   Cube,
   GridFour,
+  Lightning,
   MagnifyingGlass,
+  PlugsConnected,
   Plus,
   Sparkle,
   SquaresFour,
@@ -245,8 +247,9 @@ export default function CommandPalette({
       run: () => { void createFormat(format) },
     }))
 
-    // Primary destinations mirror the Sidebar's nav 1:1 so ⌘K reaches every surface the sidebar
-    // does (the universal-command principle). Flag-gated entries appear only when their flag is on.
+    // Primary destinations: the Sidebar's nav PLUS the connection surfaces reached from the Header +
+    // user menu (Providers, Gatekeepers), so ⌘K reaches EVERY surface (the universal-command
+    // principle), not just the sidebar's. Flag-gated entries appear only when their flag is on.
     const nav: Command[] = [
       {
         id: 'nav-new',
@@ -312,6 +315,23 @@ export default function CommandPalette({
             },
           ]
         : []),
+      // Connection surfaces (reached elsewhere from the Header + user menu, not the sidebar) — added
+      // so ⌘K still reaches EVERY surface per the universal-command principle. Searchable by their
+      // label + the "Connections" hint, so typing "connect" / "integration" finds them too.
+      {
+        id: 'nav-providers',
+        label: 'Providers',
+        hint: 'AI · Connections',
+        icon: <Lightning size={15} />,
+        run: () => navigate({ to: '/providers' }),
+      },
+      {
+        id: 'nav-gatekeepers',
+        label: 'Gatekeepers',
+        hint: 'Connections',
+        icon: <PlugsConnected size={15} />,
+        run: () => navigate({ to: '/gatekeepers' }),
+      },
     ]
 
     const wsBase: Command[] = gadgets

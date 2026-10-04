@@ -163,6 +163,14 @@ export default function Sidebar({
               icon={<Stack size={14} weight="regular" />}
               collapsed={collapsed}
             />
+            {/* Context & Skills — the knowledge surface (coming-soon preview). Its route existed but
+                had no rail entry (orphaned); wired here so the documented "nav entry" is real. */}
+            <SidebarItem
+              to="/context"
+              label="Context & Skills"
+              icon={<BookOpen size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
             {/* Gatekeeper management apps (e.g. the Context Library), listed dynamically. */}
             {gatekeeperApps.map((app) => {
               // Escape the icon URL for safe interpolation into a CSS url("…") string.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate } from '@tanstack/react-router'
 import {
   Blueprint,
+  BookOpen,
   CircleHalf,
   Compass,
   Cube,
@@ -298,6 +299,12 @@ export default function CommandPalette({
         label: 'Outputs',
         icon: <Stack size={15} />,
         run: () => navigate({ to: '/outputs' }),
+      },
+      {
+        id: 'nav-context',
+        label: 'Context & Skills',
+        icon: <BookOpen size={15} />,
+        run: () => navigate({ to: '/context' }),
       },
       {
         id: 'nav-explore',

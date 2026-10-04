@@ -28,8 +28,12 @@ const models = (n: number): AiChatAuthorInfo[] =>
   Array.from({ length: n }, (_, i) => ({ type: 'ai', name: `m${i}`, id: `m${i}` }) as unknown as AiChatAuthorInfo)
 const gadget = (over: { pinned?: boolean; totalCost?: number } = {}): GadgetMetadataWithTimestamps =>
   ({ id: 'g', title: 'G', ...over }) as unknown as GadgetMetadataWithTimestamps
-const ids = (osGadgets: GadgetMetadataWithTimestamps[], m = models(2), pref: string | null = null) =>
-  computeOpportunities(m, osGadgets, pref).map((o) => o.id)
+const ids = (
+  osGadgets: GadgetMetadataWithTimestamps[],
+  m = models(2),
+  pref: string | null = null,
+  connected = 0,
+) => computeOpportunities(m, osGadgets, pref, connected).map((o) => o.id)
 
 describe('computeOpportunities — honesty contract (never padded)', () => {
   it('unlock-models appears only when fewer models are usable than the catalog knows', () => {
@@ -56,16 +60,22 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     expect(ids([])).not.toContain('pin-favorite') // nothing to pin
   })
 
-  it('connect-integration is NOT a standing nudge — absent with 0 gadgets, present once a gadget exists (fire-104 fix)', () => {
-    expect(ids([])).not.toContain('connect-integration') // was unconditionally shown = padding
-    expect(ids([gadget()])).toContain('connect-integration')
+  it('connect-integration is NOT a standing nudge — needs a gadget AND no integration yet (fire-104/105)', () => {
+    expect(ids([])).not.toContain('connect-integration') // 0 gadgets: was unconditionally shown = padding
+    expect(ids([gadget()], models(2), null, 0)).toContain('connect-integration') // gadget + none connected
+    expect(ids([gadget()], models(2), null, 1)).not.toContain('connect-integration') // already connected one (fire-105)
   })
 
   it('a fully-set-up workspace yields ONLY the honest remaining opportunities (no padding)', () => {
-    // All models unlocked + default set + a pinned gadget ⇒ nothing to "fix"; only the calm activity
-    // insight + the (now-earned) connect-integration nudge remain.
-    const result = computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0').map((o) => o.id)
-    expect(result).toEqual(['activity-insight', 'connect-integration'])
+    // All models unlocked + default set + a pinned gadget. With no integration connected, the calm
+    // activity insight + the (earned) connect-integration nudge remain…
+    expect(
+      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 0).map((o) => o.id),
+    ).toEqual(['activity-insight', 'connect-integration'])
+    // …and once an integration IS connected, ONLY the activity insight remains — zero padding.
+    expect(
+      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 1).map((o) => o.id),
+    ).toEqual(['activity-insight'])
   })
 
   it('a brand-new workspace (no models usable, no gadgets, no default) never shows a premature integration nudge', () => {
@@ -77,7 +87,7 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
   })
 
   it('every returned opportunity carries a stable id + the fields the card renders', () => {
-    for (const o of computeOpportunities(models(2), [gadget()], null)) {
+    for (const o of computeOpportunities(models(2), [gadget()], null, 0)) {
       expect(o.id).toBeTruthy()
       expect(o.title).toBeTruthy()
       expect(o.summary).toBeTruthy()

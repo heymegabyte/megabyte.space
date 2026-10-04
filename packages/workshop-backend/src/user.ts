@@ -655,6 +655,15 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     this.storage.snoozedOpportunities.put(snoozed);
   }
 
+  async getConnectedAccountCount(): Promise<number> {
+    // Count every connected gatekeeper account (any vendor) via the same resilient iterator
+    // subscribeConnectedAccounts uses. Pulse reads this to stop nudging "connect an integration"
+    // once the user has connected at least one.
+    let count = 0;
+    for (let _rec of this.#connectedAccountRecords()) count++;
+    return count;
+  }
+
   async isOnboardingCompleted(): Promise<boolean> {
     return this.storage.onboardingCompleted.get();
   }

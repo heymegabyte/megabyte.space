@@ -83,7 +83,8 @@ function formatCost(totalCost: number): string {
  *  1. Unlock more models — when the usable model count is below the known catalog.
  *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
  *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
- *  4. Connect an integration — ONLY once you have a gadget that could use one (never a standing nudge).
+ *  4. Connect an integration — ONLY when you have a gadget that could use one AND haven't connected
+ *     any integration yet (never a standing nudge; disappears once you've connected one).
  *
  * Exported so the honesty contract above is locked by a pure-function unit test (pulseOpportunities.test.ts).
  */
@@ -91,6 +92,7 @@ export function computeOpportunities(
   availableModels: readonly AiChatAuthorInfo[],
   gadgets: readonly GadgetMetadataWithTimestamps[],
   preferredModel: string | null,
+  connectedAccountCount: number,
 ): Opportunity[] {
   const opportunities: Opportunity[] = []
 
@@ -164,12 +166,11 @@ export function computeOpportunities(
     })
   }
 
-  // 4. Connect an integration — TRUE only once there's a gadget that could USE one. A standing
-  //    "always shown" nudge would be padding (the engine's contract forbids it); a brand-new user
-  //    with 0 gadgets gets "Build your first gadget" instead, not a premature integrations prompt.
-  //    (A deeper fix — hide it once integrations are ALREADY connected — needs a one-shot
-  //    connected-accounts count the API doesn't expose yet; tracked in BACKLOG WS-M2.)
-  if (gadgets.length > 0) {
+  // 4. Connect an integration — TRUE only when there's a gadget that could USE one AND no
+  //    integration is connected yet. A standing "always shown" nudge would be padding (the engine's
+  //    contract forbids it): a brand-new user (0 gadgets) gets "Build your first gadget" instead,
+  //    and the nudge disappears entirely once they've connected their first integration.
+  if (gadgets.length > 0 && connectedAccountCount === 0) {
     opportunities.push({
       id: 'connect-integration',
       icon: PlugsConnected,
@@ -195,6 +196,7 @@ function PulseRoute() {
   const [availableModels, setAvailableModels] = useState<AiChatAuthorInfo[]>([])
   const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>([])
   const [preferredModel, setPreferred] = useState<string | null>(null)
+  const [connectedCount, setConnectedCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -204,17 +206,19 @@ function PulseRoute() {
     setLoadError(false)
     ;(async () => {
       try {
-        const [models, list, preferred, dismissedIds, snoozedMap] = await Promise.all([
+        const [models, list, preferred, dismissedIds, snoozedMap, accountCount] = await Promise.all([
           authenticatedApi.listModels(),
           authenticatedApi.listGadgets(),
           authenticatedApi.getPreferredModel(),
           authenticatedApi.getDismissedOpportunities(),
           authenticatedApi.getSnoozedOpportunities(),
+          authenticatedApi.getConnectedAccountCount(),
         ])
         if (cancelled) return
         setAvailableModels(models)
         setGadgets(list)
         setPreferred(preferred)
+        setConnectedCount(accountCount)
         // Server is the source of truth for dismissals + snoozes — seeded here, before the list
         // renders (the `loading` gate below holds the cards back until this resolves), so nothing
         // flashes. getSnoozedOpportunities() already pruned expired snoozes, so every id here is live.
@@ -301,8 +305,8 @@ function PulseRoute() {
   )
 
   const allOpportunities = useMemo(
-    () => computeOpportunities(availableModels, gadgets, preferredModel),
-    [availableModels, gadgets, preferredModel],
+    () => computeOpportunities(availableModels, gadgets, preferredModel, connectedCount),
+    [availableModels, gadgets, preferredModel, connectedCount],
   )
   const visible = useMemo(
     () => allOpportunities.filter((o) => !dismissed.has(o.id) && !snoozed.has(o.id)),

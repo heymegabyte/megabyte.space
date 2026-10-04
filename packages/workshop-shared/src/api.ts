@@ -441,6 +441,12 @@ export interface AuthenticatedApi extends RpcTarget {
   /** Un-snooze a previously snoozed Pulse opportunity by id (clears its snooze). */
   unsnoozeOpportunity(id: string): Promise<void>;
 
+  /**
+   * Count the user's connected gatekeeper accounts (any vendor). Pulse reads this to stop nudging
+   * "connect an integration" once at least one integration is connected.
+   */
+  getConnectedAccountCount(): Promise<number>;
+
   /** Returns true if the user has completed the onboarding wizard. */
   isOnboardingCompleted(): Promise<boolean>;
 

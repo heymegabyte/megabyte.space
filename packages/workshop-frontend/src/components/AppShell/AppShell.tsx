@@ -5,8 +5,6 @@ import TopBarNotice from '../../TopBarNotice'
 import ReconnectingChip from '../ReconnectingChip'
 import { useConnectionLost } from '../../RpcContext'
 import Sidebar from './Sidebar'
-import CommandPalette from './CommandPalette'
-import { OPEN_COMMAND_PALETTE_EVENT } from './commandPaletteBus'
 
 const STORAGE_KEY_COLLAPSED = 'gadgets:sidebar-collapsed'
 
@@ -31,7 +29,6 @@ function readCollapsed(): boolean {
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const connectionLost = useConnectionLost()
 
   const toggleCollapsed = useCallback(() => {
@@ -60,23 +57,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setMobileOpen(false)
   }, [pathname])
 
-  // Global ⌘K / Ctrl+K opens the command palette; the rail's search button opens it via a custom
-  // event so it doesn't have to prop-drill into the palette.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
-        e.preventDefault()
-        setPaletteOpen((o) => !o)
-      }
-    }
-    const onOpen = () => setPaletteOpen(true)
-    document.addEventListener('keydown', onKey)
-    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen)
-    }
-  }, [])
+  // ⌘K / Ctrl+K is owned by <CommandPaletteHost> (mounted once in __root.tsx, outside the
+  // AppShell/fullscreen split) so the palette is available on EVERY authed surface, including the
+  // fullscreen workspace editor — not just the AppShell routes. The rail's search button still
+  // opens it via the OPEN_COMMAND_PALETTE_EVENT custom event.
 
   return (
     <div className="flex h-screen min-h-screen w-screen overflow-hidden bg-kumo-base">
@@ -126,8 +110,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {/* Routed content. Flat enterprise canvas — no texture. */}
         <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
       </div>
-
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   )
 }

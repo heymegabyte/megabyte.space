@@ -11,6 +11,7 @@ import { AuthProvider } from '../AuthContext'
 import { FeatureFlagsProvider } from '../FeatureFlagsContext'
 import Header from '../components/Header'
 import AppShell from '../components/AppShell/AppShell'
+import CommandPaletteHost from '../components/AppShell/CommandPaletteHost'
 import LoginPage from '../LoginPage'
 import OnboardingWizard from '../OnboardingWizard'
 import AccountSelectionModal from '../components/billing/AccountSelectionModal'
@@ -226,6 +227,9 @@ function AuthenticatedShell({
   return (
     <>
       <AccountSelectionModal />
+      {/* ⌘K is mounted here — OUTSIDE the fullscreen/AppShell split — so it works on every authed
+          surface, including the fullscreen workspace editor (fire-86, WS-N3). */}
+      <CommandPaletteHost />
       {fullscreen ? (
         <main>
           <Outlet />

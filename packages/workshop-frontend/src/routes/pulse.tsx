@@ -13,6 +13,7 @@ import {
   TrendUp,
   type Icon,
 } from '@phosphor-icons/react'
+import { DropdownMenu } from '@cloudflare/kumo'
 import {
   SUGGESTED_MODELS,
   type AiChatAuthorInfo,
@@ -60,8 +61,20 @@ type Opportunity = {
   to: string
 }
 
-/** How long "Snooze" hides an opportunity before it re-surfaces on its own. One obvious default. */
-const SNOOZE_MS = 3 * 24 * 60 * 60 * 1000 // 3 days
+/** Snooze-duration choices. "Snooze" (one click) uses the sensible default; a caret opens the full
+ *  picker. The snooze-until persists server-side (`snoozeOpportunity` takes the chosen durationMs),
+ *  so the choice syncs across devices + survives a storage clear. */
+const DAY_MS = 24 * 60 * 60 * 1000
+const SNOOZE_OPTIONS: { label: string; ms: number }[] = [
+  { label: '1 day', ms: DAY_MS },
+  { label: '3 days', ms: 3 * DAY_MS },
+  { label: '1 week', ms: 7 * DAY_MS },
+]
+const DEFAULT_SNOOZE_MS = 3 * DAY_MS // the one-click Snooze default (the middle, sensible option)
+/** Human label for a snooze duration (for the undo banner); falls back to the default's label. */
+function snoozeLabel(ms: number | undefined): string {
+  return SNOOZE_OPTIONS.find((o) => o.ms === ms)?.label ?? '3 days'
+}
 
 /** Count every model in the known catalog (`SUGGESTED_MODELS`), across all providers. */
 function countKnownModels(): number {
@@ -322,13 +335,13 @@ function PulseRoute() {
   const [snoozed, setSnoozed] = useState<ReadonlySet<string>>(() => new Set())
   // The most-recent dismiss/snooze THIS session, kept so we can offer a calm inline "Undo" that
   // reverses it server-side (undo on every action). Cleared when undone or superseded. Session-only.
-  const [lastAction, setLastAction] = useState<{ opportunity: Opportunity; kind: 'dismissed' | 'snoozed' } | null>(null)
+  const [lastAction, setLastAction] = useState<{ opportunity: Opportunity; kind: 'dismissed' | 'snoozed'; snoozeMs?: number } | null>(null)
 
   const act = useCallback(
-    (opportunity: Opportunity, kind: 'dismissed' | 'snoozed') => {
+    (opportunity: Opportunity, kind: 'dismissed' | 'snoozed', snoozeMs: number = DEFAULT_SNOOZE_MS) => {
       const { id } = opportunity
       const setHidden = kind === 'dismissed' ? setDismissed : setSnoozed
-      setLastAction({ opportunity, kind })
+      setLastAction({ opportunity, kind, snoozeMs })
       setHidden((prev) => {
         if (prev.has(id)) return prev
         const next = new Set(prev)
@@ -340,7 +353,7 @@ function PulseRoute() {
       const persist =
         kind === 'dismissed'
           ? authenticatedApi.dismissOpportunity(id)
-          : authenticatedApi.snoozeOpportunity(id, SNOOZE_MS)
+          : authenticatedApi.snoozeOpportunity(id, snoozeMs)
       persist.catch((err) => {
         console.error(`Failed to ${kind === 'dismissed' ? 'dismiss' : 'snooze'} Pulse opportunity:`, err)
         setLastAction((prev) => (prev?.opportunity.id === id ? null : prev))
@@ -440,7 +453,7 @@ function PulseRoute() {
                 opportunity={o}
                 onImplement={() => navigate({ to: o.to })}
                 onDismiss={() => act(o, 'dismissed')}
-                onSnooze={() => act(o, 'snoozed')}
+                onSnooze={(ms) => act(o, 'snoozed', ms)}
               />
             ))}
           </ul>
@@ -450,7 +463,7 @@ function PulseRoute() {
         {lastAction && (lastAction.kind === 'dismissed' ? dismissed : snoozed).has(lastAction.opportunity.id) && (
           <div className="mt-4 flex items-center justify-center" aria-live="polite">
             <p className="text-[12px] leading-[16px] text-kumo-subtle">
-              {lastAction.kind === 'dismissed' ? 'Dismissed' : 'Snoozed for 3 days'} “{lastAction.opportunity.title}”.{' '}
+              {lastAction.kind === 'dismissed' ? 'Dismissed' : `Snoozed for ${snoozeLabel(lastAction.snoozeMs)}`} “{lastAction.opportunity.title}”.{' '}
               <button
                 type="button"
                 onClick={() => undo(lastAction)}
@@ -496,7 +509,7 @@ function OpportunityCard({
   opportunity: Opportunity
   onImplement: () => void
   onDismiss: () => void
-  onSnooze: () => void
+  onSnooze: (ms: number) => void
 }) {
   const [showWhy, setShowWhy] = useState(false)
   const whyId = `pulse-why-${opportunity.id}`
@@ -559,13 +572,42 @@ function OpportunityCard({
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
-            onClick={onSnooze}
+            onClick={() => onSnooze(DEFAULT_SNOOZE_MS)}
             aria-label={`Snooze for 3 days: ${opportunity.title}`}
             className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium tracking-[-0.1px] text-kumo-inactive transition-colors hover:bg-kumo-tint hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
           >
             <Clock size={15} weight="regular" aria-hidden />
             Snooze
           </button>
+          {/* Caret → the full duration picker (progressive disclosure; the button above stays a
+              one-click 3-day default so the common case needs no decision). */}
+          <DropdownMenu>
+            <DropdownMenu.Trigger
+              render={
+                <button
+                  type="button"
+                  aria-label={`Choose snooze duration: ${opportunity.title}`}
+                  className="inline-flex min-h-[40px] cursor-pointer items-center rounded-lg px-1.5 text-kumo-inactive transition-colors hover:bg-kumo-tint hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand data-[popup-open]:bg-kumo-tint data-[popup-open]:text-kumo-default"
+                >
+                  <CaretDown size={13} weight="bold" aria-hidden />
+                </button>
+              }
+            />
+            <DropdownMenu.Content
+              collisionPadding={16}
+              className="themed-floating-shadow-lg !z-[1100] !min-w-[150px] rounded-2xl border border-kumo-line/70 bg-kumo-base p-1"
+            >
+              {SNOOZE_OPTIONS.map((opt) => (
+                <DropdownMenu.Item
+                  key={opt.ms}
+                  onClick={() => onSnooze(opt.ms)}
+                  className="!h-auto cursor-pointer rounded-xl !px-2.5 !py-2 text-[13px] leading-4 font-normal tracking-[-0.1px] text-kumo-subtle transition-colors data-highlighted:bg-kumo-tint/70 data-highlighted:text-kumo-default"
+                >
+                  Snooze {opt.label}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu>
           <button
             type="button"
             onClick={onDismiss}

@@ -150,6 +150,15 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
   setPreferredModel(id: string | null): Promise<void> {
     return this.#user.setPreferredModel(id);
   }
+  getDismissedOpportunities(): Promise<string[]> {
+    return this.#user.getDismissedOpportunities();
+  }
+  dismissOpportunity(id: string): Promise<void> {
+    return this.#user.dismissOpportunity(id);
+  }
+  restoreOpportunity(id: string): Promise<void> {
+    return this.#user.restoreOpportunity(id);
+  }
   isOnboardingCompleted(): Promise<boolean> {
     return this.#user.isOnboardingCompleted();
   }

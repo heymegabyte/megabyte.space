@@ -35,15 +35,12 @@ import { useDocumentTitle } from '../useDocumentTitle'
 //
 // Each opportunity is a calm card: a cyan icon + bold title + one-line + an expandable "Why"
 // (the evidence, a real disclosure toggle with aria-expanded) + an actions row (a primary cyan
-// "Implement" that navigates to where the move happens, + a subtle "Dismiss" that hides it this
-// session and persists the dismissed id to localStorage so it stays gone on return).
+// "Implement" that navigates to where the move happens, + a subtle "Dismiss" that hides it and
+// persists the dismissed id server-side per-user, so it stays gone on return and across devices).
 
 export const Route = createFileRoute('/pulse')({
   component: PulseRoute,
 })
-
-/** localStorage key holding the array of dismissed opportunity ids (persists across sessions). */
-const DISMISSED_STORAGE_KEY = 'megabyteOS_pulse_dismissed'
 
 /** A single computed opportunity. `id` is stable so a dismissal persists across reloads. */
 type Opportunity = {
@@ -193,15 +190,19 @@ function PulseRoute() {
     setLoadError(false)
     ;(async () => {
       try {
-        const [models, list, preferred] = await Promise.all([
+        const [models, list, preferred, dismissedIds] = await Promise.all([
           authenticatedApi.listModels(),
           authenticatedApi.listGadgets(),
           authenticatedApi.getPreferredModel(),
+          authenticatedApi.getDismissedOpportunities(),
         ])
         if (cancelled) return
         setAvailableModels(models)
         setGadgets(list)
         setPreferred(preferred)
+        // Server is the source of truth for dismissals — seeded here, before the list renders (the
+        // `loading` gate below holds the cards back until this resolves), so nothing flashes.
+        setDismissed(new Set(dismissedIds))
       } catch (err) {
         // Fail-soft: no opportunities computed, a calm "couldn’t load" note instead of a crash.
         console.error('Failed to load Pulse signals:', err)
@@ -215,32 +216,59 @@ function PulseRoute() {
     }
   }, [authenticatedApi])
 
-  // Dismissed ids — seeded from localStorage so a dismissal survives a reload, updated in-session.
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => {
-    if (typeof window === 'undefined') return new Set()
-    try {
-      const raw = window.localStorage.getItem(DISMISSED_STORAGE_KEY)
-      const parsed = raw ? (JSON.parse(raw) as unknown) : []
-      return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [])
-    } catch {
-      // Corrupt/unavailable storage — start with nothing dismissed, never crash.
-      return new Set()
-    }
-  })
+  // Dismissed ids — empty until the server load (above) seeds them. Server-backed, not localStorage,
+  // so a dismissal syncs across devices and survives a storage clear.
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
+  // The most-recent dismissal THIS session, kept so we can offer a calm inline "Undo" that restores
+  // it server-side (undo on every action). Cleared when undone or superseded. Session-only by design.
+  const [lastDismissed, setLastDismissed] = useState<Opportunity | null>(null)
 
-  const dismiss = useCallback((id: string) => {
-    setDismissed((prev) => {
-      if (prev.has(id)) return prev
-      const next = new Set(prev)
-      next.add(id)
-      try {
-        window.localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify([...next]))
-      } catch {
-        // Persistence is best-effort; the in-session dismissal still holds.
-      }
-      return next
-    })
-  }, [])
+  const dismiss = useCallback(
+    (opportunity: Opportunity) => {
+      const { id } = opportunity
+      setLastDismissed(opportunity)
+      setDismissed((prev) => {
+        if (prev.has(id)) return prev
+        const next = new Set(prev)
+        next.add(id)
+        return next
+      })
+      // Persist server-side (per-user). Optimistic: on failure, revert so the UI matches the store
+      // — the card would reappear on the next reload anyway (per sync-ui-async-backing).
+      authenticatedApi.dismissOpportunity(id).catch((err) => {
+        console.error('Failed to persist Pulse dismissal:', err)
+        setLastDismissed((prev) => (prev?.id === id ? null : prev))
+        setDismissed((prev) => {
+          const next = new Set(prev)
+          next.delete(id)
+          return next
+        })
+      })
+    },
+    [authenticatedApi],
+  )
+
+  const restore = useCallback(
+    (id: string) => {
+      setLastDismissed((prev) => (prev?.id === id ? null : prev))
+      setDismissed((prev) => {
+        if (!prev.has(id)) return prev
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+      // Un-dismiss server-side. Optimistic: on failure, re-hide so the UI matches the store.
+      authenticatedApi.restoreOpportunity(id).catch((err) => {
+        console.error('Failed to restore Pulse opportunity:', err)
+        setDismissed((prev) => {
+          const next = new Set(prev)
+          next.add(id)
+          return next
+        })
+      })
+    },
+    [authenticatedApi],
+  )
 
   const allOpportunities = useMemo(
     () => computeOpportunities(availableModels, gadgets, preferredModel),
@@ -299,10 +327,27 @@ function PulseRoute() {
                 key={o.id}
                 opportunity={o}
                 onImplement={() => navigate({ to: o.to })}
-                onDismiss={() => dismiss(o.id)}
+                onDismiss={() => dismiss(o)}
               />
             ))}
           </ul>
+        )}
+
+        {/* Calm inline undo for the most recent dismissal — session-scoped, restores server-side. */}
+        {lastDismissed && dismissed.has(lastDismissed.id) && (
+          <div className="mt-4 flex items-center justify-center" aria-live="polite">
+            <p className="text-[12px] leading-[16px] text-kumo-subtle">
+              Dismissed “{lastDismissed.title}”.{' '}
+              <button
+                type="button"
+                onClick={() => restore(lastDismissed.id)}
+                className="rounded font-medium text-kumo-brand underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand/40"
+                data-testid="pulse-undo-dismiss"
+              >
+                Undo
+              </button>
+            </p>
+          </div>
         )}
       </div>
     </div>

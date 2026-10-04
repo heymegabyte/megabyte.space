@@ -212,6 +212,10 @@ function makeUserStorage(storage: DurableObjectStorage) {
       nextAccountId: 0,
       pinnedBlueprints: <string[]>[],
 
+      // Ids of Pulse opportunities the user has dismissed. Persisted per-user (not localStorage) so
+      // a dismissal syncs across devices and survives a browser-storage clear. Most-recent first.
+      dismissedOpportunities: <string[]>[],
+
       // Per-user free-tier daily LLM-call counter (only used when ENABLE_CLOUDFLARE_LIMITS is on).
       // Stores the current UTC day and the calls made that day; a stale `day` implicitly resets the
       // count. Folds the former standalone RateLimitDO into the user object.
@@ -598,6 +602,23 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
       }
     }
     this.storage.preferredModel.put(id);
+  }
+
+  async getDismissedOpportunities(): Promise<string[]> {
+    return this.storage.dismissedOpportunities.get();
+  }
+
+  async dismissOpportunity(id: string): Promise<void> {
+    // Idempotent: filter any existing copy, then prepend — re-dismissing a dismissed id is a no-op
+    // beyond moving it to most-recent. Mirrors the pinnedBlueprints array discipline above.
+    let dismissed = this.storage.dismissedOpportunities.get().filter(existing => existing !== id);
+    dismissed.unshift(id);
+    this.storage.dismissedOpportunities.put(dismissed);
+  }
+
+  async restoreOpportunity(id: string): Promise<void> {
+    this.storage.dismissedOpportunities.put(
+      this.storage.dismissedOpportunities.get().filter(existing => existing !== id));
   }
 
   async isOnboardingCompleted(): Promise<boolean> {

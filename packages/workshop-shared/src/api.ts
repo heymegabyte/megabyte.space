@@ -417,6 +417,18 @@ export interface AuthenticatedApi extends RpcTarget {
   /** Set the user's preferred model. Pass null to indicate "No agent". */
   setPreferredModel(id: string | null): Promise<void>;
 
+  /**
+   * Get the ids of Pulse opportunities the user has dismissed. Dismissals persist per-user
+   * server-side (not localStorage) so they sync across devices and survive a browser-storage clear.
+   */
+  getDismissedOpportunities(): Promise<string[]>;
+
+  /** Dismiss a Pulse opportunity by id. Idempotent — dismissing an already-dismissed id is a no-op. */
+  dismissOpportunity(id: string): Promise<void>;
+
+  /** Restore (un-dismiss) a previously dismissed Pulse opportunity by id. */
+  restoreOpportunity(id: string): Promise<void>;
+
   /** Returns true if the user has completed the onboarding wizard. */
   isOnboardingCompleted(): Promise<boolean>;
 

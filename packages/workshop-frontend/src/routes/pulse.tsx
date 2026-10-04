@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   CaretDown,
+  Cpu,
   Lightning,
   PlugsConnected,
   Pulse,
@@ -84,6 +85,7 @@ function formatCost(totalCost: number): string {
 function computeOpportunities(
   availableModels: readonly AiChatAuthorInfo[],
   gadgets: readonly GadgetMetadataWithTimestamps[],
+  preferredModel: string | null,
 ): Opportunity[] {
   const opportunities: Opportunity[] = []
 
@@ -99,6 +101,20 @@ function computeOpportunities(
       summary: `Only ${available} of ${totalKnown} models are usable right now.`,
       why: `Only ${available} of ${totalKnown} models are usable. Enabling more providers (Anthropic, OpenAI, Google, DeepSeek) unlocks Claude, GPT & Gemini for your gadgets.`,
       actionLabel: 'Enable providers',
+      to: '/models',
+    })
+  }
+
+  // 1b. Choose a default model — TRUE only when models ARE usable but none is set as the quick-task
+  //     default (getPreferredModel() === null). Links to the catalog where set-default lives.
+  if (preferredModel === null && available > 0) {
+    opportunities.push({
+      id: 'set-default-model',
+      icon: Cpu,
+      title: 'Choose your default model',
+      summary: 'Pick which model handles quick tasks.',
+      why: 'No default model is set, so quick background tasks (like naming a chat) fall back to a built-in. Choosing one in the model catalog keeps Megabyte’s quick responses consistent and on your preferred provider.',
+      actionLabel: 'Choose a model',
       to: '/models',
     })
   }
@@ -167,6 +183,7 @@ function PulseRoute() {
   // calm empty state (handled below), never a crash.
   const [availableModels, setAvailableModels] = useState<AiChatAuthorInfo[]>([])
   const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>([])
+  const [preferredModel, setPreferred] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -176,13 +193,15 @@ function PulseRoute() {
     setLoadError(false)
     ;(async () => {
       try {
-        const [models, list] = await Promise.all([
+        const [models, list, preferred] = await Promise.all([
           authenticatedApi.listModels(),
           authenticatedApi.listGadgets(),
+          authenticatedApi.getPreferredModel(),
         ])
         if (cancelled) return
         setAvailableModels(models)
         setGadgets(list)
+        setPreferred(preferred)
       } catch (err) {
         // Fail-soft: no opportunities computed, a calm "couldn’t load" note instead of a crash.
         console.error('Failed to load Pulse signals:', err)
@@ -224,8 +243,8 @@ function PulseRoute() {
   }, [])
 
   const allOpportunities = useMemo(
-    () => computeOpportunities(availableModels, gadgets),
-    [availableModels, gadgets],
+    () => computeOpportunities(availableModels, gadgets, preferredModel),
+    [availableModels, gadgets, preferredModel],
   )
   const visible = useMemo(
     () => allOpportunities.filter((o) => !dismissed.has(o.id)),

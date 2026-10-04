@@ -26,7 +26,7 @@ export const Route = createFileRoute('/providers')({ component: ProvidersPage })
 const PROVIDER_ORDER = Object.keys(SUGGESTED_MODELS) as AiModelProvider[]
 
 const PRIMARY_BTN =
-  'press inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-kumo-brand px-3.5 text-[13px] font-medium tracking-[-0.25px] text-white transition-colors hover:bg-kumo-brand-hover'
+  'press inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-kumo-brand px-3.5 text-[13px] font-medium tracking-[-0.25px] text-kumo-inverse transition-colors hover:bg-kumo-brand-hover'
 
 // ─── model row ─────────────────────────────────────────────────────────────────
 
@@ -46,19 +46,15 @@ function ModelRow({
   onSetQuick: () => void
 }) {
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onSetQuick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onSetQuick()
-        }
-      }}
-      title={isQuick ? 'Quick model. Click to clear' : 'Click to set as quick model'}
-      className="group flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-150 ease-out hover:bg-kumo-tint"
-    >
+    <div className="group flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-150 ease-out hover:bg-kumo-tint">
+      {/* Set-quick is its OWN button (keyboard-native), a SIBLING of the actions menu — never a
+          role="button" row WRAPPING the menu button (that's nested-interactive, a WCAG AA fail). */}
+      <button
+        type="button"
+        onClick={onSetQuick}
+        title={isQuick ? 'Quick model. Click to clear' : 'Click to set as quick model'}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+      >
       {/* Neutral monogram — matches the sidebar/workspaces treatment */}
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-kumo-fill text-[12px] font-medium text-kumo-subtle">
         {model.name[0]?.toUpperCase()}
@@ -87,8 +83,10 @@ function ModelRow({
         </span>
       </div>
 
-      {/* Actions */}
-      <div onClick={(e) => { e.stopPropagation() }}>
+      </button>
+
+      {/* Actions — a SIBLING of the set-quick button (never nested → no nested-interactive). */}
+      <div>
         <DropdownMenu>
           <DropdownMenu.Trigger
             render={

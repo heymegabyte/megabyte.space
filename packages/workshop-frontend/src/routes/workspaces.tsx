@@ -25,7 +25,7 @@ function WorkspacesPage() {
         {/* "Create" just routes to Home (the new-workspace launcher) for now. */}
         <Link
           to="/"
-          className="press inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-kumo-brand px-3.5 text-[13px] font-medium tracking-[-0.25px] text-white transition-colors hover:bg-kumo-brand-hover"
+          className="press inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-kumo-brand px-3.5 text-[13px] font-medium tracking-[-0.25px] text-kumo-inverse transition-colors hover:bg-kumo-brand-hover"
         >
           <Plus size={14} weight="bold" />
           Create workspace

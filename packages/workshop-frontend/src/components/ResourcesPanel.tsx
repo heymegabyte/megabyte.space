@@ -1,4 +1,4 @@
-import { BookOpen, Cube, Database, HardDrives, Key, PlugsConnected, type Icon } from '@phosphor-icons/react'
+import { BookOpen, CalendarDots, ChartBar, ClockCounterClockwise, Cube, Database, Globe, HardDrives, Key, PlugsConnected, Terminal, type Icon } from '@phosphor-icons/react'
 
 /**
  * The Editor right-pane "Resources" tab — a glanceable grid of everything a workspace's gadget can
@@ -21,6 +21,11 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Storage', blurb: 'Durable data for this workspace.', detail: 'D1 · KV · R2, provisioned per gadget', icon: Database, status: 'soon' },
   { name: 'Secrets', blurb: 'Encrypted environment variables.', detail: 'Values never shown — set & rotate', icon: Key, status: 'soon' },
   { name: 'Compute', blurb: 'The edge runtime that runs the gadget.', detail: 'Cloudflare Workers · global', icon: HardDrives, status: 'soon' },
+  { name: 'Logs', blurb: 'Live runtime logs + console output.', detail: 'Streamed per run', icon: Terminal, status: 'soon' },
+  { name: 'Deployments', blurb: 'Version history with instant rollback.', detail: 'Every publish is versioned', icon: ClockCounterClockwise, status: 'soon' },
+  { name: 'Schedule', blurb: 'Scheduled + event-triggered runs.', detail: 'Cron + triggers', icon: CalendarDots, status: 'soon' },
+  { name: 'Metrics', blurb: 'This gadget’s activity + latency.', detail: 'Requests · errors · p95', icon: ChartBar, status: 'soon' },
+  { name: 'Domains', blurb: 'Custom routes this gadget serves.', detail: '*.megabyte.space + custom', icon: Globe, status: 'soon' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {

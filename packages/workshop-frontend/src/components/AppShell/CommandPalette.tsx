@@ -2,12 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate } from '@tanstack/react-router'
 import {
   Blueprint,
+  Compass,
+  Cube,
+  GridFour,
   MagnifyingGlass,
   Plus,
+  Sparkle,
   SquaresFour,
+  Stack,
 } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
 import { useAuthenticatedApi } from '../../AuthContext'
+import { useUiFeatureFlag } from '../../FeatureFlagsContext'
 import type { GadgetMetadataWithTimestamps, OutputFormatOffer } from '@gadgets/workshop-shared/api'
 import { FormatGlyph } from '../format/FormatVisuals'
 import { createFromFormat } from '../format/useOutputFormats'
@@ -144,6 +150,12 @@ export default function CommandPalette({
   const navigate = useNavigate()
   const toasts = useKumoToastManager()
 
+  // Gate the flag-controlled destinations exactly as the Sidebar does, so ⌘K never offers a
+  // command for a route the sidebar is hiding (no doomed navigation).
+  const { enabled: pulseEnabled } = useUiFeatureFlag('pulse')
+  const { enabled: modelCatalogEnabled } = useUiFeatureFlag('model-catalog')
+  const { enabled: gadgetsTableEnabled } = useUiFeatureFlag('gadgets-table')
+
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>(
@@ -233,6 +245,8 @@ export default function CommandPalette({
       run: () => { void createFormat(format) },
     }))
 
+    // Primary destinations mirror the Sidebar's nav 1:1 so ⌘K reaches every surface the sidebar
+    // does (the universal-command principle). Flag-gated entries appear only when their flag is on.
     const nav: Command[] = [
       {
         id: 'nav-new',
@@ -241,6 +255,17 @@ export default function CommandPalette({
         run: () => navigate({ to: '/' }),
       },
       ...formatCommands,
+      ...(pulseEnabled
+        ? [
+            {
+              id: 'nav-pulse',
+              label: 'Pulse',
+              hint: 'Opportunities',
+              icon: <Sparkle size={15} />,
+              run: () => navigate({ to: '/pulse' }),
+            },
+          ]
+        : []),
       {
         id: 'nav-workspaces',
         label: 'Workspaces',
@@ -251,8 +276,42 @@ export default function CommandPalette({
         id: 'nav-blueprints',
         label: 'Blueprints',
         icon: <Blueprint size={15} />,
+        run: () => navigate({ to: '/blueprints' }),
+      },
+      {
+        id: 'nav-outputs',
+        label: 'Outputs',
+        icon: <Stack size={15} />,
+        run: () => navigate({ to: '/outputs' }),
+      },
+      {
+        id: 'nav-explore',
+        label: 'Explore',
+        icon: <Compass size={15} />,
         run: () => navigate({ to: '/explore' }),
       },
+      ...(modelCatalogEnabled
+        ? [
+            {
+              id: 'nav-models',
+              label: 'Models',
+              hint: 'AI',
+              icon: <Cube size={15} />,
+              run: () => navigate({ to: '/models' }),
+            },
+          ]
+        : []),
+      ...(gadgetsTableEnabled
+        ? [
+            {
+              id: 'nav-gadgets',
+              label: 'Gadgets',
+              hint: 'All',
+              icon: <GridFour size={15} />,
+              run: () => navigate({ to: '/gadgets' }),
+            },
+          ]
+        : []),
     ]
 
     const wsBase: Command[] = gadgets
@@ -302,7 +361,17 @@ export default function CommandPalette({
     const groups = built.filter((g) => g.items.length > 0)
     const flat = groups.flatMap((g) => g.items)
     return { groups, flat }
-  }, [query, gadgets, blueprints, formats, navigate, createFormat])
+  }, [
+    query,
+    gadgets,
+    blueprints,
+    formats,
+    navigate,
+    createFormat,
+    pulseEnabled,
+    modelCatalogEnabled,
+    gadgetsTableEnabled,
+  ])
 
   // Keep the active index in range as the result set changes.
   useEffect(() => {

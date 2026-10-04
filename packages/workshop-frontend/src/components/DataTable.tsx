@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 /**
  * A generic, read-only Notion/Airtable-style data table for the OS. Typed columns + rows so later
@@ -10,6 +10,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
  *
  * FRONTEND-ONLY: no data fetching here — rows are passed in already-resolved. Searching + sorting are
  * purely client-side over the provided rows. Search filters FIRST, then sort applies to the result.
+ *
+ * OPTIONAL row interactivity: pass `onRowClick` to make rows activatable (open a detail, drill in, …).
+ * When provided, every row becomes a keyboard-operable `role="button"` (Enter/Space activate) with a
+ * cursor + cyan hover affordance and an accessible hint. When absent, rows render exactly as a plain
+ * read-only table — no `role`, no `tabIndex`, no pointer cursor — so existing callers are unaffected.
  */
 
 export type DataTableColumn<Row> = {
@@ -95,6 +100,18 @@ export type DataTableProps<Row> = {
   searchPlaceholder?: string
   /** Accessible label for the search input (defaults to the placeholder or "Search table"). */
   searchLabel?: string
+  /**
+   * OPTIONAL. When supplied, each row becomes activatable — clicking it (or pressing Enter/Space while
+   * focused) calls this with the row. Rows gain `cursor-pointer`, a cyan hover affordance,
+   * `role="button"`, `tabIndex={0}`, and an accessible activation hint. Omit for a plain read-only
+   * table (rows render with no role/tabindex/cursor — fully backward-compatible).
+   */
+  onRowClick?: (row: Row) => void
+  /**
+   * Optional per-row accessible label for the activation affordance (e.g. `(row) => `Open ${row.name}``).
+   * Only used when `onRowClick` is set. Defaults to a generic "Open row" hint.
+   */
+  rowActionLabel?: (row: Row) => string
 }
 
 export default function DataTable<Row>({
@@ -108,7 +125,10 @@ export default function DataTable<Row>({
   getSearchText,
   searchPlaceholder = 'Search…',
   searchLabel,
+  onRowClick,
+  rowActionLabel,
 }: DataTableProps<Row>) {
+  const interactive = Boolean(onRowClick)
   const [sort, setSort] = useState<SortState>(initialSort ?? null)
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -261,7 +281,26 @@ export default function DataTable<Row>({
               sortedRows.map((row, i) => (
                 <tr
                   key={rowKey(row, i)}
-                  className="border-b border-kumo-line/60 transition-colors last:border-0 hover:bg-kumo-tint"
+                  {...(interactive
+                    ? {
+                        role: 'button',
+                        tabIndex: 0,
+                        'aria-label': rowActionLabel?.(row) ?? 'Open row',
+                        onClick: () => onRowClick!(row),
+                        onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            onRowClick!(row)
+                          }
+                        },
+                      }
+                    : {})}
+                  className={[
+                    'border-b border-kumo-line/60 transition-colors last:border-0',
+                    interactive
+                      ? 'cursor-pointer hover:bg-kumo-brand/10 focus:outline-none focus-visible:bg-kumo-brand/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kumo-brand'
+                      : 'hover:bg-kumo-tint',
+                  ].join(' ')}
                 >
                   {columns.map((col) => (
                     <td

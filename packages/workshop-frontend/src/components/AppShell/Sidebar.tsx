@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import {
+  AddressBook,
   ArrowsClockwise,
   Blueprint,
   BookOpen,
@@ -176,6 +177,12 @@ export default function Sidebar({
               to="/analytics"
               label="Analytics"
               icon={<ChartLineUp size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/customers"
+              label="Customers"
+              icon={<AddressBook size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

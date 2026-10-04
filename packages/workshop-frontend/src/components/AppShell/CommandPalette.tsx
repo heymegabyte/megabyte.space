@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import {
+  AddressBook,
   ArrowsClockwise,
   Blueprint,
   BookOpen,
@@ -308,6 +309,13 @@ export default function CommandPalette({
         hint: 'Traffic & vitals',
         icon: <ChartLineUp size={15} />,
         run: () => navigate({ to: '/analytics' }),
+      },
+      {
+        id: 'nav-customers',
+        label: 'Customers',
+        hint: 'People & funnel',
+        icon: <AddressBook size={15} />,
+        run: () => navigate({ to: '/customers' }),
       },
       {
         id: 'nav-database',

@@ -6,15 +6,16 @@ import { GadgetMetadataWithTimestamps } from '@gadgets/workshop-shared/api'
 
 // A simple deterministic gradient based on the gadget ID
 function getGradient(id: string): string {
+  // Brand-family icon gradients (WS-13) — kept in sync with BlueprintCard's palette (all cool, no warm).
   const gradients = [
-    'from-[#4A154B] to-[#7C3085]',
-    'from-[#0052CC] to-[#2684FF]',
-    'from-[#5865F2] to-[#7983F5]',
-    'from-[#34A853] to-[#4285F4]',
-    'from-[#24292e] to-[#555]',
-    'from-[#E01E5A] to-[#ECB22E]',
-    'from-orange-600 to-red-600',
-    'from-emerald-600 to-teal-600',
+    'from-cyan-600 to-sky-700',
+    'from-blue-600 to-indigo-600',
+    'from-indigo-500 to-violet-600',
+    'from-violet-600 to-purple-700',
+    'from-slate-700 to-slate-500',
+    'from-cyan-700 to-violet-700',
+    'from-sky-600 to-cyan-700',
+    'from-teal-600 to-cyan-700',
   ]
   const idx = id.charCodeAt(0) % gradients.length
   return gradients[idx]

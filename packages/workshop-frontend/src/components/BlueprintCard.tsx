@@ -11,15 +11,18 @@ import {
 } from "@gadgets/workshop-shared/api";
 import { VendorDescription } from "@gadgets/workshop-shared/gatekeeper";
 
+// Brand-family icon gradients (WS-13): all cool (cyan/sky/violet/indigo/teal/graphite), dark enough
+// for the white glyph, zero warm — the upstream palette had orange→red + pink→amber that survived the
+// token rebrand as hardcoded Tailwind classes. Drives BlueprintCard + BlueprintPreviewImage + GadgetList.
 const gradients = [
-  "from-[#4A154B] to-[#7C3085]",
-  "from-[#0052CC] to-[#2684FF]",
-  "from-[#5865F2] to-[#7983F5]",
-  "from-[#34A853] to-[#4285F4]",
-  "from-[#24292e] to-[#555]",
-  "from-[#E01E5A] to-[#ECB22E]",
-  "from-orange-600 to-red-600",
-  "from-emerald-600 to-teal-600",
+  "from-cyan-600 to-sky-700",
+  "from-blue-600 to-indigo-600",
+  "from-indigo-500 to-violet-600",
+  "from-violet-600 to-purple-700",
+  "from-slate-700 to-slate-500",
+  "from-cyan-700 to-violet-700",
+  "from-sky-600 to-cyan-700",
+  "from-teal-600 to-cyan-700",
 ];
 
 export function getGradient(id: string) {

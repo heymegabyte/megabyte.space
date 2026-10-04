@@ -22,6 +22,7 @@ import {
   SquaresFour,
   Stack,
   Target,
+  Tray,
   User,
   UsersThree,
 } from '@phosphor-icons/react'
@@ -316,6 +317,13 @@ export default function CommandPalette({
         hint: 'People & funnel',
         icon: <AddressBook size={15} />,
         run: () => navigate({ to: '/customers' }),
+      },
+      {
+        id: 'nav-inbox',
+        label: 'Inbox',
+        hint: 'Conversations',
+        icon: <Tray size={15} />,
+        run: () => navigate({ to: '/inbox' }),
       },
       {
         id: 'nav-database',

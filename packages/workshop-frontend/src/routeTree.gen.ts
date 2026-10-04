@@ -24,6 +24,7 @@ import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as GadgetsRouteImport } from './routes/gadgets'
 import { Route as GatekeepersRouteImport } from './routes/gatekeepers'
 import { Route as GoalsRouteImport } from './routes/goals'
+import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as OutputsRouteImport } from './routes/outputs'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -112,6 +113,11 @@ const GoalsRoute = GoalsRouteImport.update({
   path: '/goals',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InboxRoute = InboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ModelsRoute = ModelsRouteImport.update({
   id: '/models',
   path: '/models',
@@ -189,6 +195,7 @@ export interface FileRoutesByFullPath {
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
+  '/inbox': typeof InboxRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -218,6 +225,7 @@ export interface FileRoutesByTo {
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
+  '/inbox': typeof InboxRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -248,6 +256,7 @@ export interface FileRoutesById {
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
+  '/inbox': typeof InboxRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -279,6 +288,7 @@ export interface FileRouteTypes {
     | '/gadgets'
     | '/gatekeepers'
     | '/goals'
+    | '/inbox'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -308,6 +318,7 @@ export interface FileRouteTypes {
     | '/gadgets'
     | '/gatekeepers'
     | '/goals'
+    | '/inbox'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -337,6 +348,7 @@ export interface FileRouteTypes {
     | '/gadgets'
     | '/gatekeepers'
     | '/goals'
+    | '/inbox'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -367,6 +379,7 @@ export interface RootRouteChildren {
   GadgetsRoute: typeof GadgetsRoute
   GatekeepersRoute: typeof GatekeepersRoute
   GoalsRoute: typeof GoalsRoute
+  InboxRoute: typeof InboxRoute
   ModelsRoute: typeof ModelsRoute
   OutputsRoute: typeof OutputsRoute
   ProfileRoute: typeof ProfileRoute
@@ -488,6 +501,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GoalsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/inbox': {
+      id: '/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/models': {
       id: '/models'
       path: '/models'
@@ -591,6 +611,7 @@ const rootRouteChildren: RootRouteChildren = {
   GadgetsRoute: GadgetsRoute,
   GatekeepersRoute: GatekeepersRoute,
   GoalsRoute: GoalsRoute,
+  InboxRoute: InboxRoute,
   ModelsRoute: ModelsRoute,
   OutputsRoute: OutputsRoute,
   ProfileRoute: ProfileRoute,

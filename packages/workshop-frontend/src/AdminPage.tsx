@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type ChangeEvent } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
 import { ArrowsClockwise, BookOpen, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Hexagon, PlugsConnected, Pulse, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
@@ -18,15 +19,15 @@ const STATUS_CHIP: Record<FeatureStatus, { label: string; cls: string }> = {
   preview: { label: 'Preview', cls: 'bg-kumo-brand/10 text-kumo-brand/80' },
   soon: { label: 'Soon', cls: 'bg-kumo-tint text-kumo-subtle' },
 }
-const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: FeatureStatus }[] = [
-  { name: 'Opportunities', blurb: 'Proactive next-best moves, surfaced in Pulse.', icon: Pulse, status: 'live' },
-  { name: 'Gadgets', blurb: 'The tools you build — with cost + activity.', icon: SquaresFour, status: 'live' },
-  { name: 'Models', blurb: 'AI providers and your default model.', icon: Cube, status: 'live' },
-  { name: 'Connections', blurb: 'Integrations your gadgets can reach.', icon: PlugsConnected, status: 'live' },
-  { name: 'Outputs', blurb: 'The artifacts your gadgets produce.', icon: Stack, status: 'live' },
-  { name: 'Costs', blurb: 'Spend across gadgets + spike alerts.', icon: ChartLineUp, status: 'live' },
-  { name: 'Knowledge', blurb: 'Curated context + reusable skills for agents.', icon: BookOpen, status: 'preview' },
-  { name: 'Goals', blurb: 'State an outcome; Megabyte drives to it.', icon: Target, status: 'soon' },
+const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: FeatureStatus; to?: string }[] = [
+  { name: 'Opportunities', blurb: 'Proactive next-best moves, surfaced in Pulse.', icon: Pulse, status: 'live', to: '/pulse' },
+  { name: 'Gadgets', blurb: 'The tools you build — with cost + activity.', icon: SquaresFour, status: 'live', to: '/gadgets' },
+  { name: 'Models', blurb: 'AI providers and your default model.', icon: Cube, status: 'live', to: '/models' },
+  { name: 'Connections', blurb: 'Integrations your gadgets can reach.', icon: PlugsConnected, status: 'live', to: '/connections' },
+  { name: 'Outputs', blurb: 'The artifacts your gadgets produce.', icon: Stack, status: 'live', to: '/outputs' },
+  { name: 'Costs', blurb: 'Spend across gadgets + spike alerts.', icon: ChartLineUp, status: 'live', to: '/gadgets' },
+  { name: 'Knowledge', blurb: 'Curated context + reusable skills for agents.', icon: BookOpen, status: 'preview', to: '/context' },
+  { name: 'Goals', blurb: 'State an outcome; Megabyte drives to it.', icon: Target, status: 'preview', to: '/goals' },
   { name: 'Agents', blurb: 'Autonomous coworkers that run multi-step work.', icon: UsersThree, status: 'soon' },
   { name: 'Automations', blurb: 'Scheduled + triggered recurring work.', icon: ArrowsClockwise, status: 'soon' },
   { name: 'Metrics', blurb: 'Activity, success rate + latency at a glance.', icon: ChartBar, status: 'soon' },
@@ -105,6 +106,7 @@ export default function AdminPage() {
   const [resourceBusy, setResourceBusy] = useState<Set<string>>(new Set())
 
   const [activeTab, setActiveTab] = useState('general')
+  const navigate = useNavigate()
 
   // Promoted output formats, in menu order (see AdminFormatsPanel).
   const [formats, setFormats] = useState<AdminFormat[]>([])
@@ -450,11 +452,8 @@ export default function AdminPage() {
             {PLATFORM_FEATURES.map((f) => {
               const FeatureIcon = f.icon
               const chip = STATUS_CHIP[f.status]
-              return (
-                <li
-                  key={f.name}
-                  className={`rounded-xl border border-kumo-line bg-kumo-base p-3.5 ${f.status === 'soon' ? 'opacity-80' : ''}`}
-                >
+              const inner = (
+                <>
                   <div className="flex items-center gap-2.5">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">
                       <FeatureIcon size={18} weight="regular" />
@@ -465,6 +464,22 @@ export default function AdminPage() {
                     </span>
                   </div>
                   <p className="mt-2 text-[12px] leading-[16px] text-kumo-subtle">{f.blurb}</p>
+                </>
+              )
+              return (
+                <li key={f.name}>
+                  {f.to ? (
+                    <button
+                      type="button"
+                      onClick={() => { if (f.to) navigate({ to: f.to as '/pulse' }) }}
+                      aria-label={`Open ${f.name}`}
+                      className="w-full rounded-xl border border-kumo-line bg-kumo-base p-3.5 text-left transition-colors hover:border-kumo-brand/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <div className="rounded-xl border border-kumo-line bg-kumo-base p-3.5 opacity-80">{inner}</div>
+                  )}
                 </li>
               )
             })}

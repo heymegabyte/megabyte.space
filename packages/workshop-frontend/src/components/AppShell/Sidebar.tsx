@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import {
+  ArrowsClockwise,
   Blueprint,
   BookOpen,
   Compass,
@@ -178,6 +179,13 @@ export default function Sidebar({
               to="/context"
               label="Context & Skills"
               icon={<BookOpen size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            {/* Automations — recurring/triggered work (coming-soon preview). */}
+            <SidebarItem
+              to="/automations"
+              label="Automations"
+              icon={<ArrowsClockwise size={14} weight="regular" />}
               collapsed={collapsed}
             />
             {/* Gatekeeper management apps (e.g. the Context Library), listed dynamically. */}

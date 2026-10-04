@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import {
+  ArrowsClockwise,
   Blueprint,
   BookOpen,
   CircleHalf,
@@ -313,6 +314,13 @@ export default function CommandPalette({
         label: 'Context & Skills',
         icon: <BookOpen size={15} />,
         run: () => navigate({ to: '/context' }),
+      },
+      {
+        id: 'nav-automations',
+        label: 'Automations',
+        hint: 'Scheduled work',
+        icon: <ArrowsClockwise size={15} />,
+        run: () => navigate({ to: '/automations' }),
       },
       {
         id: 'nav-explore',

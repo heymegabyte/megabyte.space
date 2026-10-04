@@ -581,7 +581,18 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     this.storage.aiModels.delete(id);
   }
 
+  // Reject a model id that resolves to neither a user-configured model nor a gateway model, so a
+  // setter never persists an arbitrary/garbage/oversized client string (input-validation at the
+  // per-user write boundary). `null` (clearing the setting) is always allowed.
+  #assertModelExists(id: string | null): void {
+    if (id === null) return;
+    let gwConfig = getAiGatewayConfig(this.env);
+    let exists = !!this.storage.aiModels.get(id) || !!gwConfig?.resolveModel(id);
+    if (!exists) throw new Error(`No such model: ${id}`);
+  }
+
   async setQuickModel(id: string | null): Promise<void> {
+    this.#assertModelExists(id);
     this.storage.quickModel.put(id);
   }
 
@@ -599,14 +610,7 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
   }
 
   async setPreferredModel(id: string | null): Promise<void> {
-    if (id !== null) {
-      // Validate that the model exists in the user's configured models or as a gateway model.
-      let gwConfig = getAiGatewayConfig(this.env);
-      let exists = !!this.storage.aiModels.get(id) || !!gwConfig?.resolveModel(id);
-      if (!exists) {
-        throw new Error(`No such model: ${id}`);
-      }
-    }
+    this.#assertModelExists(id);
     this.storage.preferredModel.put(id);
   }
 

@@ -14,6 +14,7 @@ import {
   SquaresFour,
   Stack,
   Target,
+  UsersThree,
 } from '@phosphor-icons/react'
 import { useSiteName } from '../../ServerConfigContext'
 import SiteLogo from '../SiteLogo'
@@ -154,6 +155,12 @@ export default function Sidebar({
               to="/automations"
               label="Automations"
               icon={<ArrowsClockwise size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/agents"
+              label="Agents"
+              icon={<UsersThree size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

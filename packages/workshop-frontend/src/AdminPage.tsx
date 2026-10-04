@@ -28,7 +28,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Costs', blurb: 'Spend across gadgets + spike alerts.', icon: ChartLineUp, status: 'live', to: '/gadgets' },
   { name: 'Knowledge', blurb: 'Curated context + reusable skills for agents.', icon: BookOpen, status: 'preview', to: '/context' },
   { name: 'Goals', blurb: 'State an outcome; Megabyte drives to it.', icon: Target, status: 'preview', to: '/goals' },
-  { name: 'Agents', blurb: 'Autonomous coworkers that run multi-step work.', icon: UsersThree, status: 'soon' },
+  { name: 'Agents', blurb: 'Autonomous coworkers that run multi-step work.', icon: UsersThree, status: 'preview', to: '/agents' },
   { name: 'Automations', blurb: 'Scheduled + triggered recurring work.', icon: ArrowsClockwise, status: 'soon' },
   { name: 'Metrics', blurb: 'Activity, success rate + latency at a glance.', icon: ChartBar, status: 'soon' },
   { name: 'Permissions', blurb: 'Roles, scopes + resource grants.', icon: ShieldCheck, status: 'soon' },

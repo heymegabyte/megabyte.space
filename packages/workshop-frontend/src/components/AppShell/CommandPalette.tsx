@@ -19,6 +19,7 @@ import {
   Stack,
   Target,
   User,
+  UsersThree,
 } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
 import { useAuthenticatedApi } from '../../AuthContext'
@@ -321,6 +322,13 @@ export default function CommandPalette({
         hint: 'Scheduled work',
         icon: <ArrowsClockwise size={15} />,
         run: () => navigate({ to: '/automations' }),
+      },
+      {
+        id: 'nav-agents',
+        label: 'Agents',
+        hint: 'Coworkers',
+        icon: <UsersThree size={15} />,
+        run: () => navigate({ to: '/agents' }),
       },
       {
         id: 'nav-explore',

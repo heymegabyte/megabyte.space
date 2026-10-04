@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { BookOpen, CalendarDots, ChartBar, ClockCounterClockwise, Cube, Database, Globe, HardDrives, Key, PlugsConnected, Terminal, type Icon } from '@phosphor-icons/react'
+import { useAuthenticatedApi } from '../AuthContext'
 
 /**
  * The Editor right-pane "Resources" tab — a glanceable grid of everything a workspace's gadget can
@@ -29,6 +31,19 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {
+  const { authenticatedApi } = useAuthenticatedApi()
+  const [modelCount, setModelCount] = useState<number | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    // Make the Models card REAL: the live count of usable models. Fail-soft — on error keep the
+    // representative detail (the other panels stay demo-level until their data pipelines land).
+    authenticatedApi
+      .listModels()
+      .then((m) => { if (!cancelled) setModelCount(m.length) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [authenticatedApi])
+
   return (
     <div style={{ height }} className="overflow-auto px-5 py-6">
       <header className="mb-5">
@@ -41,6 +56,9 @@ export default function ResourcesPanel({ height }: { height: number | string }) 
         {RESOURCES.map((r) => {
           const ResourceIcon = r.icon
           const chip = STATUS_CHIP[r.status]
+          // The Models card shows the LIVE usable-model count once loaded; the rest stay demo detail.
+          const detail =
+            r.name === 'Models' && modelCount !== null ? `${modelCount} usable · ${r.detail}` : r.detail
           return (
             <li
               key={r.name}
@@ -56,7 +74,7 @@ export default function ResourcesPanel({ height }: { height: number | string }) 
                 </span>
               </div>
               <p className="mt-2 text-[12px] leading-[16px] text-kumo-subtle">{r.blurb}</p>
-              <p className="mt-1 text-[11px] leading-[15px] font-medium tracking-[-0.1px] text-kumo-inactive">{r.detail}</p>
+              <p className="mt-1 text-[11px] leading-[15px] font-medium tracking-[-0.1px] text-kumo-inactive">{detail}</p>
             </li>
           )
         })}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { Hexagon, ShieldWarning, UserPlus } from '@phosphor-icons/react'
+import { ArrowsClockwise, BookOpen, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Hexagon, PlugsConnected, Pulse, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
 import { applyAccentColor, DEFAULT_ACCENT_COLOR } from './theme'
@@ -9,6 +9,30 @@ import { cacheBustSiteLogoUrl, prepareSiteLogo } from './siteLogoUtils'
 import SiteLogo from './components/SiteLogo'
 import { useDocumentTitle } from './useDocumentTitle'
 import AdminFormatsPanel from './components/format/AdminFormatsPanel'
+
+// The "Platform" tab — a glanceable demo of EVERY Megabyte OS capability (the North-Star primitives):
+// what's live today, in preview, or coming. A single surface so an admin sees the whole product at once.
+type FeatureStatus = 'live' | 'preview' | 'soon'
+const STATUS_CHIP: Record<FeatureStatus, { label: string; cls: string }> = {
+  live: { label: 'Live', cls: 'bg-kumo-brand/15 text-kumo-brand' },
+  preview: { label: 'Preview', cls: 'bg-kumo-brand/10 text-kumo-brand/80' },
+  soon: { label: 'Soon', cls: 'bg-kumo-tint text-kumo-subtle' },
+}
+const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: FeatureStatus }[] = [
+  { name: 'Opportunities', blurb: 'Proactive next-best moves, surfaced in Pulse.', icon: Pulse, status: 'live' },
+  { name: 'Gadgets', blurb: 'The tools you build — with cost + activity.', icon: SquaresFour, status: 'live' },
+  { name: 'Models', blurb: 'AI providers and your default model.', icon: Cube, status: 'live' },
+  { name: 'Connections', blurb: 'Integrations your gadgets can reach.', icon: PlugsConnected, status: 'live' },
+  { name: 'Outputs', blurb: 'The artifacts your gadgets produce.', icon: Stack, status: 'live' },
+  { name: 'Costs', blurb: 'Spend across gadgets + spike alerts.', icon: ChartLineUp, status: 'live' },
+  { name: 'Knowledge', blurb: 'Curated context + reusable skills for agents.', icon: BookOpen, status: 'preview' },
+  { name: 'Goals', blurb: 'State an outcome; Megabyte drives to it.', icon: Target, status: 'soon' },
+  { name: 'Agents', blurb: 'Autonomous coworkers that run multi-step work.', icon: UsersThree, status: 'soon' },
+  { name: 'Automations', blurb: 'Scheduled + triggered recurring work.', icon: ArrowsClockwise, status: 'soon' },
+  { name: 'Metrics', blurb: 'Activity, success rate + latency at a glance.', icon: ChartBar, status: 'soon' },
+  { name: 'Permissions', blurb: 'Roles, scopes + resource grants.', icon: ShieldCheck, status: 'soon' },
+  { name: 'Provenance', blurb: 'An audit trail of every change.', icon: ClockCounterClockwise, status: 'soon' },
+]
 
 // Preset accent colors offered in the Theme section ('' = default brand).
 const ACCENT_PRESETS: { label: string; value: string }[] = [
@@ -401,11 +425,52 @@ export default function AdminPage() {
         onValueChange={setActiveTab}
         tabs={[
           { value: 'general', label: 'General' },
+          { value: 'platform', label: 'Platform' },
           { value: 'gatekeepers', label: 'Gatekeepers' },
           { value: 'formats', label: 'Formats' },
           { value: 'access', label: 'Access' },
         ]}
       />
+
+      {/* Platform — a glanceable demo of every capability (live / preview / coming). */}
+      {activeTab === 'platform' && (
+        <div className="bg-kumo-elevated border border-kumo-line rounded-xl p-6">
+          <div className="flex items-center gap-4 mb-5">
+            <div className="w-9 h-9 rounded-lg flex-shrink-0 flex items-center justify-center bg-kumo-tint">
+              <SquaresFour size={18} className="text-kumo-subtle" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-lg font-semibold text-kumo-strong">Platform features</h2>
+              <p className="text-sm text-kumo-subtle mt-0.5">
+                Every Megabyte OS capability at a glance — what’s live today, in preview, and coming next.
+              </p>
+            </div>
+          </div>
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {PLATFORM_FEATURES.map((f) => {
+              const FeatureIcon = f.icon
+              const chip = STATUS_CHIP[f.status]
+              return (
+                <li
+                  key={f.name}
+                  className={`rounded-xl border border-kumo-line bg-kumo-base p-3.5 ${f.status === 'soon' ? 'opacity-80' : ''}`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">
+                      <FeatureIcon size={18} weight="regular" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-kumo-strong">{f.name}</span>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${chip.cls}`}>
+                      {chip.label}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-[12px] leading-[16px] text-kumo-subtle">{f.blurb}</p>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       {/* Standard output formats */}
       {activeTab === 'formats' && admin && (

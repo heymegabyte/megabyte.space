@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { GridFour } from '@phosphor-icons/react'
+import { GridFour, Star } from '@phosphor-icons/react'
 import type { GadgetMetadataWithTimestamps } from '@gadgets/workshop-shared/api'
 import DataTable, { type DataTableColumn } from '../components/DataTable'
 import { getGradient } from '../components/BlueprintCard'
@@ -75,6 +75,26 @@ function GadgetsRoute() {
     }
   }, [authenticatedApi])
 
+  // Favorite/unfavorite a gadget: optimistic flip + persist via the gadget stub (promise-pipelined,
+  // mirrors GadgetList.handleTogglePin). A pinned gadget appears in the sidebar's FAVORITES list.
+  // Reverts the optimistic flip if the RPC fails.
+  const handleTogglePin = useCallback(
+    async (g: GadgetMetadataWithTimestamps) => {
+      const newPinned = !g.pinned
+      setGadgets((prev) => prev.map((x) => (x.id === g.id ? { ...x, pinned: newPinned } : x)))
+      const stub = authenticatedApi.openGadget(g.id)
+      try {
+        await stub.setPinned(newPinned)
+      } catch (err) {
+        console.error('Failed to update favorite:', err)
+        setGadgets((prev) => prev.map((x) => (x.id === g.id ? { ...x, pinned: g.pinned } : x)))
+      } finally {
+        ;(await stub)[Symbol.dispose]()
+      }
+    },
+    [authenticatedApi],
+  )
+
   const columns = useMemo<DataTableColumn<GadgetMetadataWithTimestamps>[]>(
     () => [
       {
@@ -82,6 +102,27 @@ function GadgetsRoute() {
         header: 'Workspace',
         cell: (g) => (
           <span className="inline-flex items-center gap-2.5">
+            {/* Favorite star — toggles pin (→ sidebar FAVORITES). stopPropagation so it doesn't open the row. */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                void handleTogglePin(g)
+              }}
+              aria-label={
+                g.pinned
+                  ? `Unfavorite ${g.title || 'workspace'}`
+                  : `Favorite ${g.title || 'workspace'}`
+              }
+              aria-pressed={!!g.pinned}
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-kumo-inactive transition-colors hover:bg-kumo-fill hover:text-kumo-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+            >
+              <Star
+                size={15}
+                weight={g.pinned ? 'fill' : 'regular'}
+                className={g.pinned ? 'text-kumo-brand' : ''}
+              />
+            </button>
             {/* Deterministic brand-family gradient swatch — identical palette to the cards + sidebar. */}
             <span
               aria-hidden
@@ -122,7 +163,7 @@ function GadgetsRoute() {
         sortLabel: 'Sort by total cost',
       },
     ],
-    [],
+    [handleTogglePin],
   )
 
   // Flag off (or still resolving) → minimal "not available" state, never the table. Matches

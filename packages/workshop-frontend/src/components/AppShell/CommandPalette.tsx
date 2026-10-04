@@ -16,6 +16,7 @@ import {
   Sparkle,
   SquaresFour,
   Stack,
+  Target,
   User,
 } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
@@ -282,6 +283,13 @@ export default function CommandPalette({
             },
           ]
         : []),
+      {
+        id: 'nav-goals',
+        label: 'Goals',
+        hint: 'Outcomes',
+        icon: <Target size={15} />,
+        run: () => navigate({ to: '/goals' }),
+      },
       {
         id: 'nav-workspaces',
         label: 'Workspaces',

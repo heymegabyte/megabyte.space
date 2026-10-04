@@ -12,6 +12,7 @@ import {
   Sparkle,
   SquaresFour,
   Stack,
+  Target,
 } from '@phosphor-icons/react'
 import { useSiteName } from '../../ServerConfigContext'
 import SiteLogo from '../SiteLogo'
@@ -139,6 +140,14 @@ export default function Sidebar({
                 collapsed={collapsed}
               />
             )}
+            {/* Goals — the North-Star outcome surface (coming-soon preview); pairs with Pulse
+                (opportunities) at the top of the rail. */}
+            <SidebarItem
+              to="/goals"
+              label="Goals"
+              icon={<Target size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
             <SidebarItem
               to="/"
               label="Home"

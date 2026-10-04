@@ -10,6 +10,7 @@ import {
   Cube,
   GridFour,
   Lightning,
+  ListChecks,
   MagnifyingGlass,
   PlugsConnected,
   Plus,
@@ -292,6 +293,13 @@ export default function CommandPalette({
         hint: 'Outcomes',
         icon: <Target size={15} />,
         run: () => navigate({ to: '/goals' }),
+      },
+      {
+        id: 'nav-activity',
+        label: 'Activity',
+        hint: 'Actions & approvals',
+        icon: <ListChecks size={15} />,
+        run: () => navigate({ to: '/activity' }),
       },
       {
         id: 'nav-analytics',

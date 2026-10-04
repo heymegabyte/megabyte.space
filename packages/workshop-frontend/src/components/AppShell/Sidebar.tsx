@@ -9,6 +9,7 @@ import {
   GridFour,
   Hexagon,
   House,
+  ListChecks,
   MagnifyingGlass,
   SidebarSimple,
   Sparkle,
@@ -162,6 +163,12 @@ export default function Sidebar({
               to="/agents"
               label="Agents"
               icon={<UsersThree size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/activity"
+              label="Activity"
+              icon={<ListChecks size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

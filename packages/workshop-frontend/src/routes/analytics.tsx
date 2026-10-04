@@ -82,7 +82,10 @@ const CWV: { name: string; value: string; good: boolean; hint: string }[] = [
 function AnalyticsPage() {
   useDocumentTitle('Analytics')
   return (
-    <div className="mx-auto flex h-full w-full max-w-5xl flex-col overflow-y-auto px-6 pb-12 sm:px-10">
+    // tabIndex={0}: this scroll region has no focusable children (all static cards/charts), so without
+    // it keyboard users can't scroll the dashboard (axe scrollable-region-focusable). /activity doesn't
+    // need this — its Approve/Reject buttons already make its scroll region keyboard-reachable.
+    <div tabIndex={0} aria-label="Analytics dashboard" className="mx-auto flex h-full w-full max-w-5xl flex-col overflow-y-auto px-6 pb-12 outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring sm:px-10">
       <header className="flex flex-wrap items-start justify-between gap-3 px-1 pb-5 pt-10">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-kumo-default">Analytics</h1>
@@ -90,8 +93,8 @@ function AnalyticsPage() {
             Who’s visiting, what they do, and how fast it feels — so Megabyte can act on it.
           </p>
         </div>
-        <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-kumo-brand/10 px-2.5 py-1 text-[11px] font-medium text-kumo-brand/90">
-          <ChartLineUp size={13} weight="bold" />
+        <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
+          <ChartLineUp size={13} weight="bold" className="text-kumo-brand" />
           Preview · sample data
         </span>
       </header>

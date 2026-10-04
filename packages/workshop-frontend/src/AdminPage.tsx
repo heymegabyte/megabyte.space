@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { ArrowsClockwise, BookOpen, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Flag, Hexagon, PlugsConnected, Pulse, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
+import { ArrowsClockwise, BookOpen, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Flag, Hexagon, ListChecks, PlugsConnected, Pulse, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -30,7 +30,9 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Knowledge', blurb: 'Curated context + reusable skills for agents.', icon: BookOpen, status: 'preview', to: '/context' },
   { name: 'Goals', blurb: 'State an outcome; Megabyte drives to it.', icon: Target, status: 'preview', to: '/goals' },
   { name: 'Agents', blurb: 'Autonomous coworkers that run multi-step work.', icon: UsersThree, status: 'preview', to: '/agents' },
-  { name: 'Automations', blurb: 'Scheduled + triggered recurring work.', icon: ArrowsClockwise, status: 'soon' },
+  { name: 'Activity', blurb: 'Every agent action — with approvals waiting.', icon: ListChecks, status: 'preview', to: '/activity' },
+  { name: 'Analytics', blurb: 'Visitor traffic, sources + Core Web Vitals.', icon: ChartLineUp, status: 'preview', to: '/analytics' },
+  { name: 'Automations', blurb: 'Scheduled + triggered recurring work.', icon: ArrowsClockwise, status: 'preview', to: '/automations' },
   { name: 'Metrics', blurb: 'Activity, success rate + latency at a glance.', icon: ChartBar, status: 'soon' },
   { name: 'Permissions', blurb: 'Roles, scopes + resource grants.', icon: ShieldCheck, status: 'soon' },
   { name: 'Provenance', blurb: 'An audit trail of every change.', icon: ClockCounterClockwise, status: 'soon' },

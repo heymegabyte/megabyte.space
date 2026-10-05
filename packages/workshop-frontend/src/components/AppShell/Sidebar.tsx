@@ -4,6 +4,7 @@ import {
   ArrowsClockwise,
   Blueprint,
   BookOpen,
+  CalendarCheck,
   ChartLineUp,
   Compass,
   Cube,
@@ -190,6 +191,12 @@ export default function Sidebar({
               to="/inbox"
               label="Inbox"
               icon={<Tray size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/booking"
+              label="Booking"
+              icon={<CalendarCheck size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

@@ -5,6 +5,7 @@ import {
   ArrowsClockwise,
   Blueprint,
   BookOpen,
+  CalendarCheck,
   ChartLineUp,
   CircleHalf,
   Compass,
@@ -324,6 +325,13 @@ export default function CommandPalette({
         hint: 'Conversations',
         icon: <Tray size={15} />,
         run: () => navigate({ to: '/inbox' }),
+      },
+      {
+        id: 'nav-booking',
+        label: 'Booking',
+        hint: 'Appointments',
+        icon: <CalendarCheck size={15} />,
+        run: () => navigate({ to: '/booking' }),
       },
       {
         id: 'nav-database',

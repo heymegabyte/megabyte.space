@@ -4,6 +4,7 @@ import {
   ArrowsClockwise,
   Blueprint,
   BookOpen,
+  Browser,
   CalendarCheck,
   ChartLineUp,
   Compass,
@@ -198,6 +199,12 @@ export default function Sidebar({
               to="/booking"
               label="Booking"
               icon={<CalendarCheck size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/browser-runs"
+              label="Browser Runs"
+              icon={<Browser size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

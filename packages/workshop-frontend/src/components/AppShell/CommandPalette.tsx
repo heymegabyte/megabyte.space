@@ -5,6 +5,7 @@ import {
   ArrowsClockwise,
   Blueprint,
   BookOpen,
+  Browser,
   CalendarCheck,
   ChartLineUp,
   CircleHalf,
@@ -333,6 +334,13 @@ export default function CommandPalette({
         hint: 'Appointments',
         icon: <CalendarCheck size={15} />,
         run: () => navigate({ to: '/booking' }),
+      },
+      {
+        id: 'nav-browser-runs',
+        label: 'Browser Runs',
+        hint: 'Agentic browser sessions',
+        icon: <Browser size={15} />,
+        run: () => navigate({ to: '/browser-runs' }),
       },
       {
         id: 'nav-database',

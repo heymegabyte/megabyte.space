@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, BookOpen, CalendarCheck, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Database, Flag, Hexagon, ListChecks, PlugsConnected, Pulse, RocketLaunch, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Database, Flag, Hexagon, ListChecks, PlugsConnected, Pulse, RocketLaunch, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -36,6 +36,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Customers', blurb: 'People + companies, each a unified timeline.', icon: AddressBook, status: 'preview', to: '/customers' },
   { name: 'Inbox', blurb: 'Email, chat + SMS in one agent-handled thread.', icon: Tray, status: 'preview', to: '/inbox' },
   { name: 'Booking', blurb: 'Appointments agents book + qualify, week view.', icon: CalendarCheck, status: 'preview', to: '/booking' },
+  { name: 'Browser Runs', blurb: 'Agents drive a real browser, with HITL pauses.', icon: Browser, status: 'preview', to: '/browser-runs' },
   { name: 'Database', blurb: 'Browse the D1 schema, grids + query shape.', icon: Database, status: 'preview', to: '/database' },
   { name: 'Automations', blurb: 'Scheduled + triggered recurring work.', icon: ArrowsClockwise, status: 'preview', to: '/automations' },
   { name: 'Metrics', blurb: 'Activity, success rate + latency at a glance.', icon: ChartBar, status: 'soon' },

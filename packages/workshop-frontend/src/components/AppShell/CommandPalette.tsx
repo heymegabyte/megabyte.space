@@ -22,6 +22,7 @@ import {
   Plus,
   Receipt,
   RocketLaunch,
+  SealCheck,
   ShareNetwork,
   SignOut,
   Sparkle,
@@ -397,6 +398,13 @@ export default function CommandPalette({
         hint: 'Usage & costs',
         icon: <Receipt size={15} />,
         run: () => navigate({ to: '/billing' }),
+      },
+      {
+        id: 'nav-audit',
+        label: 'Audit',
+        hint: 'a11y · SEO · perf',
+        icon: <SealCheck size={15} />,
+        run: () => navigate({ to: '/audit' }),
       },
       {
         id: 'nav-context',

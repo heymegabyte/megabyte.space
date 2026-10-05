@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cube, Database, Flag, Flask, Hexagon, ListChecks, PlugsConnected, Pulse, Receipt, RocketLaunch, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cube, Database, Flag, Flask, Hexagon, ListChecks, PlugsConnected, Pulse, Receipt, RocketLaunch, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -39,6 +39,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Booking', blurb: 'Appointments agents book + qualify, week view.', icon: CalendarCheck, status: 'preview', to: '/booking' },
   { name: 'Browser Runs', blurb: 'Agents drive a real browser, with HITL pauses.', icon: Browser, status: 'preview', to: '/browser-runs' },
   { name: 'Billing', blurb: 'Live usage + per-gadget cost + AI Gateway balance.', icon: Receipt, status: 'preview', to: '/billing' },
+  { name: 'Audit', blurb: 'a11y · SEO · perf · best-practices scores + findings.', icon: SealCheck, status: 'preview', to: '/audit' },
   { name: 'Experiments', blurb: 'A/B variants, conversion lift + ship the winner.', icon: Flask, status: 'preview', to: '/experiments' },
   { name: 'Database', blurb: 'Browse the D1 schema, grids + query shape.', icon: Database, status: 'preview', to: '/database' },
   { name: 'Automations', blurb: 'Scheduled + triggered recurring work.', icon: ArrowsClockwise, status: 'preview', to: '/automations' },

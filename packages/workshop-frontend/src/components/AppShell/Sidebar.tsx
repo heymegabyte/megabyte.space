@@ -19,6 +19,7 @@ import {
   MagnifyingGlass,
   Receipt,
   RocketLaunch,
+  SealCheck,
   SidebarSimple,
   Sparkle,
   SquaresFour,
@@ -269,6 +270,12 @@ export default function Sidebar({
               to="/billing"
               label="Billing"
               icon={<Receipt size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/audit"
+              label="Audit"
+              icon={<SealCheck size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

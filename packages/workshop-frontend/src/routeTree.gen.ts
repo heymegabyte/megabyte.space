@@ -15,6 +15,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as AutomationsRouteImport } from './routes/automations'
+import { Route as BillingRouteImport } from './routes/billing'
 import { Route as BlueprintsRouteImport } from './routes/blueprints'
 import { Route as BookingRouteImport } from './routes/booking'
 import { Route as BrowserRunsRouteImport } from './routes/browser-runs'
@@ -69,6 +70,11 @@ const AnalyticsRoute = AnalyticsRouteImport.update({
 const AutomationsRoute = AutomationsRouteImport.update({
   id: '/automations',
   path: '/automations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BillingRoute = BillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlueprintsRoute = BlueprintsRouteImport.update({
@@ -204,6 +210,7 @@ export interface FileRoutesByFullPath {
   '/agents': typeof AgentsRoute
   '/analytics': typeof AnalyticsRoute
   '/automations': typeof AutomationsRoute
+  '/billing': typeof BillingRoute
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
   '/browser-runs': typeof BrowserRunsRoute
@@ -237,6 +244,7 @@ export interface FileRoutesByTo {
   '/agents': typeof AgentsRoute
   '/analytics': typeof AnalyticsRoute
   '/automations': typeof AutomationsRoute
+  '/billing': typeof BillingRoute
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
   '/browser-runs': typeof BrowserRunsRoute
@@ -271,6 +279,7 @@ export interface FileRoutesById {
   '/agents': typeof AgentsRoute
   '/analytics': typeof AnalyticsRoute
   '/automations': typeof AutomationsRoute
+  '/billing': typeof BillingRoute
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
   '/browser-runs': typeof BrowserRunsRoute
@@ -306,6 +315,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/analytics'
     | '/automations'
+    | '/billing'
     | '/blueprints'
     | '/booking'
     | '/browser-runs'
@@ -339,6 +349,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/analytics'
     | '/automations'
+    | '/billing'
     | '/blueprints'
     | '/booking'
     | '/browser-runs'
@@ -372,6 +383,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/analytics'
     | '/automations'
+    | '/billing'
     | '/blueprints'
     | '/booking'
     | '/browser-runs'
@@ -406,6 +418,7 @@ export interface RootRouteChildren {
   AgentsRoute: typeof AgentsRoute
   AnalyticsRoute: typeof AnalyticsRoute
   AutomationsRoute: typeof AutomationsRoute
+  BillingRoute: typeof BillingRoute
   BlueprintsRoute: typeof BlueprintsRoute
   BookingRoute: typeof BookingRoute
   BrowserRunsRoute: typeof BrowserRunsRoute
@@ -475,6 +488,13 @@ declare module '@tanstack/react-router' {
       path: '/automations'
       fullPath: '/automations'
       preLoaderRoute: typeof AutomationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/billing': {
+      id: '/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof BillingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blueprints': {
@@ -662,6 +682,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentsRoute: AgentsRoute,
   AnalyticsRoute: AnalyticsRoute,
   AutomationsRoute: AutomationsRoute,
+  BillingRoute: BillingRoute,
   BlueprintsRoute: BlueprintsRoute,
   BookingRoute: BookingRoute,
   BrowserRunsRoute: BrowserRunsRoute,

@@ -18,6 +18,7 @@ import {
   MagnifyingGlass,
   PlugsConnected,
   Plus,
+  Receipt,
   RocketLaunch,
   ShareNetwork,
   SignOut,
@@ -373,6 +374,13 @@ export default function CommandPalette({
         hint: 'Deploys & rollback',
         icon: <RocketLaunch size={15} />,
         run: () => navigate({ to: '/releases' }),
+      },
+      {
+        id: 'nav-billing',
+        label: 'Billing',
+        hint: 'Usage & costs',
+        icon: <Receipt size={15} />,
+        run: () => navigate({ to: '/billing' }),
       },
       {
         id: 'nav-context',

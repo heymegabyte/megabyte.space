@@ -15,6 +15,7 @@ import {
   House,
   ListChecks,
   MagnifyingGlass,
+  Receipt,
   RocketLaunch,
   SidebarSimple,
   Sparkle,
@@ -248,6 +249,12 @@ export default function Sidebar({
               to="/releases"
               label="Releases"
               icon={<RocketLaunch size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/billing"
+              label="Billing"
+              icon={<Receipt size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

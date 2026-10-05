@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, BookOpen, CalendarCheck, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Database, Flag, Hexagon, ListChecks, PlugsConnected, Pulse, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, BookOpen, CalendarCheck, ChartBar, ChartLineUp, ClockCounterClockwise, Cube, Database, Flag, Hexagon, ListChecks, PlugsConnected, Pulse, RocketLaunch, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -26,6 +26,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Models', blurb: 'AI providers and your default model.', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations your gadgets can reach.', icon: PlugsConnected, status: 'live', to: '/connections' },
   { name: 'Outputs', blurb: 'The artifacts your gadgets produce.', icon: Stack, status: 'live', to: '/outputs' },
+  { name: 'Releases', blurb: 'Versioned deploys with instant rollback.', icon: RocketLaunch, status: 'preview', to: '/releases' },
   { name: 'Costs', blurb: 'Spend across gadgets + spike alerts.', icon: ChartLineUp, status: 'live', to: '/gadgets' },
   { name: 'Knowledge', blurb: 'Curated context + reusable skills for agents.', icon: BookOpen, status: 'preview', to: '/context' },
   { name: 'Goals', blurb: 'State an outcome; Megabyte drives to it.', icon: Target, status: 'preview', to: '/goals' },

@@ -14,6 +14,7 @@ import {
   House,
   ListChecks,
   MagnifyingGlass,
+  RocketLaunch,
   SidebarSimple,
   Sparkle,
   SquaresFour,
@@ -234,6 +235,12 @@ export default function Sidebar({
               to="/outputs"
               label="Outputs"
               icon={<Stack size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/releases"
+              label="Releases"
+              icon={<RocketLaunch size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

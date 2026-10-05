@@ -17,6 +17,7 @@ import {
   MagnifyingGlass,
   PlugsConnected,
   Plus,
+  RocketLaunch,
   ShareNetwork,
   SignOut,
   Sparkle,
@@ -357,6 +358,13 @@ export default function CommandPalette({
         label: 'Outputs',
         icon: <Stack size={15} />,
         run: () => navigate({ to: '/outputs' }),
+      },
+      {
+        id: 'nav-releases',
+        label: 'Releases',
+        hint: 'Deploys & rollback',
+        icon: <RocketLaunch size={15} />,
+        run: () => navigate({ to: '/releases' }),
       },
       {
         id: 'nav-context',

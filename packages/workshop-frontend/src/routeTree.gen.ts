@@ -23,6 +23,7 @@ import { Route as ConnectionsRouteImport } from './routes/connections'
 import { Route as ContextRouteImport } from './routes/context'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DatabaseRouteImport } from './routes/database'
+import { Route as ExperimentsRouteImport } from './routes/experiments'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as GadgetsRouteImport } from './routes/gadgets'
 import { Route as GatekeepersRouteImport } from './routes/gatekeepers'
@@ -110,6 +111,11 @@ const CustomersRoute = CustomersRouteImport.update({
 const DatabaseRoute = DatabaseRouteImport.update({
   id: '/database',
   path: '/database',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExperimentsRoute = ExperimentsRouteImport.update({
+  id: '/experiments',
+  path: '/experiments',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExploreRoute = ExploreRouteImport.update({
@@ -218,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
   '/database': typeof DatabaseRoute
+  '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
@@ -252,6 +259,7 @@ export interface FileRoutesByTo {
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
   '/database': typeof DatabaseRoute
+  '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
@@ -287,6 +295,7 @@ export interface FileRoutesById {
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
   '/database': typeof DatabaseRoute
+  '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
@@ -323,6 +332,7 @@ export interface FileRouteTypes {
     | '/context'
     | '/customers'
     | '/database'
+    | '/experiments'
     | '/explore'
     | '/gadgets'
     | '/gatekeepers'
@@ -357,6 +367,7 @@ export interface FileRouteTypes {
     | '/context'
     | '/customers'
     | '/database'
+    | '/experiments'
     | '/explore'
     | '/gadgets'
     | '/gatekeepers'
@@ -391,6 +402,7 @@ export interface FileRouteTypes {
     | '/context'
     | '/customers'
     | '/database'
+    | '/experiments'
     | '/explore'
     | '/gadgets'
     | '/gatekeepers'
@@ -426,6 +438,7 @@ export interface RootRouteChildren {
   ContextRoute: typeof ContextRoute
   CustomersRoute: typeof CustomersRoute
   DatabaseRoute: typeof DatabaseRoute
+  ExperimentsRoute: typeof ExperimentsRoute
   ExploreRoute: typeof ExploreRoute
   GadgetsRoute: typeof GadgetsRoute
   GatekeepersRoute: typeof GatekeepersRoute
@@ -544,6 +557,13 @@ declare module '@tanstack/react-router' {
       path: '/database'
       fullPath: '/database'
       preLoaderRoute: typeof DatabaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/experiments': {
+      id: '/experiments'
+      path: '/experiments'
+      fullPath: '/experiments'
+      preLoaderRoute: typeof ExperimentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/explore': {
@@ -690,6 +710,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContextRoute: ContextRoute,
   CustomersRoute: CustomersRoute,
   DatabaseRoute: DatabaseRoute,
+  ExperimentsRoute: ExperimentsRoute,
   ExploreRoute: ExploreRoute,
   GadgetsRoute: GadgetsRoute,
   GatekeepersRoute: GatekeepersRoute,

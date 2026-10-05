@@ -10,6 +10,7 @@ import {
   Compass,
   Cube,
   Database,
+  Flask,
   GridFour,
   Hexagon,
   House,
@@ -206,6 +207,12 @@ export default function Sidebar({
               to="/browser-runs"
               label="Browser Runs"
               icon={<Browser size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/experiments"
+              label="Experiments"
+              icon={<Flask size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

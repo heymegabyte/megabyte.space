@@ -12,6 +12,7 @@ import {
   Compass,
   Cube,
   Database,
+  Flask,
   GridFour,
   Lightning,
   ListChecks,
@@ -342,6 +343,13 @@ export default function CommandPalette({
         hint: 'Agentic browser sessions',
         icon: <Browser size={15} />,
         run: () => navigate({ to: '/browser-runs' }),
+      },
+      {
+        id: 'nav-experiments',
+        label: 'Experiments',
+        hint: 'A/B tests',
+        icon: <Flask size={15} />,
+        run: () => navigate({ to: '/experiments' }),
       },
       {
         id: 'nav-database',

@@ -29,6 +29,7 @@ import {
   SquaresFour,
   Stack,
   Target,
+  Terminal,
   Tray,
   User,
   UsersThree,
@@ -405,6 +406,13 @@ export default function CommandPalette({
         hint: 'a11y · SEO · perf',
         icon: <SealCheck size={15} />,
         run: () => navigate({ to: '/audit' }),
+      },
+      {
+        id: 'nav-logs',
+        label: 'Logs',
+        hint: 'Live runtime logs',
+        icon: <Terminal size={15} />,
+        run: () => navigate({ to: '/logs' }),
       },
       {
         id: 'nav-context',

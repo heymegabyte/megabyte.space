@@ -25,6 +25,7 @@ import {
   SquaresFour,
   Stack,
   Target,
+  Terminal,
   Tray,
   UsersThree,
 } from '@phosphor-icons/react'
@@ -276,6 +277,12 @@ export default function Sidebar({
               to="/audit"
               label="Audit"
               icon={<SealCheck size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/logs"
+              label="Logs"
+              icon={<Terminal size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

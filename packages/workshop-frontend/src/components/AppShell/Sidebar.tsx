@@ -7,6 +7,7 @@ import {
   Browser,
   CalendarCheck,
   ChartLineUp,
+  ClipboardText,
   Compass,
   Cube,
   Database,
@@ -189,6 +190,12 @@ export default function Sidebar({
               to="/customers"
               label="Customers"
               icon={<AddressBook size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/forms"
+              label="Forms"
+              icon={<ClipboardText size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

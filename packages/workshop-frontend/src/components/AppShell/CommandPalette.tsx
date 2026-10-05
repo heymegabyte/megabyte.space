@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   ChartLineUp,
   CircleHalf,
+  ClipboardText,
   Compass,
   Cube,
   Database,
@@ -322,6 +323,13 @@ export default function CommandPalette({
         hint: 'People & funnel',
         icon: <AddressBook size={15} />,
         run: () => navigate({ to: '/customers' }),
+      },
+      {
+        id: 'nav-forms',
+        label: 'Forms',
+        hint: 'Lead capture',
+        icon: <ClipboardText size={15} />,
+        run: () => navigate({ to: '/forms' }),
       },
       {
         id: 'nav-inbox',

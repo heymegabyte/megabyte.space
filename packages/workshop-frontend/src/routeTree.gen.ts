@@ -25,6 +25,7 @@ import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DatabaseRouteImport } from './routes/database'
 import { Route as ExperimentsRouteImport } from './routes/experiments'
 import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as FormsRouteImport } from './routes/forms'
 import { Route as GadgetsRouteImport } from './routes/gadgets'
 import { Route as GatekeepersRouteImport } from './routes/gatekeepers'
 import { Route as GoalsRouteImport } from './routes/goals'
@@ -121,6 +122,11 @@ const ExperimentsRoute = ExperimentsRouteImport.update({
 const ExploreRoute = ExploreRouteImport.update({
   id: '/explore',
   path: '/explore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FormsRoute = FormsRouteImport.update({
+  id: '/forms',
+  path: '/forms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GadgetsRoute = GadgetsRouteImport.update({
@@ -226,6 +232,7 @@ export interface FileRoutesByFullPath {
   '/database': typeof DatabaseRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
+  '/forms': typeof FormsRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
@@ -261,6 +268,7 @@ export interface FileRoutesByTo {
   '/database': typeof DatabaseRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
+  '/forms': typeof FormsRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
@@ -297,6 +305,7 @@ export interface FileRoutesById {
   '/database': typeof DatabaseRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
+  '/forms': typeof FormsRoute
   '/gadgets': typeof GadgetsRoute
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
@@ -334,6 +343,7 @@ export interface FileRouteTypes {
     | '/database'
     | '/experiments'
     | '/explore'
+    | '/forms'
     | '/gadgets'
     | '/gatekeepers'
     | '/goals'
@@ -369,6 +379,7 @@ export interface FileRouteTypes {
     | '/database'
     | '/experiments'
     | '/explore'
+    | '/forms'
     | '/gadgets'
     | '/gatekeepers'
     | '/goals'
@@ -404,6 +415,7 @@ export interface FileRouteTypes {
     | '/database'
     | '/experiments'
     | '/explore'
+    | '/forms'
     | '/gadgets'
     | '/gatekeepers'
     | '/goals'
@@ -440,6 +452,7 @@ export interface RootRouteChildren {
   DatabaseRoute: typeof DatabaseRoute
   ExperimentsRoute: typeof ExperimentsRoute
   ExploreRoute: typeof ExploreRoute
+  FormsRoute: typeof FormsRoute
   GadgetsRoute: typeof GadgetsRoute
   GatekeepersRoute: typeof GatekeepersRoute
   GoalsRoute: typeof GoalsRoute
@@ -571,6 +584,13 @@ declare module '@tanstack/react-router' {
       path: '/explore'
       fullPath: '/explore'
       preLoaderRoute: typeof ExploreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forms': {
+      id: '/forms'
+      path: '/forms'
+      fullPath: '/forms'
+      preLoaderRoute: typeof FormsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gadgets': {
@@ -712,6 +732,7 @@ const rootRouteChildren: RootRouteChildren = {
   DatabaseRoute: DatabaseRoute,
   ExperimentsRoute: ExperimentsRoute,
   ExploreRoute: ExploreRoute,
+  FormsRoute: FormsRoute,
   GadgetsRoute: GadgetsRoute,
   GatekeepersRoute: GatekeepersRoute,
   GoalsRoute: GoalsRoute,

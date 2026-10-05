@@ -6,6 +6,7 @@ import {
   DeviceMobile,
   DeviceTablet,
   Eye,
+  Funnel,
   Gauge,
   Globe,
   MagnifyingGlass,
@@ -79,6 +80,18 @@ const CWV: { name: string; value: string; good: boolean; hint: string }[] = [
   { name: 'INP', value: '142ms', good: false, hint: 'target ≤ 100ms' },
 ]
 
+// Live-now snapshot (sample) — the real-time pulse of the site.
+const LIVE = { active: 37, sessions: 12, perMin: 4 }
+
+// Activation funnel (sample) — where visitors drop off on the way to an activated, publishing user.
+const FUNNEL: { step: string; count: number }[] = [
+  { step: 'Visited', count: 12840 },
+  { step: 'Signed up', count: 1420 },
+  { step: 'Verified email', count: 1180 },
+  { step: 'Created a gadget', count: 840 },
+  { step: 'Published a gadget', count: 590 },
+]
+
 function AnalyticsPage() {
   useDocumentTitle('Analytics')
   return (
@@ -129,6 +142,20 @@ function AnalyticsPage() {
         })}
       </ul>
 
+      {/* Live-now strip — the real-time pulse (sample) */}
+      <section aria-label="Live now" className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-kumo-line bg-kumo-base px-5 py-3">
+        <span className="inline-flex items-center gap-2">
+          <span className="relative flex h-2 w-2" aria-hidden>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-kumo-brand opacity-60" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-kumo-brand" />
+          </span>
+          <span className="text-[13px] font-semibold text-kumo-strong">{LIVE.active} active now</span>
+        </span>
+        <span className="text-[12px] text-kumo-subtle">{LIVE.sessions} live sessions</span>
+        <span className="text-[12px] text-kumo-subtle">{LIVE.perMin} events / min</span>
+        <span className="ml-auto text-[11px] text-kumo-inactive">updates live</span>
+      </section>
+
       {/* Visitors trend chart */}
       <section className="mt-4 rounded-2xl border border-kumo-line bg-kumo-base p-5">
         <div className="flex items-center justify-between">
@@ -157,6 +184,33 @@ function AnalyticsPage() {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* Activation funnel — where visitors drop off on the way to publishing */}
+      <section className="mt-4 rounded-2xl border border-kumo-line bg-kumo-base p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-[-0.1px] text-kumo-strong">
+            <Funnel size={14} weight="regular" className="text-kumo-brand" />
+            Activation funnel
+          </h2>
+          <span className="text-[11px] font-medium text-kumo-inactive">visit → published</span>
+        </div>
+        <ul className="mt-4 flex flex-col gap-2.5">
+          {FUNNEL.map((f, i) => {
+            const pctOfTop = Math.round((f.count / FUNNEL[0].count) * 100)
+            const fromPrev = i === 0 ? null : Math.round((f.count / FUNNEL[i - 1].count) * 100)
+            return (
+              <li key={f.step} className="flex items-center gap-3">
+                <span className="w-32 shrink-0 truncate text-[12px] font-medium text-kumo-default">{f.step}</span>
+                <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-kumo-tint">
+                  <div className="h-full rounded-full bg-kumo-brand transition-[width] duration-500" style={{ width: `${Math.max(pctOfTop, 3)}%` }} />
+                </div>
+                <span className="w-16 shrink-0 text-right text-[12px] font-medium tabular-nums text-kumo-default">{f.count.toLocaleString()}</span>
+                <span className="w-14 shrink-0 text-right text-[11px] tabular-nums text-kumo-inactive">{fromPrev === null ? '—' : `${fromPrev}%`}</span>
+              </li>
+            )
+          })}
+        </ul>
       </section>
 
       {/* Top pages + traffic sources */}

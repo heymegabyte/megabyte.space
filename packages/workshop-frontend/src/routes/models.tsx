@@ -7,6 +7,7 @@ import DataTable, { type DataTableColumn } from '../components/DataTable'
 import { useAuthenticatedApi } from '../AuthContext'
 import { useUiFeatureFlag } from '../FeatureFlagsContext'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { summarizeModels } from '../models'
 
 // The AI model catalog — the first projectsites-absorption slice. A read-only Notion-style table
 // of every model the Workshop offers (`SUGGESTED_MODELS`), gated behind the `model-catalog` UI
@@ -120,6 +121,9 @@ function ModelsRoute() {
   const [availableIds, setAvailableIds] = useState<ReadonlySet<string>>(() => new Set())
   const [preferredModel, setPreferredModel] = useState<string | null>(null)
   const [availabilityLoaded, setAvailabilityLoaded] = useState(false)
+  // Tracks a FAILED availability fetch (distinct from a genuine empty set) so the live band can honestly
+  // say "Access unavailable" instead of a misleading "No models enabled" when the RPC threw.
+  const [availabilityErrored, setAvailabilityErrored] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -135,6 +139,7 @@ function ModelsRoute() {
       } catch (err) {
         // Fail-soft: the catalog is still fully browsable; we just can't mark availability/default.
         console.error('Failed to load model availability:', err)
+        if (!cancelled) setAvailabilityErrored(true)
       } finally {
         if (!cancelled) setAvailabilityLoaded(true)
       }
@@ -259,8 +264,9 @@ function ModelsRoute() {
   const countLabel =
     providerFilter === 'all' ? `${rows.length} models` : `${filteredRows.length} of ${rows.length}`
 
-  // Honest headline hint: how many of the catalog's models this workspace can actually run.
-  const availableCount = rows.reduce((n, r) => (availableIds.has(r.modelId) ? n + 1 : n), 0)
+  // DEPTH: the live "your model access" band summary — the REAL count of models this workspace can run
+  // (listModels) + the current default (getPreferredModel), fail-soft. Pure (summarizeModels, unit-proven).
+  const access = summarizeModels(availableIds.size, preferredModel, availabilityLoaded, availabilityErrored)
 
   return (
     <div className="mx-auto flex h-full w-full max-w-5xl flex-col px-6 sm:px-10">
@@ -272,20 +278,28 @@ function ModelsRoute() {
           </h1>
           <p className="mt-1 text-[13px] leading-[18px] tracking-[-0.25px] text-kumo-subtle">
             Every AI model the Workshop can run, with its token budget. Search, filter by provider, or
-            click a column to sort.{' '}
-            {availabilityLoaded && (
-              <span className="text-kumo-default">
-                {availableCount > 0
-                  ? `${availableCount} enabled in this workspace — open one to set your default.`
-                  : 'None enabled in this workspace yet.'}
-              </span>
-            )}
+            click a column to sort.
           </p>
         </div>
         <span className="shrink-0 rounded-md border border-kumo-line px-2 py-1 text-[12px] font-medium tabular-nums text-kumo-subtle">
           {countLabel}
         </span>
       </header>
+
+      {/* DEPTH: the LIVE "your model access" band — fed by the REAL listModels + getPreferredModel RPCs,
+          leading the still-sample SUGGESTED_MODELS catalog below (augment-not-replace). AA-safe: the brand
+          dot is graphical; "Live" is a neutral high-contrast token (per the kumo-accent-text-not-aa lesson). */}
+      <section aria-label="Live model access" className="mx-1 mb-3 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· your model access · sample catalog below</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{access.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{access.sub}</p>
+        </div>
+      </section>
 
       {/* Provider filter chips — real toggle buttons, cyan when active, aria-pressed, keyboard-focusable. */}
       <div className="flex flex-wrap items-center gap-1.5 px-1 pb-3" role="group" aria-label="Filter models by provider">

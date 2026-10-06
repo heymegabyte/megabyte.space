@@ -7,6 +7,7 @@ import {
   BookOpen,
   Broadcast,
   Browser,
+  Binoculars,
   CalendarCheck,
   ChartBar,
   ChartLineUp,
@@ -198,6 +199,12 @@ export default function Sidebar({
               to="/agents"
               label="Agents"
               icon={<UsersThree size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/research"
+              label="Research"
+              icon={<Binoculars size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

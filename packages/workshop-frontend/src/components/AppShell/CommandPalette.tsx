@@ -7,6 +7,7 @@ import {
   Blueprint,
   BookOpen,
   Broadcast,
+  Binoculars,
   Browser,
   CalendarCheck,
   ChartBar,
@@ -623,6 +624,13 @@ export default function CommandPalette({
         hint: 'Coworkers',
         icon: <UsersThree size={15} />,
         run: () => navigate({ to: '/agents' }),
+      },
+      {
+        id: 'nav-research',
+        label: 'Research',
+        hint: 'Parallel research → findings',
+        icon: <Binoculars size={15} />,
+        run: () => navigate({ to: '/research' }),
       },
       {
         id: 'nav-explore',

@@ -21,6 +21,7 @@ import {
   MagnifyingGlass,
   PlugsConnected,
   Plus,
+  Queue,
   Receipt,
   RocketLaunch,
   SealCheck,
@@ -421,6 +422,13 @@ export default function CommandPalette({
         hint: 'Custom routes + DNS/SSL',
         icon: <Globe size={15} />,
         run: () => navigate({ to: '/domains' }),
+      },
+      {
+        id: 'nav-queues',
+        label: 'Queues',
+        hint: 'Async work + dead-letter',
+        icon: <Queue size={15} />,
+        run: () => navigate({ to: '/queues' }),
       },
       {
         id: 'nav-context',

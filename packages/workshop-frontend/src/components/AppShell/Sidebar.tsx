@@ -18,6 +18,7 @@ import {
   House,
   ListChecks,
   MagnifyingGlass,
+  Queue,
   Receipt,
   RocketLaunch,
   SealCheck,
@@ -290,6 +291,12 @@ export default function Sidebar({
               to="/domains"
               label="Domains"
               icon={<Globe size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/queues"
+              label="Queues"
+              icon={<Queue size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

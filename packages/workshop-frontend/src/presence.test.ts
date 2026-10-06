@@ -8,6 +8,7 @@ import {
   applyStatus,
   filterPresence,
   kindCounts,
+  summarizePresence,
 } from './presence'
 
 /**
@@ -94,5 +95,23 @@ describe('applyStatus', () => {
   })
   it('is a no-op when the id is absent', () => {
     expect(applyStatus(SAMPLE_PRESENCE, 'nope', 'away')).toEqual(SAMPLE_PRESENCE)
+  })
+})
+
+describe('summarizePresence (the live DEPTH band)', () => {
+  it('is loading before whoami resolves', () => {
+    expect(summarizePresence(null, false)).toEqual({ headline: 'Loading…', sub: 'Checking your session', state: 'loading' })
+  })
+  it('is unavailable when whoami failed (null, loaded)', () => {
+    expect(summarizePresence(null, true).state).toBe('unavailable')
+  })
+  it('shows the real user name as active now', () => {
+    const s = summarizePresence({ name: 'Brian Z' }, true)
+    expect(s.state).toBe('active')
+    expect(s.headline).toBe('Brian Z')
+    expect(s.sub).toBe('Active now · this session')
+  })
+  it('falls back to "You" for a blank name', () => {
+    expect(summarizePresence({ name: '  ' }, true).headline).toBe('You')
   })
 })

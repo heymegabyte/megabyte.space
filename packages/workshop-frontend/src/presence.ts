@@ -78,6 +78,25 @@ export function applyStatus(entries: PresenceEntry[], id: string, status: Presen
   return entries.map((e) => (e.id === id ? { ...e, status } : e))
 }
 
+/** A minimal current-user shape — only what the live band reads (from whoami). */
+export type PresenceMeLike = { name: string }
+
+export type PresenceSummary = { headline: string; sub: string; state: 'loading' | 'unavailable' | 'active' }
+
+/**
+ * Summarize the REAL current user (from AuthenticatedApi.whoami) into the live "active now" band: the user's
+ * name + a session line. Fail-soft: loading (not resolved) / unavailable (null, the RPC failed) / active.
+ * Pure — the DEPTH band runs entirely through this (same shape as /ai-gateway's deriveGatewayStatus).
+ * GUARANTEED non-empty: there is always a logged-in user, so this band shows real data (unlike the fire-202
+ * connected-accounts empty case).
+ */
+export function summarizePresence(me: PresenceMeLike | null, loaded: boolean): PresenceSummary {
+  if (!loaded) return { headline: 'Loading…', sub: 'Checking your session', state: 'loading' }
+  if (!me) return { headline: 'Unavailable', sub: "Couldn't read your session right now", state: 'unavailable' }
+  const name = me.name.trim() || 'You'
+  return { headline: name, sub: 'Active now · this session', state: 'active' }
+}
+
 export const SAMPLE_PRESENCE: PresenceEntry[] = [
   { id: 'you', name: 'You', kind: 'person', status: 'active', context: 'Editing lead-scorer', lastActive: 'now', you: true },
   { id: 'p2', name: 'Ava Chen', kind: 'person', status: 'active', context: 'Reviewing approvals', lastActive: 'now' },

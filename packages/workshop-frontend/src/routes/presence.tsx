@@ -1,8 +1,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Broadcast, ListChecks, MagnifyingGlass, UsersThree } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
+import { useAuthenticatedApi } from '../AuthContext'
 import {
   KINDS,
   KIND_LABEL,
@@ -16,6 +17,8 @@ import {
   applyStatus,
   filterPresence,
   kindCounts,
+  summarizePresence,
+  type PresenceMeLike,
 } from '../presence'
 
 /**
@@ -37,9 +40,21 @@ const SELF_ID = 'you'
 function PresencePage() {
   useDocumentTitle('Presence')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [kind, setKind] = useState<PresenceKind | 'all'>('all')
   const [query, setQuery] = useState('')
   const [youStatus, setYouStatus] = useState<PresenceStatus>('active')
+  const [me, setMe] = useState<PresenceMeLike | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    // LIVE: the REAL current user (whoami) — the "active now" session. Fail-soft. Always non-empty (logged in).
+    authenticatedApi.whoami()
+      .then((info) => { if (!cancelled) { setMe({ name: info.name }); setLoaded(true) } })
+      .catch(() => { if (!cancelled) setLoaded(true) })
+    return () => { cancelled = true }
+  }, [authenticatedApi])
+  const meSummary = summarizePresence(me, loaded)
 
   const entries = useMemo(() => applyStatus(SAMPLE_PRESENCE, SELF_ID, youStatus), [youStatus])
   const counts = useMemo(() => kindCounts(entries), [entries])
@@ -89,13 +104,28 @@ function PresencePage() {
           </button>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
             <Broadcast size={13} weight="bold" className="text-kumo-brand" />
-            Preview · sample data
+            Live you · sample presence
           </span>
         </div>
       </header>
 
-      {/* Stat strip */}
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* LIVE "active now" — the REAL current user from whoami, not sample. The people / agents / sessions /
+          devices manifest below is sample presence. */}
+      <section aria-label="Live active now" className="rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          {/* brand DOT is graphical (AA-exempt); the "Live" word is a neutral token (per kumo-accent-text-not-aa). */}
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· active now</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{meSummary.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{meSummary.sub}</p>
+        </div>
+      </section>
+
+      {/* Stat strip — sample presence manifest */}
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {headline.map((s) => (
           <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
             <p className="flex items-center gap-1.5 text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle">

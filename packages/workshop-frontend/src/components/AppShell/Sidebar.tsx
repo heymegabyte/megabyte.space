@@ -25,6 +25,7 @@ import {
   HardDrives,
   Hexagon,
   House,
+  Kanban,
   Key,
   ListChecks,
   MagnifyingGlass,
@@ -202,6 +203,12 @@ export default function Sidebar({
               to="/approvals"
               label="Approvals"
               icon={<Gavel size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/tasks"
+              label="Tasks"
+              icon={<Kanban size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

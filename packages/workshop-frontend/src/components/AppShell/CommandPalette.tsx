@@ -25,6 +25,7 @@ import {
   Globe,
   GridFour,
   HardDrives,
+  Kanban,
   Key,
   Lightning,
   ListChecks,
@@ -540,6 +541,13 @@ export default function CommandPalette({
         hint: 'Decisions agents are waiting on',
         icon: <Gavel size={15} />,
         run: () => navigate({ to: '/approvals' }),
+      },
+      {
+        id: 'nav-tasks',
+        label: 'Tasks',
+        hint: 'Work tracker · running, failed + cost',
+        icon: <Kanban size={15} />,
+        run: () => navigate({ to: '/tasks' }),
       },
       {
         id: 'nav-context',

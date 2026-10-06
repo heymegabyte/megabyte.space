@@ -1,17 +1,20 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Cpu, MagnifyingGlass, Terminal } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
+import { useAuthenticatedApi } from '../AuthContext'
 import {
   SAMPLE_WORKERS,
   STATUSES,
   STATUS_META,
   type ComputeStatus,
+  type GadgetLike,
   avgP95,
   errorRate,
   filterCompute,
   statusCounts,
+  summarizeComputeWorkers,
   totalErrors,
   totalInvocations,
 } from '../compute'
@@ -32,9 +35,35 @@ export const Route = createFileRoute('/compute')({
 function ComputePage() {
   useDocumentTitle('Compute')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [status, setStatus] = useState<ComputeStatus | 'all'>('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(SAMPLE_WORKERS[0].id)
+
+  // DEPTH: the live "your workers" band — the user's REAL gadgets (listGadgets), each deployed as a
+  // Cloudflare Worker, fail-soft. Deepens the sample "Workers" stat below; the per-worker runtime
+  // metrics stay sample (augment-not-replace). Pure summary (summarizeComputeWorkers, unit-proven).
+  const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
+  const [gadgetsLoaded, setGadgetsLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    authenticatedApi
+      .listGadgets()
+      .then((g) => {
+        if (!cancelled) {
+          setLiveGadgets(g.map((x) => ({ title: x.title })))
+          setGadgetsLoaded(true)
+        }
+      })
+      .catch(() => {
+        // Fail-soft: the sample runtime view stays fully usable; the band just reads "unavailable".
+        if (!cancelled) setGadgetsLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+  const liveWorkers = summarizeComputeWorkers(liveGadgets, gadgetsLoaded)
 
   const counts = useMemo(() => statusCounts(SAMPLE_WORKERS), [])
   const visible = useMemo(() => filterCompute(SAMPLE_WORKERS, status, query), [status, query])
@@ -75,9 +104,24 @@ function ComputePage() {
         </div>
         <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
           <Cpu size={13} weight="bold" className="text-kumo-brand" />
-          Preview · sample data
+          Live workers · sample runtime
         </span>
       </header>
+
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets), each deployed as a Cloudflare Worker,
+          deepening the sample "Workers" stat below (augment-not-replace). AA-safe: the brand dot is graphical;
+          "Live" is a neutral high-contrast token (per the kumo-accent-text-not-aa lesson). */}
+      <section aria-label="Live workers" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· your workspaces deployed as Workers · sample runtime below</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{liveWorkers.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{liveWorkers.sub}</p>
+        </div>
+      </section>
 
       {/* Stat strip */}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">

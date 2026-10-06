@@ -75,6 +75,36 @@ export function filterCompute(workers: WorkerCompute[], status: ComputeStatus | 
   })
 }
 
+/** A minimal gadget shape — only what the live DEPTH band reads (from listGadgets). */
+export type GadgetLike = { title: string }
+
+export type ComputeWorkersSummary = {
+  headline: string
+  sub: string
+  state: 'loading' | 'unavailable' | 'empty' | 'running'
+}
+
+/**
+ * Summarize the user's REAL gadgets (AuthenticatedApi.listGadgets) into the live DEPTH band that deepens
+ * this surface's own "Workers" stat: each gadget is deployed as a Cloudflare Worker, so these are the
+ * workers that ACTUALLY run (vs the sample per-worker runtime metrics below). This is the RUNTIME lens on
+ * the user's workspaces — DISTINCT from /environments' GOVERNANCE lens on the same gadgets. Fail-soft:
+ * loading (not yet resolved) / unavailable (null after load — the RPC failed, never a misleading "0
+ * workers") / empty (no gadgets yet) / running (N + up-to-4 names + "+N more"). Pure (same band shape as
+ * /knowledge summarizeKnowledgeSources + /sources summarizeConnectedSources); the sample runtime detail
+ * stays sample (augment-not-replace).
+ */
+export function summarizeComputeWorkers(gadgets: GadgetLike[] | null, loaded: boolean): ComputeWorkersSummary {
+  if (!loaded) return { headline: 'Checking your workers…', sub: 'Reading the workspaces deployed as Workers', state: 'loading' }
+  if (!gadgets) return { headline: 'Workers unavailable', sub: 'Could not read your deployed workers right now', state: 'unavailable' }
+  if (gadgets.length === 0) return { headline: 'No workers deployed yet', sub: 'Build a gadget — it deploys as a Cloudflare Worker', state: 'empty' }
+  const names = gadgets.map((g) => g.title).filter(Boolean)
+  const shown = names.slice(0, 4).join(' · ')
+  const extra = names.length > 4 ? ` +${names.length - 4} more` : ''
+  const noun = gadgets.length === 1 ? 'worker' : 'workers'
+  return { headline: `${gadgets.length} ${noun} running`, sub: `${shown}${extra}` || 'Your workspaces, deployed to the edge', state: 'running' }
+}
+
 export const SAMPLE_WORKERS: WorkerCompute[] = [
   { id: 'w1', name: 'click-counter', invocations24h: 128_400, cpuP50ms: 3, cpuP95ms: 9, errors24h: 12, regions: 310, status: 'healthy', trend: [52, 61, 48, 73, 67, 85, 92] },
   { id: 'w2', name: 'lead-scorer', invocations24h: 42_900, cpuP50ms: 41, cpuP95ms: 180, errors24h: 540, regions: 210, status: 'erroring', trend: [40, 42, 38, 45, 60, 58, 44] },

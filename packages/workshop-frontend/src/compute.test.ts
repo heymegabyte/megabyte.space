@@ -8,6 +8,7 @@ import {
   errorRate,
   filterCompute,
   statusCounts,
+  summarizeComputeWorkers,
   totalErrors,
   totalInvocations,
 } from './compute'
@@ -102,5 +103,47 @@ describe('metadata', () => {
     const c = statusCounts(SAMPLE_WORKERS)
     for (const s of STATUSES) expect(c[s]).toBeGreaterThan(0)
     for (const w of SAMPLE_WORKERS) expect(w.trend).toHaveLength(7)
+  })
+})
+
+describe('summarizeComputeWorkers (DEPTH — the live "your workers" band off listGadgets)', () => {
+  it('reads "loading" before the RPC resolves (never a misleading 0)', () => {
+    const s = summarizeComputeWorkers(null, false)
+    expect(s.state).toBe('loading')
+    expect(s.headline).toMatch(/checking/i)
+  })
+  it('reads "unavailable" when the RPC failed (null after load) — not "0 workers"', () => {
+    const s = summarizeComputeWorkers(null, true)
+    expect(s.state).toBe('unavailable')
+    expect(s.headline).toMatch(/unavailable/i)
+  })
+  it('reads "empty" when the account has no gadgets yet', () => {
+    const s = summarizeComputeWorkers([], true)
+    expect(s.state).toBe('empty')
+    expect(s.headline).toMatch(/no workers/i)
+  })
+  it('singular noun for exactly one gadget (the ba-e2e account case)', () => {
+    const s = summarizeComputeWorkers([{ title: 'lead-scorer' }], true)
+    expect(s.state).toBe('running')
+    expect(s.headline).toBe('1 worker running')
+    expect(s.sub).toBe('lead-scorer')
+  })
+  it('plural noun + " · "-joined names for several gadgets', () => {
+    const s = summarizeComputeWorkers([{ title: 'a' }, { title: 'b' }, { title: 'c' }], true)
+    expect(s.headline).toBe('3 workers running')
+    expect(s.sub).toBe('a · b · c')
+  })
+  it('shows at most 4 names then "+N more" (never an unbounded wall of titles)', () => {
+    const s = summarizeComputeWorkers(
+      [{ title: 'a' }, { title: 'b' }, { title: 'c' }, { title: 'd' }, { title: 'e' }, { title: 'f' }], true,
+    )
+    expect(s.headline).toBe('6 workers running')
+    expect(s.sub).toBe('a · b · c · d +2 more')
+  })
+  it('falls back to a generic sub when every title is blank (never an empty line)', () => {
+    const s = summarizeComputeWorkers([{ title: '' }, { title: '' }], true)
+    expect(s.state).toBe('running')
+    expect(s.headline).toBe('2 workers running')
+    expect(s.sub).toBe('Your workspaces, deployed to the edge')
   })
 })

@@ -41,6 +41,7 @@ import {
   Sparkle,
   SquaresFour,
   Stack,
+  StackSimple,
   Target,
   Terminal,
   Tray,
@@ -524,6 +525,13 @@ export default function CommandPalette({
         hint: 'Alerts across channels',
         icon: <Bell size={15} />,
         run: () => navigate({ to: '/notifications' }),
+      },
+      {
+        id: 'nav-environments',
+        label: 'Environments',
+        hint: 'Governed workspaces · autostop + quota',
+        icon: <StackSimple size={15} />,
+        run: () => navigate({ to: '/environments' }),
       },
       {
         id: 'nav-context',

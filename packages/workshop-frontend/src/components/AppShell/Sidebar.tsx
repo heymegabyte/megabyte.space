@@ -38,6 +38,7 @@ import {
   Sparkle,
   SquaresFour,
   Stack,
+  StackSimple,
   Target,
   Terminal,
   Tray,
@@ -327,6 +328,12 @@ export default function Sidebar({
               to="/compute"
               label="Compute"
               icon={<Cpu size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/environments"
+              label="Environments"
+              icon={<StackSimple size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

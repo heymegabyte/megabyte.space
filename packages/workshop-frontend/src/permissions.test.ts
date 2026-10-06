@@ -10,7 +10,9 @@ import {
   filterMembers,
   makeInvite,
   pendingCount,
+  roleCapabilityCount,
   roleCounts,
+  summarizeAccess,
 } from './permissions'
 
 /**
@@ -96,6 +98,44 @@ describe('filterMembers', () => {
   it('combines role + query (AND)', () => {
     expect(filterMembers(m, 'member', 'priya')).toHaveLength(1)
     expect(filterMembers(m, 'owner', 'ava')).toHaveLength(0)
+  })
+})
+
+describe('summarizeAccess (DEPTH live band — real whoami)', () => {
+  it('loading before the whoami resolves', () => {
+    expect(summarizeAccess(null, false)).toEqual({ headline: 'Loading…', sub: 'Checking your access', state: 'loading' })
+  })
+  it('unavailable when loaded but the RPC returned null', () => {
+    expect(summarizeAccess(null, true).state).toBe('unavailable')
+  })
+  it('active shows the real display name + login id · Owner', () => {
+    expect(summarizeAccess({ name: 'Brian Zalewski', id: 'brian@megabyte.space' }, true)).toEqual({
+      headline: 'Brian Zalewski',
+      sub: 'brian@megabyte.space · Owner',
+      state: 'active',
+    })
+  })
+  it('falls back to the login id as the headline when the display name is blank', () => {
+    const s = summarizeAccess({ name: '   ', id: 'ba-e2e@megabyte.space' }, true)
+    expect(s.headline).toBe('ba-e2e@megabyte.space')
+    expect(s.sub).toBe('Owner') // id === headline → no redundant id prefix
+    expect(s.state).toBe('active')
+  })
+  it('falls back to "You" when both name and id are blank', () => {
+    expect(summarizeAccess({ name: '', id: '' }, true)).toEqual({ headline: 'You', sub: 'Owner', state: 'active' })
+  })
+})
+
+describe('roleCapabilityCount (band capability tally — reuses the matrix)', () => {
+  it('owner holds every capability', () => {
+    expect(roleCapabilityCount('owner')).toBe(CAPABILITIES.length)
+  })
+  it('admin holds all but billing + delete', () => {
+    expect(roleCapabilityCount('admin')).toBe(CAPABILITIES.length - 2)
+  })
+  it('member holds view + edit; viewer holds view only', () => {
+    expect(roleCapabilityCount('member')).toBe(2)
+    expect(roleCapabilityCount('viewer')).toBe(1)
   })
 })
 

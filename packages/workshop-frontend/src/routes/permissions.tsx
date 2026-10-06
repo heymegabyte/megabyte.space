@@ -1,20 +1,24 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Check, ListChecks, MagnifyingGlass, Minus, Plus, ShieldCheck } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { useAuthenticatedApi } from '../AuthContext'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
   CAPABILITIES,
   ROLES,
   ROLE_META,
   SAMPLE_MEMBERS,
+  type AccessMeLike,
   type Member,
   type Role,
   canRole,
   filterMembers,
   makeInvite,
   pendingCount,
+  roleCapabilityCount,
   roleCounts,
+  summarizeAccess,
 } from '../permissions'
 
 /**
@@ -37,12 +41,29 @@ function initials(name: string): string {
 function PermissionsPage() {
   useDocumentTitle('Permissions')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [role, setRole] = useState<Role | 'all'>('all')
   const [query, setQuery] = useState('')
   const [invited, setInvited] = useState<Member[]>([])
   const [composerOpen, setComposerOpen] = useState(false)
   const [draftEmail, setDraftEmail] = useState('')
   const [draftRole, setDraftRole] = useState<Role>('member')
+  const [me, setMe] = useState<AccessMeLike | null>(null)
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    // LIVE: the REAL signed-in operator (whoami) shown as this workspace's Owner — each user owns their
+    // own per-user workspace. Fail-soft; always non-empty (there's always a logged-in user on an authed
+    // surface). The members list + capability matrix below stay sample (augment-not-replace, DEPTH template).
+    authenticatedApi.whoami()
+      .then((info) => { if (!cancelled) { setMe({ name: info.name, id: info.id }); setLoaded(true) } })
+      .catch(() => { if (!cancelled) setLoaded(true) })
+    return () => { cancelled = true }
+  }, [authenticatedApi])
+
+  const access = useMemo(() => summarizeAccess(me, loaded), [me, loaded])
+  const ownerCaps = roleCapabilityCount('owner')
 
   const all = useMemo(() => [...invited, ...SAMPLE_MEMBERS], [invited])
   const counts = useMemo(() => roleCounts(all), [all])
@@ -88,13 +109,32 @@ function PermissionsPage() {
           </button>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
             <ShieldCheck size={13} weight="bold" className="text-kumo-brand" />
-            Preview · sample data
+            Live you · sample members
           </span>
         </div>
       </header>
 
+      {/* LIVE "your access" — the REAL signed-in operator from whoami (always non-empty: there's always a
+          logged-in user on an authed surface), shown as this workspace's Owner. The members list + capability
+          matrix below are sample. */}
+      <section aria-label="Live your access" className="rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          {/* brand DOT is graphical (AA-exempt); the "Live" word is a neutral token (per kumo-accent-text-not-aa). */}
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· your access</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{access.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{access.sub}</p>
+          {access.state === 'active' && (
+            <p className="text-[12px] text-kumo-inactive">· full access · {ownerCaps} of {CAPABILITIES.length} capabilities</p>
+          )}
+        </div>
+      </section>
+
       {/* Stat strip */}
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {headline.map((s) => (
           <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
             <p className="flex items-center gap-1.5 text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle">

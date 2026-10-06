@@ -98,6 +98,33 @@ export function filterMembers(members: Member[], role: Role | 'all', query: stri
   })
 }
 
+/** A minimal current-user shape — only what the live "your access" band reads (from whoami). */
+export type AccessMeLike = { name: string; id: string }
+
+export type AccessSummary = { headline: string; sub: string; state: 'loading' | 'unavailable' | 'active' }
+
+/**
+ * Summarize the REAL signed-in operator (from AuthenticatedApi.whoami) into the live "your access"
+ * band: who you are + that you own this workspace (each user owns their own per-user workspace, so the
+ * signed-in operator is its Owner). Fail-soft: loading / unavailable (the RPC failed) / active. Pure —
+ * mirrors presence.ts summarizePresence. GUARANTEED non-empty: there is always a logged-in user on this
+ * authed surface (unlike the fire-202 connected-accounts empty case). The login `id` (usually an email)
+ * is shown beside the role only when it adds information.
+ */
+export function summarizeAccess(me: AccessMeLike | null, loaded: boolean): AccessSummary {
+  if (!loaded) return { headline: 'Loading…', sub: 'Checking your access', state: 'loading' }
+  if (!me) return { headline: 'Unavailable', sub: "Couldn't read your access right now", state: 'unavailable' }
+  const id = me.id.trim()
+  const name = me.name.trim() || id || 'You'
+  const sub = id && id !== name ? `${id} · Owner` : 'Owner'
+  return { headline: name, sub, state: 'active' }
+}
+
+/** How many of the known capabilities a role holds (pure; reuses the matrix). Owner = all. */
+export function roleCapabilityCount(role: Role): number {
+  return CAPABILITIES.filter((c) => canRole(c.key, role)).length
+}
+
 export const SAMPLE_MEMBERS: Member[] = [
   { id: 'u1', name: 'Brian Zalewski', email: 'brian@megabyte.space', role: 'owner', lastActive: 'now', status: 'active' },
   { id: 'u2', name: 'Ava Chen', email: 'ava@megabyte.space', role: 'admin', lastActive: '2h ago', status: 'active' },

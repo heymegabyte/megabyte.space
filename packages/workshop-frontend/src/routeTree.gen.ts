@@ -20,6 +20,7 @@ import { Route as BillingRouteImport } from './routes/billing'
 import { Route as BlueprintsRouteImport } from './routes/blueprints'
 import { Route as BookingRouteImport } from './routes/booking'
 import { Route as BrowserRunsRouteImport } from './routes/browser-runs'
+import { Route as ComputeRouteImport } from './routes/compute'
 import { Route as ConnectionsRouteImport } from './routes/connections'
 import { Route as ContextRouteImport } from './routes/context'
 import { Route as CustomersRouteImport } from './routes/customers'
@@ -103,6 +104,11 @@ const BookingRoute = BookingRouteImport.update({
 const BrowserRunsRoute = BrowserRunsRouteImport.update({
   id: '/browser-runs',
   path: '/browser-runs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComputeRoute = ComputeRouteImport.update({
+  id: '/compute',
+  path: '/compute',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectionsRoute = ConnectionsRouteImport.update({
@@ -263,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
   '/browser-runs': typeof BrowserRunsRoute
+  '/compute': typeof ComputeRoute
   '/connections': typeof ConnectionsRoute
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
@@ -305,6 +312,7 @@ export interface FileRoutesByTo {
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
   '/browser-runs': typeof BrowserRunsRoute
+  '/compute': typeof ComputeRoute
   '/connections': typeof ConnectionsRoute
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
@@ -348,6 +356,7 @@ export interface FileRoutesById {
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
   '/browser-runs': typeof BrowserRunsRoute
+  '/compute': typeof ComputeRoute
   '/connections': typeof ConnectionsRoute
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
@@ -392,6 +401,7 @@ export interface FileRouteTypes {
     | '/blueprints'
     | '/booking'
     | '/browser-runs'
+    | '/compute'
     | '/connections'
     | '/context'
     | '/customers'
@@ -434,6 +444,7 @@ export interface FileRouteTypes {
     | '/blueprints'
     | '/booking'
     | '/browser-runs'
+    | '/compute'
     | '/connections'
     | '/context'
     | '/customers'
@@ -476,6 +487,7 @@ export interface FileRouteTypes {
     | '/blueprints'
     | '/booking'
     | '/browser-runs'
+    | '/compute'
     | '/connections'
     | '/context'
     | '/customers'
@@ -519,6 +531,7 @@ export interface RootRouteChildren {
   BlueprintsRoute: typeof BlueprintsRoute
   BookingRoute: typeof BookingRoute
   BrowserRunsRoute: typeof BrowserRunsRoute
+  ComputeRoute: typeof ComputeRoute
   ConnectionsRoute: typeof ConnectionsRoute
   ContextRoute: typeof ContextRoute
   CustomersRoute: typeof CustomersRoute
@@ -627,6 +640,13 @@ declare module '@tanstack/react-router' {
       path: '/browser-runs'
       fullPath: '/browser-runs'
       preLoaderRoute: typeof BrowserRunsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compute': {
+      id: '/compute'
+      path: '/compute'
+      fullPath: '/compute'
+      preLoaderRoute: typeof ComputeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connections': {
@@ -847,6 +867,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlueprintsRoute: BlueprintsRoute,
   BookingRoute: BookingRoute,
   BrowserRunsRoute: BrowserRunsRoute,
+  ComputeRoute: ComputeRoute,
   ConnectionsRoute: ConnectionsRoute,
   ContextRoute: ContextRoute,
   CustomersRoute: CustomersRoute,

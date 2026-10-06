@@ -9,6 +9,7 @@ import {
   ChartLineUp,
   ClipboardText,
   Compass,
+  Cpu,
   Cube,
   Database,
   Flask,
@@ -311,6 +312,12 @@ export default function Sidebar({
               to="/storage"
               label="Storage"
               icon={<HardDrives size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/compute"
+              label="Compute"
+              icon={<Cpu size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

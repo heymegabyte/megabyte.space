@@ -11,6 +11,7 @@ import {
   CircleHalf,
   ClipboardText,
   Compass,
+  Cpu,
   Cube,
   Database,
   Flask,
@@ -445,6 +446,13 @@ export default function CommandPalette({
         hint: 'D1 · KV · R2',
         icon: <HardDrives size={15} />,
         run: () => navigate({ to: '/storage' }),
+      },
+      {
+        id: 'nav-compute',
+        label: 'Compute',
+        hint: 'Workers runtime + CPU',
+        icon: <Cpu size={15} />,
+        run: () => navigate({ to: '/compute' }),
       },
       {
         id: 'nav-context',

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Bell, BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, HardDrives, Kanban, Key, ListChecks, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, type Icon } from '@phosphor-icons/react'
+import { ArrowRight, Bell, BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, HardDrives, Kanban, Key, ListChecks, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
@@ -52,6 +52,7 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Notifications', blurb: 'Alerts this gadget raises.', detail: 'In-app · email · push · Slack', icon: Bell, status: 'preview', to: '/notifications' },
   { name: 'Approvals', blurb: 'Decisions agents wait on you to make.', detail: 'Approve · reject · auto-clear low-risk', icon: Gavel, status: 'preview', to: '/approvals' },
   { name: 'Tasks', blurb: 'Every unit of work agents + automations run.', detail: 'Running · failed · cost rollup · retry', icon: Kanban, status: 'preview', to: '/tasks' },
+  { name: 'Tools', blurb: 'Capabilities your agents can call.', detail: 'Built-in · connection · MCP · toggle', icon: Wrench, status: 'preview', to: '/tools' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {

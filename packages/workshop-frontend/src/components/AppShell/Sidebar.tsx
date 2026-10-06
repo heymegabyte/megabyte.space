@@ -45,6 +45,7 @@ import {
   Terminal,
   Tray,
   UsersThree,
+  Wrench,
 } from '@phosphor-icons/react'
 import { useSiteName } from '../../ServerConfigContext'
 import SiteLogo from '../SiteLogo'
@@ -425,6 +426,12 @@ export default function Sidebar({
               to="/context"
               label="Context & Skills"
               icon={<BookOpen size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/tools"
+              label="Tools"
+              icon={<Wrench size={14} weight="regular" />}
               collapsed={collapsed}
             />
             {modelCatalogEnabled && (

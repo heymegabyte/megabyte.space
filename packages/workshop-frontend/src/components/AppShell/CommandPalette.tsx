@@ -49,6 +49,7 @@ import {
   Tray,
   User,
   UsersThree,
+  Wrench,
 } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
 import { useAuthenticatedApi } from '../../AuthContext'
@@ -548,6 +549,13 @@ export default function CommandPalette({
         hint: 'Work tracker · running, failed + cost',
         icon: <Kanban size={15} />,
         run: () => navigate({ to: '/tasks' }),
+      },
+      {
+        id: 'nav-tools',
+        label: 'Tools',
+        hint: 'Capability registry · built-in, connection + MCP',
+        icon: <Wrench size={15} />,
+        run: () => navigate({ to: '/tools' }),
       },
       {
         id: 'nav-context',

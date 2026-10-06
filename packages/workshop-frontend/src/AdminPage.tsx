@@ -50,7 +50,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Storage', blurb: 'D1 · KV · R2 your gadgets provision, with usage.', icon: HardDrives, status: 'preview', to: '/storage' },
   { name: 'Compute', blurb: 'The Workers runtime — invocations, CPU + errors.', icon: Cpu, status: 'preview', to: '/compute' },
   { name: 'Metrics', blurb: 'Per-gadget requests, error rate + p95 over time.', icon: ChartBar, status: 'preview', to: '/metrics' },
-  { name: 'Permissions', blurb: 'Roles, scopes + resource grants.', icon: ShieldCheck, status: 'soon' },
+  { name: 'Permissions', blurb: 'Roles × capabilities + member invites.', icon: ShieldCheck, status: 'preview', to: '/permissions' },
   { name: 'Provenance', blurb: 'An audit trail of every change.', icon: ClockCounterClockwise, status: 'soon' },
 ]
 

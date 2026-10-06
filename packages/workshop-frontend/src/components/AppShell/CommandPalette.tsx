@@ -30,6 +30,7 @@ import {
   RocketLaunch,
   SealCheck,
   ShareNetwork,
+  ShieldCheck,
   SignOut,
   Sparkle,
   SquaresFour,
@@ -461,6 +462,13 @@ export default function CommandPalette({
         hint: 'Per-gadget activity + p95',
         icon: <ChartBar size={15} />,
         run: () => navigate({ to: '/metrics' }),
+      },
+      {
+        id: 'nav-permissions',
+        label: 'Permissions',
+        hint: 'Roles, members + capabilities',
+        icon: <ShieldCheck size={15} />,
+        run: () => navigate({ to: '/permissions' }),
       },
       {
         id: 'nav-context',

@@ -37,6 +37,7 @@ import { Route as LogsRouteImport } from './routes/logs'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as OutputsRouteImport } from './routes/outputs'
+import { Route as PermissionsRouteImport } from './routes/permissions'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProvidersRouteImport } from './routes/providers'
 import { Route as PulseRouteImport } from './routes/pulse'
@@ -192,6 +193,11 @@ const OutputsRoute = OutputsRouteImport.update({
   path: '/outputs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PermissionsRoute = PermissionsRouteImport.update({
+  id: '/permissions',
+  path: '/permissions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -292,6 +298,7 @@ export interface FileRoutesByFullPath {
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
+  '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
   '/providers': typeof ProvidersRoute
   '/pulse': typeof PulseRoute
@@ -336,6 +343,7 @@ export interface FileRoutesByTo {
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
+  '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
   '/providers': typeof ProvidersRoute
   '/pulse': typeof PulseRoute
@@ -381,6 +389,7 @@ export interface FileRoutesById {
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
+  '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
   '/providers': typeof ProvidersRoute
   '/pulse': typeof PulseRoute
@@ -427,6 +436,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/models'
     | '/outputs'
+    | '/permissions'
     | '/profile'
     | '/providers'
     | '/pulse'
@@ -471,6 +481,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/models'
     | '/outputs'
+    | '/permissions'
     | '/profile'
     | '/providers'
     | '/pulse'
@@ -515,6 +526,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/models'
     | '/outputs'
+    | '/permissions'
     | '/profile'
     | '/providers'
     | '/pulse'
@@ -560,6 +572,7 @@ export interface RootRouteChildren {
   MetricsRoute: typeof MetricsRoute
   ModelsRoute: typeof ModelsRoute
   OutputsRoute: typeof OutputsRoute
+  PermissionsRoute: typeof PermissionsRoute
   ProfileRoute: typeof ProfileRoute
   ProvidersRoute: typeof ProvidersRoute
   PulseRoute: typeof PulseRoute
@@ -774,6 +787,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OutputsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/permissions': {
+      id: '/permissions'
+      path: '/permissions'
+      fullPath: '/permissions'
+      preLoaderRoute: typeof PermissionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -904,6 +924,7 @@ const rootRouteChildren: RootRouteChildren = {
   MetricsRoute: MetricsRoute,
   ModelsRoute: ModelsRoute,
   OutputsRoute: OutputsRoute,
+  PermissionsRoute: PermissionsRoute,
   ProfileRoute: ProfileRoute,
   ProvidersRoute: ProvidersRoute,
   PulseRoute: PulseRoute,

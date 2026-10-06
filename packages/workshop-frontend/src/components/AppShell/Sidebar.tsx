@@ -26,6 +26,7 @@ import {
   Receipt,
   RocketLaunch,
   SealCheck,
+  ShieldCheck,
   SidebarSimple,
   Sparkle,
   SquaresFour,
@@ -325,6 +326,12 @@ export default function Sidebar({
               to="/metrics"
               label="Metrics"
               icon={<ChartBar size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/permissions"
+              label="Permissions"
+              icon={<ShieldCheck size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

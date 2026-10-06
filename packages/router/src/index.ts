@@ -27,6 +27,140 @@ export interface Env {
   [key: string]: unknown;
 }
 
+/** A top-level HTML navigation (document request) from a visitor with NO Better Auth session cookie
+ *  — i.e. someone who must be shown the login. Asset/API/non-document requests are excluded so they
+ *  still flow to ASSETS / the backend (and the login's own /api/auth fetches are never gated). */
+function isAnonHtmlNav(req: Request): boolean {
+  if (req.method !== "GET") return false;
+  const { pathname } = new URL(req.url);
+  if (pathname === "/api" || pathname.startsWith("/api/") || pathname.startsWith("/assets/")) return false;
+  if (!(req.headers.get("accept") || "").includes("text/html")) return false; // favicon/img/etc. send other Accepts
+  return !/better-auth\.session_token=/.test(req.headers.get("cookie") || "");
+}
+
+/** The full-screen, undismissable sign-in screen, inlined so it paints on the FIRST byte with no SPA
+ *  / React boot and no asset dependency. Better Auth Google + GitHub + magic-link; same-origin
+ *  fetches so the browser supplies the Origin header Better Auth's CSRF check requires. Brand-matched
+ *  to index.html's boot loader (black #060610 + cyan #00E5FF, the square-M mark). No dismiss
+ *  affordance: the only way forward is to authenticate. */
+const LOGIN_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Sign in · Megabyte OS</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  :root{--bg:#060610;--cyan:#00E5FF;--line:rgba(255,255,255,.10);--sub:rgba(255,255,255,.60);--fg:#eaf6ff}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;position:fixed;inset:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:24px}
+  .bg{position:fixed;inset:0;pointer-events:none;z-index:0}
+  .bg-dots{position:absolute;inset:0;background-image:radial-gradient(circle,var(--line) 1px,transparent 1px);background-size:24px 24px;-webkit-mask-image:linear-gradient(to bottom,#000,transparent 72%);mask-image:linear-gradient(to bottom,#000,transparent 72%)}
+  .bg-glow{position:absolute;left:50%;top:38%;width:680px;height:680px;max-width:120vw;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(0,229,255,.16),transparent 62%)}
+  .card{position:relative;z-index:1;width:100%;max-width:400px;text-align:center}
+  .mark{width:52px;height:52px;margin:0 auto 18px;filter:drop-shadow(0 0 14px rgba(0,229,255,.45))}
+  h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:0 0 6px}
+  .sub{color:var(--sub);font-size:14px;margin:0 0 26px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg);font-size:14.5px;font-weight:550;cursor:pointer;transition:border-color .15s,background .15s,transform .05s;margin-bottom:10px}
+  .btn:hover:not(:disabled){border-color:rgba(0,229,255,.5);background:rgba(0,229,255,.06)}
+  .btn:active:not(:disabled){transform:translateY(1px)}
+  .btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  .btn:disabled{opacity:.55;cursor:default}
+  .btn svg{width:19px;height:19px;flex:0 0 auto}
+  .divider{display:flex;align-items:center;gap:12px;color:var(--sub);font-size:12px;margin:18px 0}
+  .divider::before,.divider::after{content:"";height:1px;flex:1;background:var(--line)}
+  form{margin:0;display:flex;flex-direction:column;gap:10px}
+  input{width:100%;min-width:0;height:46px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--fg);font-size:14.5px}
+  input::placeholder{color:rgba(255,255,255,.4)}
+  input:focus{outline:none;border-color:rgba(0,229,255,.6)}
+  .send{width:100%;height:46px;padding:0 16px;border-radius:12px;border:1px solid rgba(0,229,255,.5);background:rgba(0,229,255,.12);color:var(--cyan);font-weight:600;font-size:14.5px;cursor:pointer}
+  .send:hover:not(:disabled){background:rgba(0,229,255,.2)}
+  .send:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  .linkbtn{display:block;width:100%;margin-top:12px;background:none;border:0;color:var(--sub);font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .linkbtn:hover:not(:disabled){color:var(--cyan)}
+  .linkbtn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:6px}
+  .status{min-height:20px;margin-top:16px;font-size:13px;color:var(--sub)}
+  .status[data-kind=error]{color:#ff7a7a}
+  .status[data-kind=ok]{color:var(--cyan)}
+  .foot{margin-top:26px;color:rgba(255,255,255,.34);font-size:11.5px}
+  button[data-loading]{opacity:.6}
+  @media (prefers-reduced-motion: reduce){.btn{transition:none}}
+</style>
+</head>
+<body data-testid="login-gate">
+  <div class="bg" aria-hidden="true"><div class="bg-dots"></div><div class="bg-glow"></div></div>
+  <main class="card">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="7" fill="none" stroke="#00E5FF" stroke-width="2"/><path d="M8 22V10l8 7 8-7v12" fill="none" stroke="#00E5FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1>Megabyte OS</h1>
+    <p class="sub">Sign in to continue.</p>
+    <button id="mb-google" class="btn" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5a4.7 4.7 0 0 1-2 3.1l3.2 2.5A9.6 9.6 0 0 0 21.6 12c0-.7-.1-1.3-.2-1.8z"/><path fill="#34A853" d="M12 22c2.7 0 4.9-.9 6.5-2.4l-3.2-2.5c-.9.6-2 .9-3.3.9-2.6 0-4.7-1.7-5.5-4.1H3.1v2.6A9.9 9.9 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.5 13.9a5.9 5.9 0 0 1 0-3.8V7.5H3.1a9.9 9.9 0 0 0 0 9z"/><path fill="#4285F4" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A9.5 9.5 0 0 0 12 2 9.9 9.9 0 0 0 3.1 7.5l3.4 2.6C7.3 7.7 9.4 6 12 6z"/></svg>
+      Continue with Google
+    </button>
+    <button id="mb-github" class="btn" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.9 10.9c.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 4.6 18 4.9 18 4.9c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.5A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg>
+      Continue with GitHub
+    </button>
+    <div class="divider">or</div>
+    <form id="mb-form" novalidate>
+      <input id="mb-email" type="email" name="email" autocomplete="email" inputmode="email" placeholder="you@company.com" aria-label="Email address" required />
+      <input id="mb-password" type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" />
+      <button class="send" data-testid="auth-submit" type="submit">Sign in</button>
+    </form>
+    <button id="mb-magic" class="linkbtn" type="button">Email me a sign-in link instead</button>
+    <p id="mb-status" class="status" role="status" aria-live="polite"></p>
+    <div id="mb-ok" hidden></div>
+    <p class="foot">Secured by Better Auth · you must sign in to continue</p>
+  </main>
+  <script>
+  (function(){
+    var origin = location.origin;
+    var s = document.getElementById("mb-status");
+    function status(msg, kind){ s.textContent = msg || ""; if (kind){ s.setAttribute("data-kind", kind); } else { s.removeAttribute("data-kind"); } }
+    function setDisabled(v){ var els = document.querySelectorAll("button,input"); for (var i=0;i<els.length;i++){ els[i].disabled = v; } }
+    function succeed(){
+      var ok = document.getElementById("mb-ok");
+      ok.setAttribute("data-testid", "auth-success"); ok.hidden = false;
+      status("Signed in. Entering Megabyte OS...", "ok");
+      setTimeout(function(){ location.href = "/"; }, 800);
+    }
+    function social(provider){
+      var label = provider === "github" ? "GitHub" : "Google";
+      status("Connecting to " + label + "...", "info"); setDisabled(true);
+      fetch("/api/auth/sign-in/social", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ provider: provider, callbackURL: origin }) })
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(x){ if (x.ok && x.d && x.d.url){ location.href = x.d.url; return; } setDisabled(false); status((x.d && x.d.message) || ("Could not start " + label + " sign-in. Please try again."), "error"); })
+        .catch(function(){ setDisabled(false); status("Network hiccup. Please try again.", "error"); });
+    }
+    function password(e){
+      e.preventDefault();
+      var email = (document.getElementById("mb-email").value || "").trim();
+      var pass = document.getElementById("mb-password").value || "";
+      if (!email || !pass){ status("Enter your email and password, or use Google / GitHub / a sign-in link.", "error"); return; }
+      status("Signing in...", "info"); setDisabled(true);
+      fetch("/api/auth/sign-in/email", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ email: email, password: pass }) })
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(x){ if (x.ok && x.d && x.d.token){ succeed(); return; } setDisabled(false); status((x.d && (x.d.message || (x.d.error && x.d.error.message))) || "That email or password did not match.", "error"); })
+        .catch(function(){ setDisabled(false); status("Network hiccup. Please try again.", "error"); });
+    }
+    function magic(){
+      var email = (document.getElementById("mb-email").value || "").trim();
+      if (!email){ status("Enter your email first, then use the link button.", "error"); return; }
+      status("Sending your sign-in link...", "info"); setDisabled(true);
+      fetch("/api/auth/sign-in/magic-link", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ email: email, callbackURL: origin }) })
+        .then(function(r){ if (r.ok){ status("Check your email. We sent a one-time sign-in link to " + email + ". Open it on this device to continue.", "ok"); } else { setDisabled(false); status("Could not send the link just now. Please try again.", "error"); } })
+        .catch(function(){ setDisabled(false); status("Network hiccup. Please try again.", "error"); });
+    }
+    document.getElementById("mb-google").addEventListener("click", function(){ social("google"); });
+    document.getElementById("mb-github").addEventListener("click", function(){ social("github"); });
+    document.getElementById("mb-form").addEventListener("submit", password);
+    document.getElementById("mb-magic").addEventListener("click", magic);
+  })();
+  </script>
+</body>
+</html>`;
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -58,16 +192,18 @@ export default {
     // `/gatekeeper/<name>/oauth` (handled by the loop above) — there are no backend /auth
     // callbacks.
 
-    // BA-4 (anonymous preview + auth-on-action): the OS shell now LOADS for anonymous visitors —
-    // the frontend renders a limited preview (the Megabyte OS landing) and prompts our Better Auth
-    // /signin only when a protected action is taken (BA-4b). So the router must NOT 302 an anonymous
-    // HTML navigation to /signin anymore — that would deny the preview Brian asked for. The real
-    // authorization boundary is /api (backend dual-accept + BA_ALLOWED_EMAILS, BA-4a): an anonymous
-    // connection gets only the PublicApi surface, never per-user data. BA_GATE is therefore inert for
-    // navigations and retained ONLY as a kill-switch — flip it off and nothing changes (the gate
-    // already does nothing); the flag is kept so the historical rollback runbook still resolves.
-    // (Supersedes BA-5's auth-on-NAVIGATION redirect: anon → shell preview, not anon → /signin.)
-    void env.BA_GATE;
+    // FORCE-LOGIN GATE (Brian 2026-10-06 — SUPERSEDES the earlier BA-4 "anonymous preview" model):
+    // an ANONYMOUS visitor's first-load HTML IS a full-screen, undismissable login screen, inlined
+    // RIGHT HERE so it paints INSTANTLY (no SPA/React boot, no asset dependency). Served ONLY to anon
+    // — the Better Auth session cookie being present means we serve the OS SPA instead, so an authed
+    // user never sees a login flash. The app IS the login screen until you sign in; the real DATA
+    // boundary stays at /api (backend session validation). BA_GATE is the kill-switch: set it to "0"
+    // to disable the inlined gate and fall back to the SPA's own client-side force-login.
+    if (env.ASSETS && env.BA_GATE !== "0" && isAnonHtmlNav(req)) {
+      return new Response(LOGIN_HTML, {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
 
     if (env.ASSETS) {
       return env.ASSETS.fetch(req);

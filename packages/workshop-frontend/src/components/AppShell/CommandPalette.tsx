@@ -11,6 +11,7 @@ import {
   Brain,
   Browser,
   CalendarCheck,
+  Cards,
   ChartBar,
   ChartLineUp,
   ChartScatter,
@@ -410,6 +411,13 @@ export default function CommandPalette({
         label: 'Outputs',
         icon: <Stack size={15} />,
         run: () => navigate({ to: '/outputs' }),
+      },
+      {
+        id: 'nav-artifacts',
+        label: 'Artifacts',
+        hint: 'Explorable canvas · variants',
+        icon: <Cards size={15} />,
+        run: () => navigate({ to: '/artifacts' }),
       },
       {
         id: 'nav-releases',

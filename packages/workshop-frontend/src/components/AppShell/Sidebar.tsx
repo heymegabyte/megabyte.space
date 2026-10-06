@@ -10,6 +10,7 @@ import {
   Browser,
   Binoculars,
   CalendarCheck,
+  Cards,
   ChartBar,
   ChartLineUp,
   ChartScatter,
@@ -310,6 +311,12 @@ export default function Sidebar({
               to="/outputs"
               label="Outputs"
               icon={<Stack size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/artifacts"
+              label="Artifacts"
+              icon={<Cards size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

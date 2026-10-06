@@ -17,6 +17,7 @@ import { Route as AiGatewayRouteImport } from './routes/ai-gateway'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as AnalyticsEngineRouteImport } from './routes/analytics-engine'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
+import { Route as ArtifactsRouteImport } from './routes/artifacts'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as AutomationsRouteImport } from './routes/automations'
 import { Route as BillingRouteImport } from './routes/billing'
@@ -111,6 +112,11 @@ const AnalyticsEngineRoute = AnalyticsEngineRouteImport.update({
 const ApprovalsRoute = ApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArtifactsRoute = ArtifactsRouteImport.update({
+  id: '/artifacts',
+  path: '/artifacts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuditRoute = AuditRouteImport.update({
@@ -398,6 +404,7 @@ export interface FileRoutesByFullPath {
   '/analytics': typeof AnalyticsRoute
   '/analytics-engine': typeof AnalyticsEngineRoute
   '/approvals': typeof ApprovalsRoute
+  '/artifacts': typeof ArtifactsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
   '/billing': typeof BillingRoute
@@ -463,6 +470,7 @@ export interface FileRoutesByTo {
   '/analytics': typeof AnalyticsRoute
   '/analytics-engine': typeof AnalyticsEngineRoute
   '/approvals': typeof ApprovalsRoute
+  '/artifacts': typeof ArtifactsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
   '/billing': typeof BillingRoute
@@ -529,6 +537,7 @@ export interface FileRoutesById {
   '/analytics': typeof AnalyticsRoute
   '/analytics-engine': typeof AnalyticsEngineRoute
   '/approvals': typeof ApprovalsRoute
+  '/artifacts': typeof ArtifactsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
   '/billing': typeof BillingRoute
@@ -596,6 +605,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/analytics-engine'
     | '/approvals'
+    | '/artifacts'
     | '/audit'
     | '/automations'
     | '/billing'
@@ -661,6 +671,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/analytics-engine'
     | '/approvals'
+    | '/artifacts'
     | '/audit'
     | '/automations'
     | '/billing'
@@ -726,6 +737,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/analytics-engine'
     | '/approvals'
+    | '/artifacts'
     | '/audit'
     | '/automations'
     | '/billing'
@@ -792,6 +804,7 @@ export interface RootRouteChildren {
   AnalyticsRoute: typeof AnalyticsRoute
   AnalyticsEngineRoute: typeof AnalyticsEngineRoute
   ApprovalsRoute: typeof ApprovalsRoute
+  ArtifactsRoute: typeof ArtifactsRoute
   AuditRoute: typeof AuditRoute
   AutomationsRoute: typeof AutomationsRoute
   BillingRoute: typeof BillingRoute
@@ -905,6 +918,13 @@ declare module '@tanstack/react-router' {
       path: '/approvals'
       fullPath: '/approvals'
       preLoaderRoute: typeof ApprovalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/artifacts': {
+      id: '/artifacts'
+      path: '/artifacts'
+      fullPath: '/artifacts'
+      preLoaderRoute: typeof ArtifactsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/audit': {
@@ -1304,6 +1324,7 @@ const rootRouteChildren: RootRouteChildren = {
   AnalyticsRoute: AnalyticsRoute,
   AnalyticsEngineRoute: AnalyticsEngineRoute,
   ApprovalsRoute: ApprovalsRoute,
+  ArtifactsRoute: ArtifactsRoute,
   AuditRoute: AuditRoute,
   AutomationsRoute: AutomationsRoute,
   BillingRoute: BillingRoute,

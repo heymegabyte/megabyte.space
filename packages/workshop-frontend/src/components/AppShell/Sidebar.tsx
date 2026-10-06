@@ -16,6 +16,7 @@ import {
   GridFour,
   Hexagon,
   House,
+  Key,
   ListChecks,
   MagnifyingGlass,
   Queue,
@@ -297,6 +298,12 @@ export default function Sidebar({
               to="/queues"
               label="Queues"
               icon={<Queue size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/secrets"
+              label="Secrets"
+              icon={<Key size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

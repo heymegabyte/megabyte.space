@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cube, Database, Flag, Flask, Globe, Hexagon, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Terminal, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cube, Database, Flag, Flask, Globe, Hexagon, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Terminal, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -46,6 +46,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Logs', blurb: 'Live runtime logs + console output, per run.', icon: Terminal, status: 'preview', to: '/logs' },
   { name: 'Domains', blurb: 'Custom routes your gadgets serve, with DNS + SSL.', icon: Globe, status: 'preview', to: '/domains' },
   { name: 'Queues', blurb: 'Async work your gadgets enqueue, with dead-letter.', icon: Queue, status: 'preview', to: '/queues' },
+  { name: 'Secrets', blurb: 'Encrypted env vars — masked, scoped + rotatable.', icon: Key, status: 'preview', to: '/secrets' },
   { name: 'Metrics', blurb: 'Activity, success rate + latency at a glance.', icon: ChartBar, status: 'soon' },
   { name: 'Permissions', blurb: 'Roles, scopes + resource grants.', icon: ShieldCheck, status: 'soon' },
   { name: 'Provenance', blurb: 'An audit trail of every change.', icon: ClockCounterClockwise, status: 'soon' },

@@ -16,6 +16,7 @@ import {
   Flask,
   Globe,
   GridFour,
+  Key,
   Lightning,
   ListChecks,
   MagnifyingGlass,
@@ -429,6 +430,13 @@ export default function CommandPalette({
         hint: 'Async work + dead-letter',
         icon: <Queue size={15} />,
         run: () => navigate({ to: '/queues' }),
+      },
+      {
+        id: 'nav-secrets',
+        label: 'Secrets',
+        hint: 'Encrypted env vars',
+        icon: <Key size={15} />,
+        run: () => navigate({ to: '/secrets' }),
       },
       {
         id: 'nav-context',

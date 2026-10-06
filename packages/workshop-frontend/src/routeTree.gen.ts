@@ -40,6 +40,7 @@ import { Route as ProvidersRouteImport } from './routes/providers'
 import { Route as PulseRouteImport } from './routes/pulse'
 import { Route as QueuesRouteImport } from './routes/queues'
 import { Route as ReleasesRouteImport } from './routes/releases'
+import { Route as SecretsRouteImport } from './routes/secrets'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
@@ -203,6 +204,11 @@ const ReleasesRoute = ReleasesRouteImport.update({
   path: '/releases',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SecretsRoute = SecretsRouteImport.update({
+  id: '/secrets',
+  path: '/secrets',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SigninRoute = SigninRouteImport.update({
   id: '/signin',
   path: '/signin',
@@ -271,6 +277,7 @@ export interface FileRoutesByFullPath {
   '/pulse': typeof PulseRoute
   '/queues': typeof QueuesRoute
   '/releases': typeof ReleasesRoute
+  '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/workspaces': typeof WorkspacesRoute
@@ -311,6 +318,7 @@ export interface FileRoutesByTo {
   '/pulse': typeof PulseRoute
   '/queues': typeof QueuesRoute
   '/releases': typeof ReleasesRoute
+  '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/workspaces': typeof WorkspacesRoute
@@ -352,6 +360,7 @@ export interface FileRoutesById {
   '/pulse': typeof PulseRoute
   '/queues': typeof QueuesRoute
   '/releases': typeof ReleasesRoute
+  '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/workspaces': typeof WorkspacesRoute
@@ -394,6 +403,7 @@ export interface FileRouteTypes {
     | '/pulse'
     | '/queues'
     | '/releases'
+    | '/secrets'
     | '/signin'
     | '/signup'
     | '/workspaces'
@@ -434,6 +444,7 @@ export interface FileRouteTypes {
     | '/pulse'
     | '/queues'
     | '/releases'
+    | '/secrets'
     | '/signin'
     | '/signup'
     | '/workspaces'
@@ -474,6 +485,7 @@ export interface FileRouteTypes {
     | '/pulse'
     | '/queues'
     | '/releases'
+    | '/secrets'
     | '/signin'
     | '/signup'
     | '/workspaces'
@@ -515,6 +527,7 @@ export interface RootRouteChildren {
   PulseRoute: typeof PulseRoute
   QueuesRoute: typeof QueuesRoute
   ReleasesRoute: typeof ReleasesRoute
+  SecretsRoute: typeof SecretsRoute
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
   WorkspacesRoute: typeof WorkspacesRoute
@@ -743,6 +756,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReleasesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/secrets': {
+      id: '/secrets'
+      path: '/secrets'
+      fullPath: '/secrets'
+      preLoaderRoute: typeof SecretsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signin': {
       id: '/signin'
       path: '/signin'
@@ -827,6 +847,7 @@ const rootRouteChildren: RootRouteChildren = {
   PulseRoute: PulseRoute,
   QueuesRoute: QueuesRoute,
   ReleasesRoute: ReleasesRoute,
+  SecretsRoute: SecretsRoute,
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,
   WorkspacesRoute: WorkspacesRoute,

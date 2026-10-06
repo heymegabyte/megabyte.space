@@ -43,6 +43,7 @@ import { Route as ReleasesRouteImport } from './routes/releases'
 import { Route as SecretsRouteImport } from './routes/secrets'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as StorageRouteImport } from './routes/storage'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as BlueprintIdRouteImport } from './routes/blueprint.$id'
 import { Route as GadgetIdRouteImport } from './routes/gadget.$id'
@@ -219,6 +220,11 @@ const SignupRoute = SignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StorageRoute = StorageRouteImport.update({
+  id: '/storage',
+  path: '/storage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkspacesRoute = WorkspacesRouteImport.update({
   id: '/workspaces',
   path: '/workspaces',
@@ -280,6 +286,7 @@ export interface FileRoutesByFullPath {
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
+  '/storage': typeof StorageRoute
   '/workspaces': typeof WorkspacesRoute
   '/blueprint/$id': typeof BlueprintIdRoute
   '/gadget/$id': typeof GadgetIdRoute
@@ -321,6 +328,7 @@ export interface FileRoutesByTo {
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
+  '/storage': typeof StorageRoute
   '/workspaces': typeof WorkspacesRoute
   '/blueprint/$id': typeof BlueprintIdRoute
   '/gadget/$id': typeof GadgetIdRoute
@@ -363,6 +371,7 @@ export interface FileRoutesById {
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
+  '/storage': typeof StorageRoute
   '/workspaces': typeof WorkspacesRoute
   '/blueprint/$id': typeof BlueprintIdRoute
   '/gadget/$id': typeof GadgetIdRoute
@@ -406,6 +415,7 @@ export interface FileRouteTypes {
     | '/secrets'
     | '/signin'
     | '/signup'
+    | '/storage'
     | '/workspaces'
     | '/blueprint/$id'
     | '/gadget/$id'
@@ -447,6 +457,7 @@ export interface FileRouteTypes {
     | '/secrets'
     | '/signin'
     | '/signup'
+    | '/storage'
     | '/workspaces'
     | '/blueprint/$id'
     | '/gadget/$id'
@@ -488,6 +499,7 @@ export interface FileRouteTypes {
     | '/secrets'
     | '/signin'
     | '/signup'
+    | '/storage'
     | '/workspaces'
     | '/blueprint/$id'
     | '/gadget/$id'
@@ -530,6 +542,7 @@ export interface RootRouteChildren {
   SecretsRoute: typeof SecretsRoute
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
+  StorageRoute: typeof StorageRoute
   WorkspacesRoute: typeof WorkspacesRoute
   BlueprintIdRoute: typeof BlueprintIdRoute
   GadgetIdRoute: typeof GadgetIdRoute
@@ -777,6 +790,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/storage': {
+      id: '/storage'
+      path: '/storage'
+      fullPath: '/storage'
+      preLoaderRoute: typeof StorageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/workspaces': {
       id: '/workspaces'
       path: '/workspaces'
@@ -850,6 +870,7 @@ const rootRouteChildren: RootRouteChildren = {
   SecretsRoute: SecretsRoute,
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,
+  StorageRoute: StorageRoute,
   WorkspacesRoute: WorkspacesRoute,
   BlueprintIdRoute: BlueprintIdRoute,
   GadgetIdRoute: GadgetIdRoute,

@@ -14,6 +14,7 @@ import {
   Flask,
   Globe,
   GridFour,
+  HardDrives,
   Hexagon,
   House,
   Key,
@@ -304,6 +305,12 @@ export default function Sidebar({
               to="/secrets"
               label="Secrets"
               icon={<Key size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/storage"
+              label="Storage"
+              icon={<HardDrives size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

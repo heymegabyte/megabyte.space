@@ -16,6 +16,7 @@ import {
   Flask,
   Globe,
   GridFour,
+  HardDrives,
   Key,
   Lightning,
   ListChecks,
@@ -437,6 +438,13 @@ export default function CommandPalette({
         hint: 'Encrypted env vars',
         icon: <Key size={15} />,
         run: () => navigate({ to: '/secrets' }),
+      },
+      {
+        id: 'nav-storage',
+        label: 'Storage',
+        hint: 'D1 · KV · R2',
+        icon: <HardDrives size={15} />,
+        run: () => navigate({ to: '/storage' }),
       },
       {
         id: 'nav-context',

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, BookOpen, Broadcast, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, HardDrives, Hexagon, Kanban, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, Bell, BookOpen, Broadcast, Browser, CalendarCheck, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, HardDrives, Hexagon, Kanban, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -33,6 +33,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Agents', blurb: 'Autonomous coworkers that run multi-step work.', icon: UsersThree, status: 'preview', to: '/agents' },
   { name: 'Activity', blurb: 'Every agent action — with approvals waiting.', icon: ListChecks, status: 'preview', to: '/activity' },
   { name: 'Analytics', blurb: 'Visitor traffic, sources + Core Web Vitals.', icon: ChartLineUp, status: 'preview', to: '/analytics' },
+  { name: 'Analytics Engine', blurb: 'Raw CF telemetry — custom event datasets queried with SQL.', icon: ChartScatter, status: 'preview', to: '/analytics-engine' },
   { name: 'Customers', blurb: 'People + companies, each a unified timeline.', icon: AddressBook, status: 'preview', to: '/customers' },
   { name: 'Forms', blurb: 'Submissions scored into leads; spam filtered.', icon: ClipboardText, status: 'preview', to: '/forms' },
   { name: 'Inbox', blurb: 'Email, chat + SMS in one agent-handled thread.', icon: Tray, status: 'preview', to: '/inbox' },

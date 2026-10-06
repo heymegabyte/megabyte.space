@@ -11,6 +11,7 @@ import {
   CalendarCheck,
   ChartBar,
   ChartLineUp,
+  ChartScatter,
   CircleHalf,
   ClipboardText,
   ClockCounterClockwise,
@@ -564,6 +565,13 @@ export default function CommandPalette({
         hint: 'Who + what is active right now',
         icon: <Broadcast size={15} />,
         run: () => navigate({ to: '/presence' }),
+      },
+      {
+        id: 'nav-analytics-engine',
+        label: 'Analytics Engine',
+        hint: 'Raw CF telemetry · datasets + SQL',
+        icon: <ChartScatter size={15} />,
+        run: () => navigate({ to: '/analytics-engine' }),
       },
       {
         id: 'nav-context',

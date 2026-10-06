@@ -10,6 +10,7 @@ import {
   CalendarCheck,
   ChartBar,
   ChartLineUp,
+  ChartScatter,
   ClipboardText,
   ClockCounterClockwise,
   Compass,
@@ -362,6 +363,12 @@ export default function Sidebar({
               to="/metrics"
               label="Metrics"
               icon={<ChartBar size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/analytics-engine"
+              label="Analytics Engine"
+              icon={<ChartScatter size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

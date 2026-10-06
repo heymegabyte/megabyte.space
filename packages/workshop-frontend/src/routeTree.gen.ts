@@ -15,6 +15,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as AiGatewayRouteImport } from './routes/ai-gateway'
 import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as AnalyticsEngineRouteImport } from './routes/analytics-engine'
 import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as AutomationsRouteImport } from './routes/automations'
@@ -93,6 +94,11 @@ const AiGatewayRoute = AiGatewayRouteImport.update({
 const AnalyticsRoute = AnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnalyticsEngineRoute = AnalyticsEngineRouteImport.update({
+  id: '/analytics-engine',
+  path: '/analytics-engine',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApprovalsRoute = ApprovalsRouteImport.update({
@@ -348,6 +354,7 @@ export interface FileRoutesByFullPath {
   '/agents': typeof AgentsRoute
   '/ai-gateway': typeof AiGatewayRoute
   '/analytics': typeof AnalyticsRoute
+  '/analytics-engine': typeof AnalyticsEngineRoute
   '/approvals': typeof ApprovalsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
@@ -405,6 +412,7 @@ export interface FileRoutesByTo {
   '/agents': typeof AgentsRoute
   '/ai-gateway': typeof AiGatewayRoute
   '/analytics': typeof AnalyticsRoute
+  '/analytics-engine': typeof AnalyticsEngineRoute
   '/approvals': typeof ApprovalsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
@@ -463,6 +471,7 @@ export interface FileRoutesById {
   '/agents': typeof AgentsRoute
   '/ai-gateway': typeof AiGatewayRoute
   '/analytics': typeof AnalyticsRoute
+  '/analytics-engine': typeof AnalyticsEngineRoute
   '/approvals': typeof ApprovalsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
@@ -522,6 +531,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/ai-gateway'
     | '/analytics'
+    | '/analytics-engine'
     | '/approvals'
     | '/audit'
     | '/automations'
@@ -579,6 +589,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/ai-gateway'
     | '/analytics'
+    | '/analytics-engine'
     | '/approvals'
     | '/audit'
     | '/automations'
@@ -636,6 +647,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/ai-gateway'
     | '/analytics'
+    | '/analytics-engine'
     | '/approvals'
     | '/audit'
     | '/automations'
@@ -694,6 +706,7 @@ export interface RootRouteChildren {
   AgentsRoute: typeof AgentsRoute
   AiGatewayRoute: typeof AiGatewayRoute
   AnalyticsRoute: typeof AnalyticsRoute
+  AnalyticsEngineRoute: typeof AnalyticsEngineRoute
   ApprovalsRoute: typeof ApprovalsRoute
   AuditRoute: typeof AuditRoute
   AutomationsRoute: typeof AutomationsRoute
@@ -787,6 +800,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof AnalyticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/analytics-engine': {
+      id: '/analytics-engine'
+      path: '/analytics-engine'
+      fullPath: '/analytics-engine'
+      preLoaderRoute: typeof AnalyticsEngineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/approvals': {
@@ -1142,6 +1162,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentsRoute: AgentsRoute,
   AiGatewayRoute: AiGatewayRoute,
   AnalyticsRoute: AnalyticsRoute,
+  AnalyticsEngineRoute: AnalyticsEngineRoute,
   ApprovalsRoute: ApprovalsRoute,
   AuditRoute: AuditRoute,
   AutomationsRoute: AutomationsRoute,

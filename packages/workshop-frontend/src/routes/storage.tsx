@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { ArrowRight, Database, HardDrives, MagnifyingGlass } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { FilterPill } from '../components/SurfaceFilterPill'
 import {
   SAMPLE_STORAGE,
   TYPES,
@@ -199,22 +200,5 @@ function StoragePage() {
         </aside>
       </div>
     </div>
-  )
-}
-
-function FilterPill({ label, count, dot, active, onClick }: { label: string; count: number; dot?: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`press inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${
-        active ? 'border-kumo-line bg-kumo-fill text-kumo-strong' : 'border-transparent text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default'
-      }`}
-    >
-      {dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />}
-      {label}
-      <span className="tabular-nums text-kumo-inactive">{count}</span>
-    </button>
   )
 }

@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { ArrowRight, ClockCounterClockwise, ListChecks, MagnifyingGlass, RocketLaunch } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { FilterPill } from '../components/SurfaceFilterPill'
 import {
   ACTIONS,
   ACTION_META,
@@ -170,22 +171,5 @@ function ProvenancePage() {
         {filtered ? <>Showing {visible.length} of {SAMPLE_AUDIT.length} events · <button type="button" onClick={() => { setAction('all'); setQuery('') }} className="cursor-pointer font-medium text-kumo-default underline-offset-2 hover:underline">clear</button></> : <>{SAMPLE_AUDIT.length} events across {uniqueActors(SAMPLE_AUDIT)} actors · immutable + append-only.</>}
       </p>
     </div>
-  )
-}
-
-function FilterPill({ label, count, dot, active, onClick }: { label: string; count: number; dot?: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`press inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${
-        active ? 'border-kumo-line bg-kumo-fill text-kumo-strong' : 'border-transparent text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default'
-      }`}
-    >
-      {dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />}
-      {label}
-      <span className="tabular-nums text-kumo-inactive">{count}</span>
-    </button>
   )
 }

@@ -29,6 +29,7 @@ import {
   Receipt,
   RocketLaunch,
   SealCheck,
+  Shapes,
   ShareNetwork,
   ShieldCheck,
   SidebarSimple,
@@ -360,6 +361,12 @@ export default function Sidebar({
               to="/vectorize"
               label="Vectorize"
               icon={<ShareNetwork size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/durable-objects"
+              label="Durable Objects"
+              icon={<Shapes size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

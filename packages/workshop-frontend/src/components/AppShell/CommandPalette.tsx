@@ -32,6 +32,7 @@ import {
   Receipt,
   RocketLaunch,
   SealCheck,
+  Shapes,
   ShareNetwork,
   ShieldCheck,
   SignOut,
@@ -500,6 +501,13 @@ export default function CommandPalette({
         hint: 'Vector search + RAG indexes',
         icon: <ShareNetwork size={15} />,
         run: () => navigate({ to: '/vectorize' }),
+      },
+      {
+        id: 'nav-durable-objects',
+        label: 'Durable Objects',
+        hint: 'Stateful coordination objects',
+        icon: <Shapes size={15} />,
+        run: () => navigate({ to: '/durable-objects' }),
       },
       {
         id: 'nav-context',

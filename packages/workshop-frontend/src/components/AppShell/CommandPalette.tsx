@@ -7,6 +7,7 @@ import {
   BookOpen,
   Browser,
   CalendarCheck,
+  ChartBar,
   ChartLineUp,
   CircleHalf,
   ClipboardText,
@@ -453,6 +454,13 @@ export default function CommandPalette({
         hint: 'Workers runtime + CPU',
         icon: <Cpu size={15} />,
         run: () => navigate({ to: '/compute' }),
+      },
+      {
+        id: 'nav-metrics',
+        label: 'Metrics',
+        hint: 'Per-gadget activity + p95',
+        icon: <ChartBar size={15} />,
+        run: () => navigate({ to: '/metrics' }),
       },
       {
         id: 'nav-context',

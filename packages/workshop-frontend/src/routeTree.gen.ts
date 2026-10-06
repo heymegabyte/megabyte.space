@@ -34,6 +34,7 @@ import { Route as GatekeepersRouteImport } from './routes/gatekeepers'
 import { Route as GoalsRouteImport } from './routes/goals'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as LogsRouteImport } from './routes/logs'
+import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as OutputsRouteImport } from './routes/outputs'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -176,6 +177,11 @@ const LogsRoute = LogsRouteImport.update({
   path: '/logs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MetricsRoute = MetricsRouteImport.update({
+  id: '/metrics',
+  path: '/metrics',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ModelsRoute = ModelsRouteImport.update({
   id: '/models',
   path: '/models',
@@ -283,6 +289,7 @@ export interface FileRoutesByFullPath {
   '/goals': typeof GoalsRoute
   '/inbox': typeof InboxRoute
   '/logs': typeof LogsRoute
+  '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -326,6 +333,7 @@ export interface FileRoutesByTo {
   '/goals': typeof GoalsRoute
   '/inbox': typeof InboxRoute
   '/logs': typeof LogsRoute
+  '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -370,6 +378,7 @@ export interface FileRoutesById {
   '/goals': typeof GoalsRoute
   '/inbox': typeof InboxRoute
   '/logs': typeof LogsRoute
+  '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/outputs': typeof OutputsRoute
   '/profile': typeof ProfileRoute
@@ -415,6 +424,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/inbox'
     | '/logs'
+    | '/metrics'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -458,6 +468,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/inbox'
     | '/logs'
+    | '/metrics'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -501,6 +512,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/inbox'
     | '/logs'
+    | '/metrics'
     | '/models'
     | '/outputs'
     | '/profile'
@@ -545,6 +557,7 @@ export interface RootRouteChildren {
   GoalsRoute: typeof GoalsRoute
   InboxRoute: typeof InboxRoute
   LogsRoute: typeof LogsRoute
+  MetricsRoute: typeof MetricsRoute
   ModelsRoute: typeof ModelsRoute
   OutputsRoute: typeof OutputsRoute
   ProfileRoute: typeof ProfileRoute
@@ -740,6 +753,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LogsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/metrics': {
+      id: '/metrics'
+      path: '/metrics'
+      fullPath: '/metrics'
+      preLoaderRoute: typeof MetricsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/models': {
       id: '/models'
       path: '/models'
@@ -881,6 +901,7 @@ const rootRouteChildren: RootRouteChildren = {
   GoalsRoute: GoalsRoute,
   InboxRoute: InboxRoute,
   LogsRoute: LogsRoute,
+  MetricsRoute: MetricsRoute,
   ModelsRoute: ModelsRoute,
   OutputsRoute: OutputsRoute,
   ProfileRoute: ProfileRoute,

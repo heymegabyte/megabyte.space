@@ -6,6 +6,7 @@ import {
   BookOpen,
   Browser,
   CalendarCheck,
+  ChartBar,
   ChartLineUp,
   ClipboardText,
   Compass,
@@ -318,6 +319,12 @@ export default function Sidebar({
               to="/compute"
               label="Compute"
               icon={<Cpu size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/metrics"
+              label="Metrics"
+              icon={<ChartBar size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

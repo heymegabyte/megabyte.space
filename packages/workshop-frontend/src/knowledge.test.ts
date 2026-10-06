@@ -11,6 +11,7 @@ import {
   scopeCounts,
   sourceCount,
   staleCount,
+  summarizeKnowledgeSources,
 } from './knowledge'
 
 /**
@@ -114,5 +115,57 @@ describe('fmtFreshness', () => {
     expect(fmtFreshness(0)).toBe('just now')
     expect(fmtFreshness(2)).toBe('2h ago')
     expect(fmtFreshness(320)).toBe('13d ago')
+  })
+})
+
+describe('summarizeKnowledgeSources (the live DEPTH band)', () => {
+  // The live band deepens the surface's own "Sources" stat: the REAL connected accounts (listConnectedAccounts)
+  // actually feeding this knowledge layer. Fail-soft state machine — provable here; the live render is covered
+  // by verify-knowledge (liveBand). Mirrors /sources' summarizeConnectedSources + /models' summarizeModels.
+  it('is loading before the RPC resolves', () => {
+    expect(summarizeKnowledgeSources(null, false)).toEqual({
+      headline: 'Checking sources…',
+      sub: 'Reading the accounts feeding your knowledge',
+      state: 'loading',
+    })
+  })
+
+  it('is unavailable when the fetch threw (null after load) — never a misleading "0 sources"', () => {
+    const s = summarizeKnowledgeSources(null, true)
+    expect(s.state).toBe('unavailable')
+    expect(s.headline).toBe('Sources unavailable')
+  })
+
+  it('is empty when loaded with zero connected accounts', () => {
+    const s = summarizeKnowledgeSources([], true)
+    expect(s.state).toBe('empty')
+    expect(s.headline).toBe('No live sources yet')
+    expect(s.sub).toBe('Connect a source to start syncing knowledge')
+  })
+
+  it('shows the real count + joined labels when connected', () => {
+    const s = summarizeKnowledgeSources([{ label: 'GitHub' }, { label: 'Notion' }], true)
+    expect(s.state).toBe('connected')
+    expect(s.headline).toBe('2 sources syncing')
+    expect(s.sub).toBe('GitHub · Notion')
+  })
+
+  it('singularizes the noun for exactly one source', () => {
+    expect(summarizeKnowledgeSources([{ label: 'GitHub' }], true).headline).toBe('1 source syncing')
+  })
+
+  it('caps the shown labels at 4 and counts the rest as "+N more"', () => {
+    const s = summarizeKnowledgeSources(
+      [{ label: 'A' }, { label: 'B' }, { label: 'C' }, { label: 'D' }, { label: 'E' }, { label: 'F' }],
+      true,
+    )
+    expect(s.headline).toBe('6 sources syncing')
+    expect(s.sub).toBe('A · B · C · D +2 more')
+  })
+
+  it('falls back gracefully when connected accounts have blank labels', () => {
+    const s = summarizeKnowledgeSources([{ label: '' }], true)
+    expect(s.state).toBe('connected')
+    expect(s.sub).toBe('Feeding your knowledge layer')
   })
 })

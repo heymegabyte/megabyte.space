@@ -96,6 +96,37 @@ export function fmtFreshness(syncedHoursAgo: number): string {
   return `${Math.floor(syncedHoursAgo / 24)}d ago`
 }
 
+/** A minimal connected-account shape — only what the live DEPTH band reads (from listConnectedAccounts). */
+export type ConnectedAccountLike = { label: string }
+
+export type KnowledgeSourcesSummary = {
+  headline: string
+  sub: string
+  state: 'loading' | 'unavailable' | 'empty' | 'connected'
+}
+
+/**
+ * Summarize the REAL connected accounts (AuthenticatedApi.listConnectedAccounts) into the live DEPTH band that
+ * deepens the surface's own "Sources" stat: the accounts actually FEEDING this knowledge layer (vs the sample
+ * entries' provenance below). Fail-soft: loading (not yet resolved) / unavailable (null after load — the RPC
+ * failed, never a misleading "0 sources") / empty (none connected) / connected (N + up-to-4 labels + "+N more").
+ * Pure — the band runs entirely through this (same shape as /sources' summarizeConnectedSources + /models'
+ * summarizeModels); the sample entries stay sample (augment-not-replace).
+ */
+export function summarizeKnowledgeSources(
+  accounts: ConnectedAccountLike[] | null,
+  loaded: boolean,
+): KnowledgeSourcesSummary {
+  if (!loaded) return { headline: 'Checking sources…', sub: 'Reading the accounts feeding your knowledge', state: 'loading' }
+  if (!accounts) return { headline: 'Sources unavailable', sub: 'Could not read connected sources right now', state: 'unavailable' }
+  if (accounts.length === 0) return { headline: 'No live sources yet', sub: 'Connect a source to start syncing knowledge', state: 'empty' }
+  const labels = accounts.map((a) => a.label).filter(Boolean)
+  const shown = labels.slice(0, 4).join(' · ')
+  const extra = labels.length > 4 ? ` +${labels.length - 4} more` : ''
+  const noun = accounts.length === 1 ? 'source' : 'sources'
+  return { headline: `${accounts.length} ${noun} syncing`, sub: `${shown}${extra}` || 'Feeding your knowledge layer', state: 'connected' }
+}
+
 export const SAMPLE_ENTRIES: KnowledgeEntry[] = [
   { id: 'k1', title: 'Brand Voice & Style Guide', scope: 'org', source: 'Notion', confidence: 96, syncedHoursAgo: 2, ttlHours: 168, docs: 8 },
   { id: 'k2', title: 'Q4 Pricing Sheet', scope: 'project', source: 'Google Drive', confidence: 88, syncedHoursAgo: 320, ttlHours: 72, docs: 3 },

@@ -19,6 +19,7 @@ import {
   Flask,
   FlowArrow,
   Gauge,
+  Gavel,
   Globe,
   GridFour,
   HardDrives,
@@ -195,6 +196,12 @@ export default function Sidebar({
               to="/activity"
               label="Activity"
               icon={<ListChecks size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/approvals"
+              label="Approvals"
+              icon={<Gavel size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

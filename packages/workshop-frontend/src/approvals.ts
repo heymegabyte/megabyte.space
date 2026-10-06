@@ -1,0 +1,105 @@
+/**
+ * Approvals data model + pure helpers — the human-in-the-loop (HITL) governance QUEUE (a NEW Resources
+ * panel). The Autonomous Business OS acts on its own, but documented policy (ULTIMATE-REQUIREMENTS §34/
+ * §36/§41) requires human sign-off before DESTRUCTIVE / FINANCIAL / PUBLIC-COMMS / MASS actions. This
+ * surface is that queue: pending decisions an agent or automation is waiting on, each approvable or
+ * rejectable — DISTINCT from /activity (the log of what already happened), /pulse (opportunities to act
+ * on) and /notifications (FYI alerts). The route is a thin view; the derived logic (counts, filtering,
+ * the auto-approve-low-risk policy, applying decisions) is pure + unit-proven in approvals.test.ts.
+ *
+ * DEMO-LEVEL + HONEST: SAMPLE requests (clearly labeled "Preview · sample data"); the live bridge (a
+ * durable approval bus agents block on) is a later slice.
+ */
+
+// What an agent is asking to do. Accent on the DOT (graphical); labels render in neutral text (AA both themes).
+export type ApprovalKind = 'deploy' | 'spend' | 'send' | 'delete' | 'publish'
+export const KIND_META: Record<ApprovalKind, { label: string; dot: string }> = {
+  deploy: { label: 'Deploy', dot: 'bg-kumo-brand' },
+  spend: { label: 'Spend', dot: 'bg-kumo-warning' },
+  send: { label: 'Send', dot: 'bg-kumo-success' },
+  delete: { label: 'Delete', dot: 'bg-kumo-danger' },
+  publish: { label: 'Publish', dot: 'bg-kumo-inactive' },
+}
+export const KINDS: ApprovalKind[] = ['deploy', 'spend', 'send', 'delete', 'publish']
+
+export type ApprovalRisk = 'low' | 'medium' | 'high'
+export const RISK_LABEL: Record<ApprovalRisk, string> = { low: 'Low risk', medium: 'Medium risk', high: 'High risk' }
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
+
+export type ApprovalItem = {
+  id: string
+  title: string
+  requestedBy: string // the agent / automation blocked on this decision
+  kind: ApprovalKind
+  risk: ApprovalRisk
+  detail: string
+  amount?: number // USD, for spend requests
+  ts: string
+  status: ApprovalStatus
+}
+
+/** Count requests by kind (per-kind filter counts). Pure. */
+export function kindCounts(items: ApprovalItem[]): Record<ApprovalKind, number> {
+  const c: Record<ApprovalKind, number> = { deploy: 0, spend: 0, send: 0, delete: 0, publish: 0 }
+  for (const i of items) c[i.kind]++
+  return c
+}
+
+/** Count requests by status (stat strip: pending vs resolved). Pure. */
+export function statusCounts(items: ApprovalItem[]): Record<ApprovalStatus, number> {
+  const c: Record<ApprovalStatus, number> = { pending: 0, approved: 0, rejected: 0 }
+  for (const i of items) c[i.status]++
+  return c
+}
+
+/** Pending + high-risk — the decisions that most need a human (stat strip). Pure. */
+export function highRiskPendingCount(items: ApprovalItem[]): number {
+  return items.filter((i) => i.status === 'pending' && i.risk === 'high').length
+}
+
+/**
+ * The ids of pending LOW-risk requests — the ones policy can auto-approve ("auto-execute high-confidence
+ * low-risk", NORTH-STAR). Drives the stat strip count + the bulk "Auto-approve low-risk" action. Pure.
+ */
+export function autoApprovableIds(items: ApprovalItem[]): string[] {
+  return items.filter((i) => i.status === 'pending' && i.risk === 'low').map((i) => i.id)
+}
+
+/** Count of resolved (approved or rejected) requests. Pure. */
+export function resolvedCount(items: ApprovalItem[]): number {
+  return items.filter((i) => i.status !== 'pending').length
+}
+
+/**
+ * Filter by kind ('all' = no kind filter) + a free-text query (case-insensitive over title + requestedBy +
+ * detail). Order preserved. Pure — the interactive list runs entirely through this.
+ */
+export function filterApprovals(items: ApprovalItem[], kind: ApprovalKind | 'all', query: string): ApprovalItem[] {
+  const q = query.trim().toLowerCase()
+  return items.filter((i) => {
+    if (kind !== 'all' && i.kind !== kind) return false
+    if (!q) return true
+    return `${i.title} ${i.requestedBy} ${i.detail}`.toLowerCase().includes(q)
+  })
+}
+
+/**
+ * Apply a set of human decisions: any item whose id maps to 'approved'/'rejected' takes that status;
+ * everything else is untouched. Pure — the Approve / Reject / Auto-approve controls all run through this.
+ */
+export function applyDecisions(items: ApprovalItem[], decisions: Record<string, ApprovalStatus>): ApprovalItem[] {
+  return items.map((i) => (decisions[i.id] ? { ...i, status: decisions[i.id] } : i))
+}
+
+export const SAMPLE_APPROVALS: ApprovalItem[] = [
+  { id: 'a1', title: 'Promote lead-scorer v24 to production', requestedBy: 'Deploy Agent', kind: 'deploy', risk: 'high', detail: 'Changes the scoring model weights for all inbound leads.', ts: '3m ago', status: 'pending' },
+  { id: 'a2', title: 'Raise the monthly AI budget to $750', requestedBy: 'Cost Governor', kind: 'spend', risk: 'medium', detail: 'Current cap $500 is 94% used with 11 days left in the cycle.', amount: 750, ts: '12m ago', status: 'pending' },
+  { id: 'a3', title: 'Email the 3 newly-qualified leads', requestedBy: 'Lead Agent', kind: 'send', risk: 'low', detail: 'Personalized follow-ups to Acme, Globex, Initech.', ts: '21m ago', status: 'pending' },
+  { id: 'a4', title: 'Delete 4 stale gadget workspaces', requestedBy: 'Cleanup Agent', kind: 'delete', risk: 'high', detail: 'Autostopped > 30 days, no traffic. Storage reclaim ~6 GB.', ts: '38m ago', status: 'pending' },
+  { id: 'a5', title: 'Publish the updated pricing page', requestedBy: 'Content Agent', kind: 'publish', risk: 'medium', detail: 'New tier added; copy reviewed by the brand gatekeeper.', ts: '52m ago', status: 'pending' },
+  { id: 'a6', title: 'Provision a $12/mo R2 bucket', requestedBy: 'Storage Agent', kind: 'spend', risk: 'low', detail: 'For docs-rag embeddings cache. Within the storage policy.', amount: 12, ts: '1h ago', status: 'pending' },
+  { id: 'a7', title: 'Promote docs-rag v8 (patch)', requestedBy: 'Deploy Agent', kind: 'deploy', risk: 'low', detail: 'Dependency bump only; 0 behavior diff in the eval suite.', ts: '2h ago', status: 'pending' },
+  { id: 'a8', title: 'Send the launch press release to 48 journalists', requestedBy: 'PR Agent', kind: 'send', risk: 'high', detail: 'Public communications — mass external send. Draft attached.', ts: '3h ago', status: 'pending' },
+  { id: 'a9', title: 'Roll back click-counter v8', requestedBy: 'Incident Agent', kind: 'deploy', risk: 'medium', detail: 'Error spike auto-detected; rollback already executed.', ts: '4h ago', status: 'approved' },
+]

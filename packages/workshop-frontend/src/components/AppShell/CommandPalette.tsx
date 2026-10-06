@@ -21,6 +21,7 @@ import {
   Flask,
   FlowArrow,
   Gauge,
+  Gavel,
   Globe,
   GridFour,
   HardDrives,
@@ -532,6 +533,13 @@ export default function CommandPalette({
         hint: 'Governed workspaces · autostop + quota',
         icon: <StackSimple size={15} />,
         run: () => navigate({ to: '/environments' }),
+      },
+      {
+        id: 'nav-approvals',
+        label: 'Approvals',
+        hint: 'Decisions agents are waiting on',
+        icon: <Gavel size={15} />,
+        run: () => navigate({ to: '/approvals' }),
       },
       {
         id: 'nav-context',

@@ -1,0 +1,246 @@
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
+import { ArrowRight, Check, Gavel, Lightning, ListChecks, MagnifyingGlass, X } from '@phosphor-icons/react'
+import { useDocumentTitle } from '../useDocumentTitle'
+import {
+  KINDS,
+  KIND_META,
+  RISK_LABEL,
+  SAMPLE_APPROVALS,
+  type ApprovalItem,
+  type ApprovalKind,
+  type ApprovalRisk,
+  type ApprovalStatus,
+  applyDecisions,
+  autoApprovableIds,
+  filterApprovals,
+  highRiskPendingCount,
+  kindCounts,
+  resolvedCount,
+  statusCounts,
+} from '../approvals'
+
+/**
+ * Approvals — the human-in-the-loop (HITL) governance QUEUE. The Autonomous Business OS acts on its own,
+ * but documented policy (ULTIMATE-REQUIREMENTS §34/§36/§41) requires sign-off on destructive / financial
+ * / public-comms / mass actions. This is that queue — DISTINCT from /activity (the log of what happened),
+ * /pulse (opportunities) and /notifications (FYI alerts). The signature interactions: a kind filter +
+ * search narrow the queue (pure filterApprovals); Approve / Reject resolve one request and "Auto-approve
+ * low-risk" applies the policy in bulk (pure applyDecisions).
+ *
+ * DEMO-LEVEL + HONEST: clearly-labeled SAMPLE requests; the live bridge (a durable approval bus agents
+ * block on) is a later slice. Derived logic (counts, filtering, the policy) is unit-proven.
+ */
+export const Route = createFileRoute('/approvals')({
+  component: ApprovalsPage,
+})
+
+// Risk chip: the WORD ("High risk") is the signal (AA both themes); the tint only reinforces it.
+const RISK_CHIP: Record<ApprovalRisk, string> = {
+  low: 'bg-kumo-tint text-kumo-subtle',
+  medium: 'bg-kumo-warning/15 text-kumo-default',
+  high: 'bg-kumo-danger/15 text-kumo-default',
+}
+const STATUS_CHIP: Record<Exclude<ApprovalStatus, 'pending'>, string> = {
+  approved: 'bg-kumo-success/15 text-kumo-default',
+  rejected: 'bg-kumo-danger/15 text-kumo-default',
+}
+
+function ApprovalsPage() {
+  useDocumentTitle('Approvals')
+  const navigate = useNavigate()
+  const [kind, setKind] = useState<ApprovalKind | 'all'>('all')
+  const [query, setQuery] = useState('')
+  const [decisions, setDecisions] = useState<Record<string, ApprovalStatus>>({})
+
+  const items = useMemo(() => applyDecisions(SAMPLE_APPROVALS, decisions), [decisions])
+  const counts = useMemo(() => kindCounts(items), [items])
+  const status = useMemo(() => statusCounts(items), [items])
+  const visible = useMemo(() => filterApprovals(items, kind, query), [items, kind, query])
+  const filtered = kind !== 'all' || query.trim() !== ''
+  const autoIds = useMemo(() => autoApprovableIds(items), [items])
+  const highRisk = useMemo(() => highRiskPendingCount(items), [items])
+  const resolved = useMemo(() => resolvedCount(items), [items])
+
+  function decide(id: string, decision: Exclude<ApprovalStatus, 'pending'>) {
+    setDecisions((d) => ({ ...d, [id]: decision }))
+  }
+  function autoApprove() {
+    if (autoIds.length === 0) return
+    setDecisions((d) => ({ ...d, ...Object.fromEntries(autoIds.map((id) => [id, 'approved' as const])) }))
+    setKind('all'); setQuery('')
+  }
+
+  const headline: { label: string; value: string; dot?: string }[] = [
+    { label: 'Pending', value: String(status.pending) },
+    { label: 'Needs a human', value: String(highRisk), dot: highRisk > 0 ? 'bg-kumo-danger' : undefined },
+    { label: 'Auto-approvable', value: String(autoIds.length), dot: autoIds.length > 0 ? 'bg-kumo-success' : undefined },
+    { label: 'Resolved', value: String(resolved) },
+  ]
+
+  return (
+    <div
+      tabIndex={0}
+      aria-label="Approvals"
+      className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-y-auto px-6 pb-12 outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring sm:px-10"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3 px-1 pb-5 pt-10">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-kumo-default">Approvals</h1>
+          <p className="mt-1 max-w-xl text-[13px] leading-[18px] tracking-[-0.25px] text-kumo-subtle">
+            Decisions your agents are waiting on. Policy requires human sign-off before anything destructive, financial, or sent to the public — approve, reject, or let low-risk requests auto-clear.
+          </p>
+        </div>
+        <div className="mt-1 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate({ to: '/activity' })}
+            className="press inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+          >
+            <ListChecks size={13} weight="bold" className="text-kumo-brand" />
+            Activity
+            <ArrowRight size={12} weight="bold" className="text-kumo-brand" />
+          </button>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
+            <Gavel size={13} weight="bold" className="text-kumo-brand" />
+            Preview · sample data
+          </span>
+        </div>
+      </header>
+
+      {/* Stat strip */}
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {headline.map((s) => (
+          <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
+            <p className="flex items-center gap-1.5 text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle">
+              {s.dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.dot}`} />}
+              {s.label}
+            </p>
+            <p className="mt-2 text-[22px] font-semibold leading-none tracking-[-0.6px] tabular-nums text-kumo-strong">{s.value}</p>
+          </li>
+        ))}
+      </ul>
+
+      {/* Controls: kind filter + search + bulk auto-approve */}
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by kind">
+          <FilterPill label="All" count={items.length} active={kind === 'all'} onClick={() => setKind('all')} />
+          {KINDS.map((k) => (
+            <FilterPill key={k} label={KIND_META[k].label} count={counts[k]} dot={KIND_META[k].dot} active={kind === k} onClick={() => setKind(k)} />
+          ))}
+        </div>
+        <div className="relative ml-auto min-w-[160px] flex-1 sm:max-w-xs">
+          <MagnifyingGlass size={14} weight="bold" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-kumo-inactive" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search requests…"
+            aria-label="Search approvals"
+            className="w-full rounded-lg border border-kumo-line bg-kumo-base py-1.5 pl-8 pr-3 text-[12px] text-kumo-default outline-none placeholder:text-kumo-inactive focus-visible:ring-2 focus-visible:ring-kumo-ring"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={autoApprove}
+          disabled={autoIds.length === 0}
+          className="press inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-kumo-brand px-3 py-1.5 text-[12px] font-semibold text-kumo-inverse outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-kumo-ring disabled:cursor-not-allowed disabled:opacity-40"
+          title={autoIds.length === 0 ? 'No low-risk requests to auto-approve' : `Auto-approve ${autoIds.length} low-risk request${autoIds.length === 1 ? '' : 's'} per policy`}
+        >
+          <Lightning size={13} weight="bold" />
+          Auto-approve low-risk{autoIds.length > 0 ? ` (${autoIds.length})` : ''}
+        </button>
+      </div>
+
+      {/* Queue */}
+      <section aria-label="Approval queue" className="mt-4 flex flex-col gap-3">
+        {visible.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-kumo-line bg-kumo-base px-6 py-16 text-center">
+            <Gavel size={26} weight="light" className="text-kumo-inactive" />
+            <p className="text-[13px] text-kumo-subtle">No requests match these filters.</p>
+            <button type="button" onClick={() => { setKind('all'); setQuery('') }} className="press inline-flex cursor-pointer items-center rounded-lg border border-kumo-line px-3 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring">Clear filters</button>
+          </div>
+        ) : (
+          visible.map((a) => <ApprovalCard key={a.id} item={a} onDecide={decide} />)
+        )}
+      </section>
+
+      <p className="mt-4 px-1 text-[11px] text-kumo-inactive">
+        {filtered ? (
+          <>Showing {visible.length} of {items.length} · <button type="button" onClick={() => { setKind('all'); setQuery('') }} className="cursor-pointer font-medium text-kumo-default underline-offset-2 hover:underline">clear</button></>
+        ) : (
+          <>{status.pending} pending · {highRisk} need a human · {autoIds.length} auto-approvable · sign-off required on deploy, spend, delete + public sends.</>
+        )}
+      </p>
+    </div>
+  )
+}
+
+function ApprovalCard({ item, onDecide }: { item: ApprovalItem; onDecide: (id: string, d: Exclude<ApprovalStatus, 'pending'>) => void }) {
+  const meta = KIND_META[item.kind]
+  const pending = item.status === 'pending'
+
+  return (
+    <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
+      <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1.5">
+        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-[14px] font-semibold text-kumo-strong">{item.title}</span>
+            <span className="rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium text-kumo-subtle">{meta.label}</span>
+            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${RISK_CHIP[item.risk]}`}>{RISK_LABEL[item.risk]}</span>
+            {item.amount !== undefined && (
+              <span className="tabular-nums text-[11px] font-medium text-kumo-default">${item.amount.toLocaleString('en-US')}</span>
+            )}
+          </div>
+          <p className="mt-1 text-[12px] leading-4 text-kumo-subtle">{item.detail}</p>
+          <p className="mt-1 text-[11px] text-kumo-inactive">Requested by {item.requestedBy} · {item.ts}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {pending ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onDecide(item.id, 'approved')}
+                className="press inline-flex cursor-pointer items-center gap-1 rounded-lg bg-kumo-brand px-2.5 py-1.5 text-[12px] font-semibold text-kumo-inverse outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-kumo-ring"
+              >
+                <Check size={12} weight="bold" />
+                Approve
+              </button>
+              <button
+                type="button"
+                onClick={() => onDecide(item.id, 'rejected')}
+                className="press inline-flex cursor-pointer items-center gap-1 rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+              >
+                <X size={12} weight="bold" />
+                Reject
+              </button>
+            </>
+          ) : (
+            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${STATUS_CHIP[item.status as Exclude<ApprovalStatus, 'pending'>]}`}>
+              {item.status === 'approved' ? <Check size={11} weight="bold" /> : <X size={11} weight="bold" />}
+              {item.status === 'approved' ? 'Approved' : 'Rejected'}
+            </span>
+          )}
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function FilterPill({ label, count, dot, active, onClick }: { label: string; count: number; dot?: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`press inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${
+        active ? 'border-kumo-line bg-kumo-fill text-kumo-strong' : 'border-transparent text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default'
+      }`}
+    >
+      {dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />}
+      {label}
+      <span className="tabular-nums text-kumo-inactive">{count}</span>
+    </button>
+  )
+}

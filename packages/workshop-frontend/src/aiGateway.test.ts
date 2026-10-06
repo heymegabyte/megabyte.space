@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { CloudflareUsageInfo } from '@gadgets/workshop-shared/api'
 import {
   PROVIDERS,
   PROVIDER_META,
@@ -7,6 +8,7 @@ import {
   avgLatency,
   cacheHitRate,
   costSaved,
+  deriveGatewayStatus,
   filterRequests,
   providerCounts,
   totalRequests,
@@ -98,5 +100,48 @@ describe('metadata', () => {
     expect(PROVIDERS.filter((p) => c[p] > 0).length).toBeGreaterThanOrEqual(4)
     expect(SAMPLE_REQUESTS.some((r) => r.cached)).toBe(true)
     expect(SAMPLE_REQUESTS.some((r) => !r.cached)).toBe(true)
+  })
+})
+
+describe('deriveGatewayStatus', () => {
+  const mk = (over: Partial<CloudflareUsageInfo>): CloudflareUsageInfo => ({
+    cloudflareLimitsEnabled: true,
+    unlimited: false,
+    dailyUsed: 0,
+    dailyLimit: 10000,
+    remaining: 10000,
+    connected: true,
+    balance: null,
+    ...over,
+  })
+
+  it('is a loading state before the RPC resolves', () => {
+    const s = deriveGatewayStatus(null, false)
+    expect(s.state).toBe('loading')
+    expect(s.balance).toBeNull()
+  })
+  it('is unavailable when the RPC returned nothing (fail-soft)', () => {
+    expect(deriveGatewayStatus(null, true).state).toBe('unavailable')
+  })
+  it('reports Unlimited when limits are off', () => {
+    const s = deriveGatewayStatus(mk({ unlimited: true, accountName: 'Acme', connected: true }), true)
+    expect(s.state).toBe('unlimited')
+    expect(s.headline).toBe('Unlimited')
+    expect(s.sub).toContain('Acme')
+  })
+  it('reports metered daily usage + a percentage', () => {
+    const s = deriveGatewayStatus(mk({ dailyUsed: 2500, dailyLimit: 10000, remaining: 7500, accountName: 'My CF' }), true)
+    expect(s.state).toBe('metered')
+    expect(s.headline).toBe('2,500 / 10,000')
+    expect(s.sub).toContain('7,500 left today')
+    expect(s.sub).toContain('My CF')
+    expect(s.pct).toBe(25)
+  })
+  it('is div-0-safe on the usage percentage', () => {
+    expect(deriveGatewayStatus(mk({ dailyUsed: 5, dailyLimit: 0 }), true).pct).toBeNull()
+  })
+  it('formats the balance when present, null otherwise', () => {
+    expect(deriveGatewayStatus(mk({ balance: 12.5 }), true).balance).toBe('$12.50')
+    expect(deriveGatewayStatus(mk({ balance: null }), true).balance).toBeNull()
   })
 })

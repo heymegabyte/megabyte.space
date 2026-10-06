@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
-import { ArrowRight, Cube, Gauge, MagnifyingGlass, Receipt } from '@phosphor-icons/react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowRight, Cube, CurrencyDollar, Gauge, MagnifyingGlass, Receipt } from '@phosphor-icons/react'
+import type { CloudflareUsageInfo } from '@gadgets/workshop-shared/api'
+import { useAuthenticatedApi } from '../AuthContext'
 import { useDocumentTitle } from '../useDocumentTitle'
 import {
   PROVIDERS,
@@ -10,6 +12,7 @@ import {
   avgLatency,
   cacheHitRate,
   costSaved,
+  deriveGatewayStatus,
   filterRequests,
   providerCounts,
   totalRequests,
@@ -22,8 +25,10 @@ import {
  * the PROXY layer. The signature interactions: a provider filter + search narrow the log (pure
  * `filterRequests`); cached requests are flagged (that's the savings); cross-links to Models + Costs.
  *
- * DEMO-LEVEL + HONEST: clearly-labeled SAMPLE traffic; the live bridge (the AI Gateway analytics API)
- * is a later slice. Derived logic (cache rate, savings, averages) unit-proven in aiGateway.test.ts.
+ * HYBRID + HONEST: the Gateway-status band is LIVE — real daily AI usage + AI Gateway credit balance
+ * from getCloudflareUsage (the same RPC /billing uses), fail-soft; the per-provider rollup + request log
+ * are SAMPLE traffic (the per-request analytics API is a later slice). Derived logic (cache rate, savings,
+ * averages, the live-status resolution) unit-proven in aiGateway.test.ts.
  */
 export const Route = createFileRoute('/ai-gateway')({
   component: AiGatewayPage,
@@ -32,8 +37,20 @@ export const Route = createFileRoute('/ai-gateway')({
 function AiGatewayPage() {
   useDocumentTitle('AI Gateway')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [provider, setProvider] = useState<GatewayProvider | 'all'>('all')
   const [query, setQuery] = useState('')
+  const [usage, setUsage] = useState<CloudflareUsageInfo | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    // LIVE: real daily AI usage + AI Gateway credit balance (the same RPC /billing uses). Fail-soft.
+    authenticatedApi.getCloudflareUsage()
+      .then((u) => { if (!cancelled) { setUsage(u); setLoaded(true) } })
+      .catch(() => { if (!cancelled) setLoaded(true) })
+    return () => { cancelled = true }
+  }, [authenticatedApi])
+  const status = deriveGatewayStatus(usage, loaded)
 
   const counts = useMemo(() => providerCounts(SAMPLE_REQUESTS), [])
   const visible = useMemo(() => filterRequests(SAMPLE_REQUESTS, provider, query), [provider, query])
@@ -80,13 +97,45 @@ function AiGatewayPage() {
           </button>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
             <Gauge size={13} weight="bold" className="text-kumo-brand" />
-            Preview · sample data
+            Live usage · sample traffic
           </span>
         </div>
       </header>
 
-      {/* Stat strip */}
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* LIVE Gateway status — REAL data from getCloudflareUsage (the same RPC /billing uses), not sample.
+          Leads with the real numbers; the per-provider rollup + request log below are sample traffic. */}
+      <section aria-label="Live gateway status" className="rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          {/* brand DOT is graphical (AA-exempt); the "Live" word is a neutral token (per kumo-accent-text-not-aa). */}
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· from your Cloudflare account</span>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+          <div>
+            <p className="flex items-center gap-1.5 text-[12px] font-medium text-kumo-subtle">
+              <CurrencyDollar size={13} weight="bold" className="text-kumo-brand" />
+              AI Gateway balance
+            </p>
+            <p className="mt-1 text-[22px] font-semibold leading-none tabular-nums text-kumo-strong">{status.balance ?? 'Not tracked'}</p>
+          </div>
+          <div>
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="font-medium text-kumo-subtle">Daily AI usage</span>
+              <span className="tabular-nums font-medium text-kumo-default">{status.headline}</span>
+            </div>
+            {status.pct !== null && (
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-kumo-tint" role="presentation">
+                <div className="h-full rounded-full bg-kumo-brand" style={{ width: `${Math.max(2, status.pct)}%` }} />
+              </div>
+            )}
+            <p className="mt-1.5 text-[11px] text-kumo-inactive">{status.sub}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Stat strip — sample per-provider rollup */}
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {headline.map((s) => (
           <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
             <p className="flex items-center gap-1.5 text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle">

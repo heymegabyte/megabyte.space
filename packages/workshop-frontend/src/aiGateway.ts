@@ -6,9 +6,12 @@
  * from /models (the catalog) and /billing (spend): this is the PROXY layer. The route is a thin view;
  * the derived logic (totals, cache rate, savings, filtering) is pure + unit-proven in aiGateway.test.ts.
  *
- * DEMO-LEVEL + HONEST: SAMPLE gateway traffic (clearly labeled "Preview · sample data"); the live
- * bridge (the AI Gateway analytics API) is a later slice.
+ * HYBRID + HONEST: the request log + per-provider rollup are SAMPLE traffic ("sample traffic"); the
+ * Gateway-status band is LIVE — real daily AI usage + AI Gateway credit balance from
+ * AuthenticatedApi.getCloudflareUsage (the same RPC /billing uses), via deriveGatewayStatus below.
  */
+
+import type { CloudflareUsageInfo } from '@gadgets/workshop-shared/api'
 
 export type GatewayProvider = 'anthropic' | 'openai' | 'google' | 'deepseek' | 'workers-ai'
 
@@ -75,6 +78,43 @@ export function filterRequests(reqs: GatewayRequest[], provider: GatewayProvider
     if (!q) return true
     return `${PROVIDER_META[r.provider].label} ${r.model}`.toLowerCase().includes(q)
   })
+}
+
+/**
+ * The LIVE AI Gateway status, derived from the real CloudflareUsageInfo (getCloudflareUsage). Resolves the
+ * account's daily AI usage + AI Gateway credit balance into display-ready fields, handling the loading /
+ * unavailable / unlimited / metered states (mirrors the /billing usage card so the two stay consistent).
+ * Pure — this is the DEPTH data point: real numbers behind the sample traffic. Unit-proven in the test.
+ */
+export type GatewayLiveStatus = {
+  headline: string
+  sub: string
+  pct: number | null
+  balance: string | null
+  state: 'loading' | 'unavailable' | 'unlimited' | 'metered'
+}
+
+export function deriveGatewayStatus(usage: CloudflareUsageInfo | null, loaded: boolean): GatewayLiveStatus {
+  if (!loaded) return { headline: 'Loading…', sub: 'Reading your AI Gateway usage', pct: null, balance: null, state: 'loading' }
+  if (!usage) return { headline: 'Usage unavailable', sub: 'Could not read usage right now', pct: null, balance: null, state: 'unavailable' }
+  const balance = usage.balance !== null ? `$${usage.balance.toFixed(2)}` : null
+  if (usage.unlimited || !usage.cloudflareLimitsEnabled) {
+    return {
+      headline: 'Unlimited',
+      sub: usage.connected && usage.accountName ? `Limits off · ${usage.accountName}` : 'Limits disabled for this workspace',
+      pct: null,
+      balance,
+      state: 'unlimited',
+    }
+  }
+  const pct = usage.dailyLimit > 0 ? Math.min(100, Math.round((usage.dailyUsed / usage.dailyLimit) * 100)) : null
+  return {
+    headline: `${usage.dailyUsed.toLocaleString('en-US')} / ${usage.dailyLimit.toLocaleString('en-US')}`,
+    sub: `${usage.remaining.toLocaleString('en-US')} left today${usage.connected && usage.accountName ? ` · ${usage.accountName}` : ''}`,
+    pct,
+    balance,
+    state: 'metered',
+  }
 }
 
 export const SAMPLE_REQUESTS: GatewayRequest[] = [

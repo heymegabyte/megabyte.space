@@ -33,6 +33,7 @@ import {
   Lightning,
   ListChecks,
   MagnifyingGlass,
+  Plugs,
   Queue,
   Receipt,
   RocketLaunch,
@@ -467,6 +468,12 @@ export default function Sidebar({
               to="/tools"
               label="Tools"
               icon={<Wrench size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/mcp"
+              label="MCP Servers"
+              icon={<Plugs size={14} weight="regular" />}
               collapsed={collapsed}
             />
             {modelCatalogEnabled && (

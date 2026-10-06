@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Bell, BookOpen, Broadcast, CalendarDots, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, HardDrives, Kanban, Key, Lightning, ListChecks, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
+import { ArrowRight, Bell, BookOpen, Broadcast, CalendarDots, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
@@ -58,6 +58,7 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Tasks', blurb: 'Every unit of work agents + automations run.', detail: 'Running · failed · cost rollup · retry', icon: Kanban, status: 'preview', to: '/tasks' },
   { name: 'Tools', blurb: 'Capabilities your agents can call.', detail: 'Built-in · connection · MCP · toggle', icon: Wrench, status: 'preview', to: '/tools' },
   { name: 'Presence', blurb: 'Who + what is active right now.', detail: 'People · agents · sessions · devices', icon: Broadcast, status: 'preview', to: '/presence' },
+  { name: 'MCP Servers', blurb: 'Protocol servers exposing tools to agents.', detail: 'Tools/resources/prompts · stdio/SSE/HTTP', icon: Plugs, status: 'preview', to: '/mcp' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {

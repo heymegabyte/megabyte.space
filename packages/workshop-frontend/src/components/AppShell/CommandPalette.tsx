@@ -33,6 +33,7 @@ import {
   Lightning,
   ListChecks,
   MagnifyingGlass,
+  Plugs,
   PlugsConnected,
   Plus,
   Queue,
@@ -595,6 +596,13 @@ export default function CommandPalette({
         hint: 'Isolated code execution · T3',
         icon: <Code size={15} />,
         run: () => navigate({ to: '/sandboxes' }),
+      },
+      {
+        id: 'nav-mcp',
+        label: 'MCP Servers',
+        hint: 'Protocol servers · tools/resources/prompts',
+        icon: <Plugs size={15} />,
+        run: () => navigate({ to: '/mcp' }),
       },
       {
         id: 'nav-context',

@@ -41,6 +41,7 @@ import { Route as GoalsRouteImport } from './routes/goals'
 import { Route as HyperdriveRouteImport } from './routes/hyperdrive'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as LogsRouteImport } from './routes/logs'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as ModelsRouteImport } from './routes/models'
 import { Route as NotificationsRouteImport } from './routes/notifications'
@@ -229,6 +230,11 @@ const LogsRoute = LogsRouteImport.update({
   path: '/logs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MetricsRoute = MetricsRouteImport.update({
   id: '/metrics',
   path: '/metrics',
@@ -398,6 +404,7 @@ export interface FileRoutesByFullPath {
   '/hyperdrive': typeof HyperdriveRoute
   '/inbox': typeof InboxRoute
   '/logs': typeof LogsRoute
+  '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/notifications': typeof NotificationsRoute
@@ -459,6 +466,7 @@ export interface FileRoutesByTo {
   '/hyperdrive': typeof HyperdriveRoute
   '/inbox': typeof InboxRoute
   '/logs': typeof LogsRoute
+  '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/notifications': typeof NotificationsRoute
@@ -521,6 +529,7 @@ export interface FileRoutesById {
   '/hyperdrive': typeof HyperdriveRoute
   '/inbox': typeof InboxRoute
   '/logs': typeof LogsRoute
+  '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
   '/notifications': typeof NotificationsRoute
@@ -584,6 +593,7 @@ export interface FileRouteTypes {
     | '/hyperdrive'
     | '/inbox'
     | '/logs'
+    | '/mcp'
     | '/metrics'
     | '/models'
     | '/notifications'
@@ -645,6 +655,7 @@ export interface FileRouteTypes {
     | '/hyperdrive'
     | '/inbox'
     | '/logs'
+    | '/mcp'
     | '/metrics'
     | '/models'
     | '/notifications'
@@ -706,6 +717,7 @@ export interface FileRouteTypes {
     | '/hyperdrive'
     | '/inbox'
     | '/logs'
+    | '/mcp'
     | '/metrics'
     | '/models'
     | '/notifications'
@@ -768,6 +780,7 @@ export interface RootRouteChildren {
   HyperdriveRoute: typeof HyperdriveRoute
   InboxRoute: typeof InboxRoute
   LogsRoute: typeof LogsRoute
+  McpRoute: typeof McpRoute
   MetricsRoute: typeof MetricsRoute
   ModelsRoute: typeof ModelsRoute
   NotificationsRoute: typeof NotificationsRoute
@@ -1023,6 +1036,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LogsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/metrics': {
       id: '/metrics'
       path: '/metrics'
@@ -1248,6 +1268,7 @@ const rootRouteChildren: RootRouteChildren = {
   HyperdriveRoute: HyperdriveRoute,
   InboxRoute: InboxRoute,
   LogsRoute: LogsRoute,
+  McpRoute: McpRoute,
   MetricsRoute: MetricsRoute,
   ModelsRoute: ModelsRoute,
   NotificationsRoute: NotificationsRoute,

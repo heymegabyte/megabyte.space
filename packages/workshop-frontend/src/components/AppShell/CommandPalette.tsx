@@ -8,6 +8,7 @@ import {
   BookOpen,
   Broadcast,
   Binoculars,
+  Brain,
   Browser,
   CalendarCheck,
   ChartBar,
@@ -604,6 +605,13 @@ export default function CommandPalette({
         hint: 'Protocol servers · tools/resources/prompts',
         icon: <Plugs size={15} />,
         run: () => navigate({ to: '/mcp' }),
+      },
+      {
+        id: 'nav-knowledge',
+        label: 'Knowledge',
+        hint: 'Live synced knowledge layer',
+        icon: <Brain size={15} />,
+        run: () => navigate({ to: '/knowledge' }),
       },
       {
         id: 'nav-context',

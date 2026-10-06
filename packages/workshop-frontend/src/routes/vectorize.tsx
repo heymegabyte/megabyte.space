@@ -76,7 +76,7 @@ function VectorizePage() {
         <div className="mt-1 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => navigate({ to: '/context' })}
+            onClick={() => navigate({ to: '/knowledge' })}
             className="press inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
           >
             <BookOpen size={13} weight="bold" className="text-kumo-brand" />

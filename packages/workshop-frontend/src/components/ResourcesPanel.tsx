@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Bell, Binoculars, BookOpen, Broadcast, CalendarDots, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
+import { ArrowRight, Bell, Binoculars, BookOpen, Brain, Broadcast, CalendarDots, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,13 +24,14 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp' | '/research'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp' | '/research' | '/knowledge'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
   { name: 'Database', blurb: 'The D1 tables + schema this gadget reads.', detail: 'Browse schema, grids + query shape', icon: Database, status: 'preview', to: '/database' },
   { name: 'Activity', blurb: 'Every action the agent takes + approvals.', detail: 'Actions · observations · approvals', icon: ListChecks, status: 'preview', to: '/activity' },
-  { name: 'Knowledge', blurb: 'Context + skills the agent reads.', detail: 'Collections & reusable skills', icon: BookOpen, status: 'preview', to: '/context' },
+  { name: 'Context & Skills', blurb: 'Context + skills the agent reads.', detail: 'Collections & reusable skills', icon: BookOpen, status: 'preview', to: '/context' },
+  { name: 'Knowledge', blurb: 'The live knowledge layer — synced, provenance-backed.', detail: 'Scoped · confidence · freshness · resync', icon: Brain, status: 'preview', to: '/knowledge' },
   { name: 'Analytics', blurb: 'Visitor traffic + usage trends.', detail: 'Views · sources · conversions · Web Vitals', icon: ChartLineUp, status: 'preview', to: '/analytics' },
   { name: 'Analytics Engine', blurb: 'Raw CF telemetry — datasets you query with SQL.', detail: 'Write events · sample · SQL-over-events', icon: ChartScatter, status: 'preview', to: '/analytics-engine' },
   { name: 'Costs', blurb: 'What this gadget spends, by model + run.', detail: 'Per-run spend + monthly total', icon: CurrencyDollar, status: 'preview', to: '/billing' },

@@ -5,6 +5,7 @@ import {
   Bell,
   Blueprint,
   BookOpen,
+  Brain,
   Broadcast,
   Browser,
   Binoculars,
@@ -463,6 +464,12 @@ export default function Sidebar({
               to="/explore"
               label="Explore"
               icon={<Compass size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/knowledge"
+              label="Knowledge"
+              icon={<Brain size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

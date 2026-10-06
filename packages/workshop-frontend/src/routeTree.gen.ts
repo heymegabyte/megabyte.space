@@ -40,6 +40,7 @@ import { Route as GatekeepersRouteImport } from './routes/gatekeepers'
 import { Route as GoalsRouteImport } from './routes/goals'
 import { Route as HyperdriveRouteImport } from './routes/hyperdrive'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as KnowledgeRouteImport } from './routes/knowledge'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MetricsRouteImport } from './routes/metrics'
@@ -226,6 +227,11 @@ const InboxRoute = InboxRouteImport.update({
   path: '/inbox',
   getParentRoute: () => rootRouteImport,
 } as any)
+const KnowledgeRoute = KnowledgeRouteImport.update({
+  id: '/knowledge',
+  path: '/knowledge',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LogsRoute = LogsRouteImport.update({
   id: '/logs',
   path: '/logs',
@@ -409,6 +415,7 @@ export interface FileRoutesByFullPath {
   '/goals': typeof GoalsRoute
   '/hyperdrive': typeof HyperdriveRoute
   '/inbox': typeof InboxRoute
+  '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
   '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
@@ -472,6 +479,7 @@ export interface FileRoutesByTo {
   '/goals': typeof GoalsRoute
   '/hyperdrive': typeof HyperdriveRoute
   '/inbox': typeof InboxRoute
+  '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
   '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
@@ -536,6 +544,7 @@ export interface FileRoutesById {
   '/goals': typeof GoalsRoute
   '/hyperdrive': typeof HyperdriveRoute
   '/inbox': typeof InboxRoute
+  '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
   '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
@@ -601,6 +610,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/hyperdrive'
     | '/inbox'
+    | '/knowledge'
     | '/logs'
     | '/mcp'
     | '/metrics'
@@ -664,6 +674,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/hyperdrive'
     | '/inbox'
+    | '/knowledge'
     | '/logs'
     | '/mcp'
     | '/metrics'
@@ -727,6 +738,7 @@ export interface FileRouteTypes {
     | '/goals'
     | '/hyperdrive'
     | '/inbox'
+    | '/knowledge'
     | '/logs'
     | '/mcp'
     | '/metrics'
@@ -791,6 +803,7 @@ export interface RootRouteChildren {
   GoalsRoute: typeof GoalsRoute
   HyperdriveRoute: typeof HyperdriveRoute
   InboxRoute: typeof InboxRoute
+  KnowledgeRoute: typeof KnowledgeRoute
   LogsRoute: typeof LogsRoute
   McpRoute: typeof McpRoute
   MetricsRoute: typeof MetricsRoute
@@ -1042,6 +1055,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InboxRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/knowledge': {
+      id: '/knowledge'
+      path: '/knowledge'
+      fullPath: '/knowledge'
+      preLoaderRoute: typeof KnowledgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/logs': {
       id: '/logs'
       path: '/logs'
@@ -1287,6 +1307,7 @@ const rootRouteChildren: RootRouteChildren = {
   GoalsRoute: GoalsRoute,
   HyperdriveRoute: HyperdriveRoute,
   InboxRoute: InboxRoute,
+  KnowledgeRoute: KnowledgeRoute,
   LogsRoute: LogsRoute,
   McpRoute: McpRoute,
   MetricsRoute: MetricsRoute,

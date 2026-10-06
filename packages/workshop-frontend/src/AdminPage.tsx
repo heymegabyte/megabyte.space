@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Broadcast, Browser, CalendarCheck, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -28,7 +28,8 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Outputs', blurb: 'The artifacts your gadgets produce.', icon: Stack, status: 'live', to: '/outputs' },
   { name: 'Releases', blurb: 'Versioned deploys with instant rollback.', icon: RocketLaunch, status: 'preview', to: '/releases' },
   { name: 'Costs', blurb: 'Spend across gadgets + spike alerts.', icon: ChartLineUp, status: 'live', to: '/gadgets' },
-  { name: 'Knowledge', blurb: 'Curated context + reusable skills for agents.', icon: BookOpen, status: 'preview', to: '/context' },
+  { name: 'Context & Skills', blurb: 'Curated context + reusable skills for agents.', icon: BookOpen, status: 'preview', to: '/context' },
+  { name: 'Knowledge', blurb: 'The live knowledge layer — synced from sources, with provenance, confidence + freshness.', icon: Brain, status: 'preview', to: '/knowledge' },
   { name: 'Goals', blurb: 'State an outcome; Megabyte drives to it.', icon: Target, status: 'preview', to: '/goals' },
   { name: 'Agents', blurb: 'Autonomous coworkers that run multi-step work.', icon: UsersThree, status: 'preview', to: '/agents' },
   { name: 'Activity', blurb: 'Every agent action — with approvals waiting.', icon: ListChecks, status: 'preview', to: '/activity' },

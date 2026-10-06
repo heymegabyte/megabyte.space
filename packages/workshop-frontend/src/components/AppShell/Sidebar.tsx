@@ -29,6 +29,7 @@ import {
   Receipt,
   RocketLaunch,
   SealCheck,
+  ShareNetwork,
   ShieldCheck,
   SidebarSimple,
   Sparkle,
@@ -353,6 +354,12 @@ export default function Sidebar({
               to="/ai-gateway"
               label="AI Gateway"
               icon={<Gauge size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/vectorize"
+              label="Vectorize"
+              icon={<ShareNetwork size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

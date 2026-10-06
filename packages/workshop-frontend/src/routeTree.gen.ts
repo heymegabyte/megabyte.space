@@ -49,6 +49,7 @@ import { Route as SecretsRouteImport } from './routes/secrets'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as StorageRouteImport } from './routes/storage'
+import { Route as VectorizeRouteImport } from './routes/vectorize'
 import { Route as WorkflowsRouteImport } from './routes/workflows'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as BlueprintIdRouteImport } from './routes/blueprint.$id'
@@ -256,6 +257,11 @@ const StorageRoute = StorageRouteImport.update({
   path: '/storage',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VectorizeRoute = VectorizeRouteImport.update({
+  id: '/vectorize',
+  path: '/vectorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkflowsRoute = WorkflowsRouteImport.update({
   id: '/workflows',
   path: '/workflows',
@@ -328,6 +334,7 @@ export interface FileRoutesByFullPath {
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/storage': typeof StorageRoute
+  '/vectorize': typeof VectorizeRoute
   '/workflows': typeof WorkflowsRoute
   '/workspaces': typeof WorkspacesRoute
   '/blueprint/$id': typeof BlueprintIdRoute
@@ -376,6 +383,7 @@ export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/storage': typeof StorageRoute
+  '/vectorize': typeof VectorizeRoute
   '/workflows': typeof WorkflowsRoute
   '/workspaces': typeof WorkspacesRoute
   '/blueprint/$id': typeof BlueprintIdRoute
@@ -425,6 +433,7 @@ export interface FileRoutesById {
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/storage': typeof StorageRoute
+  '/vectorize': typeof VectorizeRoute
   '/workflows': typeof WorkflowsRoute
   '/workspaces': typeof WorkspacesRoute
   '/blueprint/$id': typeof BlueprintIdRoute
@@ -475,6 +484,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/signup'
     | '/storage'
+    | '/vectorize'
     | '/workflows'
     | '/workspaces'
     | '/blueprint/$id'
@@ -523,6 +533,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/signup'
     | '/storage'
+    | '/vectorize'
     | '/workflows'
     | '/workspaces'
     | '/blueprint/$id'
@@ -571,6 +582,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/signup'
     | '/storage'
+    | '/vectorize'
     | '/workflows'
     | '/workspaces'
     | '/blueprint/$id'
@@ -620,6 +632,7 @@ export interface RootRouteChildren {
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
   StorageRoute: typeof StorageRoute
+  VectorizeRoute: typeof VectorizeRoute
   WorkflowsRoute: typeof WorkflowsRoute
   WorkspacesRoute: typeof WorkspacesRoute
   BlueprintIdRoute: typeof BlueprintIdRoute
@@ -910,6 +923,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StorageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/vectorize': {
+      id: '/vectorize'
+      path: '/vectorize'
+      fullPath: '/vectorize'
+      preLoaderRoute: typeof VectorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/workflows': {
       id: '/workflows'
       path: '/workflows'
@@ -996,6 +1016,7 @@ const rootRouteChildren: RootRouteChildren = {
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,
   StorageRoute: StorageRoute,
+  VectorizeRoute: VectorizeRoute,
   WorkflowsRoute: WorkflowsRoute,
   WorkspacesRoute: WorkspacesRoute,
   BlueprintIdRoute: BlueprintIdRoute,

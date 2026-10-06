@@ -495,6 +495,13 @@ export default function CommandPalette({
         run: () => navigate({ to: '/ai-gateway' }),
       },
       {
+        id: 'nav-vectorize',
+        label: 'Vectorize',
+        hint: 'Vector search + RAG indexes',
+        icon: <ShareNetwork size={15} />,
+        run: () => navigate({ to: '/vectorize' }),
+      },
+      {
         id: 'nav-context',
         label: 'Context & Skills',
         icon: <BookOpen size={15} />,

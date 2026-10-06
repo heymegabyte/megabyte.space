@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import {
   AddressBook,
   ArrowsClockwise,
+  Bell,
   Blueprint,
   BookOpen,
   Browser,
@@ -516,6 +517,13 @@ export default function CommandPalette({
         hint: 'SES deliverability + bounces',
         icon: <EnvelopeSimple size={15} />,
         run: () => navigate({ to: '/email' }),
+      },
+      {
+        id: 'nav-notifications',
+        label: 'Notifications',
+        hint: 'Alerts across channels',
+        icon: <Bell size={15} />,
+        run: () => navigate({ to: '/notifications' }),
       },
       {
         id: 'nav-context',

@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import {
   AddressBook,
   ArrowsClockwise,
+  Bell,
   Blueprint,
   BookOpen,
   Browser,
@@ -374,6 +375,12 @@ export default function Sidebar({
               to="/email"
               label="Email"
               icon={<EnvelopeSimple size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/notifications"
+              label="Notifications"
+              icon={<Bell size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

@@ -39,6 +39,7 @@ import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as ModelsRouteImport } from './routes/models'
+import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OutputsRouteImport } from './routes/outputs'
 import { Route as PermissionsRouteImport } from './routes/permissions'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -209,6 +210,11 @@ const ModelsRoute = ModelsRouteImport.update({
   path: '/models',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OutputsRoute = OutputsRouteImport.update({
   id: '/outputs',
   path: '/outputs',
@@ -336,6 +342,7 @@ export interface FileRoutesByFullPath {
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
+  '/notifications': typeof NotificationsRoute
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
@@ -387,6 +394,7 @@ export interface FileRoutesByTo {
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
+  '/notifications': typeof NotificationsRoute
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
@@ -439,6 +447,7 @@ export interface FileRoutesById {
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
+  '/notifications': typeof NotificationsRoute
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
@@ -492,6 +501,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/metrics'
     | '/models'
+    | '/notifications'
     | '/outputs'
     | '/permissions'
     | '/profile'
@@ -543,6 +553,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/metrics'
     | '/models'
+    | '/notifications'
     | '/outputs'
     | '/permissions'
     | '/profile'
@@ -594,6 +605,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/metrics'
     | '/models'
+    | '/notifications'
     | '/outputs'
     | '/permissions'
     | '/profile'
@@ -646,6 +658,7 @@ export interface RootRouteChildren {
   LogsRoute: typeof LogsRoute
   MetricsRoute: typeof MetricsRoute
   ModelsRoute: typeof ModelsRoute
+  NotificationsRoute: typeof NotificationsRoute
   OutputsRoute: typeof OutputsRoute
   PermissionsRoute: typeof PermissionsRoute
   ProfileRoute: typeof ProfileRoute
@@ -879,6 +892,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ModelsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/outputs': {
       id: '/outputs'
       path: '/outputs'
@@ -1046,6 +1066,7 @@ const rootRouteChildren: RootRouteChildren = {
   LogsRoute: LogsRoute,
   MetricsRoute: MetricsRoute,
   ModelsRoute: ModelsRoute,
+  NotificationsRoute: NotificationsRoute,
   OutputsRoute: OutputsRoute,
   PermissionsRoute: PermissionsRoute,
   ProfileRoute: ProfileRoute,

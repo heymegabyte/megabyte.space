@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Globe, HardDrives, Key, ListChecks, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, Terminal, type Icon } from '@phosphor-icons/react'
+import { ArrowRight, Bell, BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Globe, HardDrives, Key, ListChecks, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, Terminal, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
@@ -48,6 +48,7 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Vectorize', blurb: 'Vector indexes for semantic search + RAG.', detail: 'Embeddings · similarity query', icon: ShareNetwork, status: 'preview', to: '/vectorize' },
   { name: 'Durable Objects', blurb: 'Stateful coordination, per-entity.', detail: 'SQLite-backed · hibernates when idle', icon: Shapes, status: 'preview', to: '/durable-objects' },
   { name: 'Email', blurb: 'Transactional email + deliverability.', detail: 'SES · bounces · reputation', icon: EnvelopeSimple, status: 'preview', to: '/email' },
+  { name: 'Notifications', blurb: 'Alerts this gadget raises.', detail: 'In-app · email · push · Slack', icon: Bell, status: 'preview', to: '/notifications' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {

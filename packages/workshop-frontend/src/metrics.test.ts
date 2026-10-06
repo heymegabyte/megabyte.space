@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { CloudflareUsageInfo } from '@gadgets/workshop-shared/api'
 import {
   METRICS,
   METRIC_META,
@@ -8,6 +9,7 @@ import {
   avgErrorRate,
   avgP95,
   formatMetric,
+  summarizeUsage,
   totalRequests,
   trendDirection,
 } from './metrics'
@@ -85,5 +87,52 @@ describe('metadata', () => {
     for (const g of SAMPLE_GADGET_METRICS) {
       for (const m of METRICS) expect(g.series[m]).toHaveLength(8)
     }
+  })
+})
+
+describe('summarizeUsage (DEPTH: live AI-usage band)', () => {
+  // Same fixture shape as /ai-gateway's deriveGatewayStatus test — the two read the SAME RPC.
+  const mk = (over: Partial<CloudflareUsageInfo>): CloudflareUsageInfo => ({
+    cloudflareLimitsEnabled: true,
+    unlimited: false,
+    dailyUsed: 0,
+    dailyLimit: 10000,
+    remaining: 10000,
+    connected: true,
+    balance: null,
+    ...over,
+  })
+
+  it('is a loading state before the RPC resolves', () => {
+    const s = summarizeUsage(null, false)
+    expect(s.state).toBe('loading')
+    expect(s.pct).toBeNull()
+  })
+  it('is unavailable when the RPC returned nothing (fail-soft)', () => {
+    expect(summarizeUsage(null, true).state).toBe('unavailable')
+  })
+  it('reports Unlimited when limits are off (names the account)', () => {
+    const s = summarizeUsage(mk({ unlimited: true, accountName: 'Acme', connected: true }), true)
+    expect(s.state).toBe('unlimited')
+    expect(s.headline).toBe('Unlimited')
+    expect(s.sub).toContain('Acme')
+    expect(s.pct).toBeNull()
+  })
+  it('reports Unlimited when the limits flow is disabled entirely', () => {
+    expect(summarizeUsage(mk({ cloudflareLimitsEnabled: false }), true).state).toBe('unlimited')
+  })
+  it('reports metered daily AI usage + a percentage', () => {
+    const s = summarizeUsage(mk({ dailyUsed: 2500, dailyLimit: 10000, remaining: 7500, accountName: 'My CF' }), true)
+    expect(s.state).toBe('metered')
+    expect(s.headline).toBe('2,500 / 10,000')
+    expect(s.sub).toContain('7,500 AI requests left today')
+    expect(s.sub).toContain('My CF')
+    expect(s.pct).toBe(25)
+  })
+  it('clamps the percentage at 100 when over the daily limit', () => {
+    expect(summarizeUsage(mk({ dailyUsed: 15000, dailyLimit: 10000, remaining: 0 }), true).pct).toBe(100)
+  })
+  it('is div-0-safe on the usage percentage', () => {
+    expect(summarizeUsage(mk({ dailyUsed: 5, dailyLimit: 0 }), true).pct).toBeNull()
   })
 })

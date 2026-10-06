@@ -6,9 +6,12 @@
  * and a gadget selector. The route is a thin view; the derived logic (aggregation, trend, formatting)
  * is pure + unit-proven in metrics.test.ts.
  *
- * DEMO-LEVEL + HONEST: SAMPLE series (clearly labeled "Preview · sample data"); the live bridge
- * (Workers Analytics Engine / a metrics pipeline) is a later slice.
+ * DEMO-LEVEL + HONEST: the per-gadget SERIES is SAMPLE ("sample series"); the live bridge (Workers
+ * Analytics Engine / a metrics pipeline) is a later slice. DEPTH (fire-205): the "AI requests today"
+ * band that anchors the series is LIVE — real getCloudflareUsage via summarizeUsage below.
  */
+
+import type { CloudflareUsageInfo } from '@gadgets/workshop-shared/api'
 
 export type MetricKind = 'requests' | 'errors' | 'latency'
 
@@ -75,6 +78,43 @@ export function trendDirection(series: number[]): 'up' | 'down' | 'flat' {
   if (last > first * 1.05) return 'up'
   if (last < first * 0.95) return 'down'
   return 'flat'
+}
+
+/**
+ * The LIVE AI-usage status that anchors the sample per-gadget series — derived from the REAL
+ * CloudflareUsageInfo (AuthenticatedApi.getCloudflareUsage, the same RPC /billing + /ai-gateway read).
+ * Metrics is about request activity, so this surfaces the ONE true activity number we have: today's AI
+ * requests against the account limit. Fail-soft: loading / unavailable / unlimited (limits off) /
+ * metered (used-of-limit, with a percentage for the bar). Pure — the DEPTH band runs entirely through
+ * this (mirrors /ai-gateway's deriveGatewayStatus; metrics-framed copy). GUARANTEED non-empty:
+ * getCloudflareUsage always resolves a real account state (unlimited or metered), never an empty
+ * placeholder (unlike the fire-202 connected-accounts case).
+ */
+export type UsageSummary = {
+  headline: string
+  sub: string
+  pct: number | null
+  state: 'loading' | 'unavailable' | 'unlimited' | 'metered'
+}
+
+export function summarizeUsage(usage: CloudflareUsageInfo | null, loaded: boolean): UsageSummary {
+  if (!loaded) return { headline: 'Loading…', sub: 'Reading your AI usage today', pct: null, state: 'loading' }
+  if (!usage) return { headline: 'Unavailable', sub: "Couldn't read AI usage right now", pct: null, state: 'unavailable' }
+  if (usage.unlimited || !usage.cloudflareLimitsEnabled) {
+    return {
+      headline: 'Unlimited',
+      sub: usage.connected && usage.accountName ? `AI limits off · ${usage.accountName}` : 'AI request limits disabled',
+      pct: null,
+      state: 'unlimited',
+    }
+  }
+  const pct = usage.dailyLimit > 0 ? Math.min(100, Math.round((usage.dailyUsed / usage.dailyLimit) * 100)) : null
+  return {
+    headline: `${usage.dailyUsed.toLocaleString('en-US')} / ${usage.dailyLimit.toLocaleString('en-US')}`,
+    sub: `${usage.remaining.toLocaleString('en-US')} AI requests left today${usage.connected && usage.accountName ? ` · ${usage.accountName}` : ''}`,
+    pct,
+    state: 'metered',
+  }
 }
 
 export const SAMPLE_GADGET_METRICS: GadgetMetric[] = [

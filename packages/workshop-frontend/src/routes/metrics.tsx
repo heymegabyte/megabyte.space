@@ -1,7 +1,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, ChartBar, ChartLineUp, Cpu, Minus } from '@phosphor-icons/react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowRight, ArrowUp, Broadcast, ChartLineUp, Cpu, Minus } from '@phosphor-icons/react'
+import type { CloudflareUsageInfo } from '@gadgets/workshop-shared/api'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { useAuthenticatedApi } from '../AuthContext'
 import {
   METRICS,
   METRIC_META,
@@ -11,6 +13,7 @@ import {
   avgErrorRate,
   avgP95,
   formatMetric,
+  summarizeUsage,
   totalRequests,
   trendDirection,
 } from '../metrics'
@@ -33,8 +36,21 @@ const TREND_ICON = { up: ArrowUp, down: ArrowDown, flat: Minus }
 function MetricsPage() {
   useDocumentTitle('Metrics')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [metric, setMetric] = useState<MetricKind>('requests')
   const [gadgetId, setGadgetId] = useState<string>('all')
+  const [usage, setUsage] = useState<CloudflareUsageInfo | null>(null)
+  const [usageLoaded, setUsageLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    // LIVE (DEPTH): the REAL account-wide daily AI usage (getCloudflareUsage) — the one true activity
+    // number. Fail-soft; always resolves a real account state (unlimited or metered), never empty.
+    authenticatedApi.getCloudflareUsage()
+      .then((u) => { if (!cancelled) { setUsage(u); setUsageLoaded(true) } })
+      .catch(() => { if (!cancelled) setUsageLoaded(true) })
+    return () => { cancelled = true }
+  }, [authenticatedApi])
+  const usageSummary = summarizeUsage(usage, usageLoaded)
 
   const selectedGadgets = useMemo(
     () => (gadgetId === 'all' ? SAMPLE_GADGET_METRICS : SAMPLE_GADGET_METRICS.filter((g) => g.id === gadgetId)),
@@ -67,13 +83,33 @@ function MetricsPage() {
           </p>
         </div>
         <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
-          <ChartBar size={13} weight="bold" className="text-kumo-brand" />
-          Preview · sample data
+          <Broadcast size={13} weight="bold" className="text-kumo-brand" />
+          Live AI usage · sample series
         </span>
       </header>
 
-      {/* Stat strip */}
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* LIVE AI usage — the REAL account-wide daily AI-request usage (getCloudflareUsage), the one true
+          activity number anchoring the sample per-gadget series below (DEPTH, fire-205). */}
+      <section aria-label="Live AI usage" className="rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          {/* brand DOT is graphical (AA-exempt); the "Live" word is a neutral token (per kumo-accent-text-not-aa). */}
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· AI requests today</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none tabular-nums text-kumo-strong">{usageSummary.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{usageSummary.sub}</p>
+        </div>
+        {usageSummary.pct !== null && (
+          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-kumo-fill" aria-hidden>
+            <div className="h-full rounded-full bg-kumo-brand transition-[width]" style={{ width: `${usageSummary.pct}%` }} />
+          </div>
+        )}
+      </section>
+
+      {/* Stat strip — sample per-gadget series */}
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {headline.map((s) => (
           <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
             <p className="text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle">{s.label}</p>

@@ -12,6 +12,7 @@ import {
   Cube,
   Database,
   Flask,
+  Globe,
   GridFour,
   Hexagon,
   House,
@@ -283,6 +284,12 @@ export default function Sidebar({
               to="/logs"
               label="Logs"
               icon={<Terminal size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/domains"
+              label="Domains"
+              icon={<Globe size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

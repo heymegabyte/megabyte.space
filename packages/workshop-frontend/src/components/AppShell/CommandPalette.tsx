@@ -14,6 +14,7 @@ import {
   Cube,
   Database,
   Flask,
+  Globe,
   GridFour,
   Lightning,
   ListChecks,
@@ -413,6 +414,13 @@ export default function CommandPalette({
         hint: 'Live runtime logs',
         icon: <Terminal size={15} />,
         run: () => navigate({ to: '/logs' }),
+      },
+      {
+        id: 'nav-domains',
+        label: 'Domains',
+        hint: 'Custom routes + DNS/SSL',
+        icon: <Globe size={15} />,
+        run: () => navigate({ to: '/domains' }),
       },
       {
         id: 'nav-context',

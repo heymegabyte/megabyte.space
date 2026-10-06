@@ -24,6 +24,7 @@ import { Route as ConnectionsRouteImport } from './routes/connections'
 import { Route as ContextRouteImport } from './routes/context'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DatabaseRouteImport } from './routes/database'
+import { Route as DomainsRouteImport } from './routes/domains'
 import { Route as ExperimentsRouteImport } from './routes/experiments'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as FormsRouteImport } from './routes/forms'
@@ -119,6 +120,11 @@ const CustomersRoute = CustomersRouteImport.update({
 const DatabaseRoute = DatabaseRouteImport.update({
   id: '/database',
   path: '/database',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DomainsRoute = DomainsRouteImport.update({
+  id: '/domains',
+  path: '/domains',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExperimentsRoute = ExperimentsRouteImport.update({
@@ -243,6 +249,7 @@ export interface FileRoutesByFullPath {
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
   '/database': typeof DatabaseRoute
+  '/domains': typeof DomainsRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/forms': typeof FormsRoute
@@ -281,6 +288,7 @@ export interface FileRoutesByTo {
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
   '/database': typeof DatabaseRoute
+  '/domains': typeof DomainsRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/forms': typeof FormsRoute
@@ -320,6 +328,7 @@ export interface FileRoutesById {
   '/context': typeof ContextRoute
   '/customers': typeof CustomersRoute
   '/database': typeof DatabaseRoute
+  '/domains': typeof DomainsRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/forms': typeof FormsRoute
@@ -360,6 +369,7 @@ export interface FileRouteTypes {
     | '/context'
     | '/customers'
     | '/database'
+    | '/domains'
     | '/experiments'
     | '/explore'
     | '/forms'
@@ -398,6 +408,7 @@ export interface FileRouteTypes {
     | '/context'
     | '/customers'
     | '/database'
+    | '/domains'
     | '/experiments'
     | '/explore'
     | '/forms'
@@ -436,6 +447,7 @@ export interface FileRouteTypes {
     | '/context'
     | '/customers'
     | '/database'
+    | '/domains'
     | '/experiments'
     | '/explore'
     | '/forms'
@@ -475,6 +487,7 @@ export interface RootRouteChildren {
   ContextRoute: typeof ContextRoute
   CustomersRoute: typeof CustomersRoute
   DatabaseRoute: typeof DatabaseRoute
+  DomainsRoute: typeof DomainsRoute
   ExperimentsRoute: typeof ExperimentsRoute
   ExploreRoute: typeof ExploreRoute
   FormsRoute: typeof FormsRoute
@@ -603,6 +616,13 @@ declare module '@tanstack/react-router' {
       path: '/database'
       fullPath: '/database'
       preLoaderRoute: typeof DatabaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/domains': {
+      id: '/domains'
+      path: '/domains'
+      fullPath: '/domains'
+      preLoaderRoute: typeof DomainsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/experiments': {
@@ -771,6 +791,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContextRoute: ContextRoute,
   CustomersRoute: CustomersRoute,
   DatabaseRoute: DatabaseRoute,
+  DomainsRoute: DomainsRoute,
   ExperimentsRoute: ExperimentsRoute,
   ExploreRoute: ExploreRoute,
   FormsRoute: FormsRoute,

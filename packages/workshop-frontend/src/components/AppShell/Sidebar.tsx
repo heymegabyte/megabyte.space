@@ -16,6 +16,7 @@ import {
   Database,
   Flask,
   FlowArrow,
+  Gauge,
   Globe,
   GridFour,
   HardDrives,
@@ -346,6 +347,12 @@ export default function Sidebar({
               to="/workflows"
               label="Workflows"
               icon={<FlowArrow size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/ai-gateway"
+              label="AI Gateway"
+              icon={<Gauge size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

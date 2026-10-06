@@ -18,6 +18,7 @@ import {
   Database,
   Flask,
   FlowArrow,
+  Gauge,
   Globe,
   GridFour,
   HardDrives,
@@ -485,6 +486,13 @@ export default function CommandPalette({
         hint: 'Durable multi-step automation',
         icon: <FlowArrow size={15} />,
         run: () => navigate({ to: '/workflows' }),
+      },
+      {
+        id: 'nav-ai-gateway',
+        label: 'AI Gateway',
+        hint: 'Cache · cost · provider routing',
+        icon: <Gauge size={15} />,
+        run: () => navigate({ to: '/ai-gateway' }),
       },
       {
         id: 'nav-context',

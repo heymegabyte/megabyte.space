@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, CurrencyDollar, Cpu, Cube, Database, FlowArrow, Globe, HardDrives, Key, ListChecks, PlugsConnected, Queue, SealCheck, Terminal, type Icon } from '@phosphor-icons/react'
+import { ArrowRight, BookOpen, CalendarDots, ChartBar, ChartLineUp, ClockCounterClockwise, CurrencyDollar, Cpu, Cube, Database, FlowArrow, Gauge, Globe, HardDrives, Key, ListChecks, PlugsConnected, Queue, SealCheck, Terminal, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
@@ -44,6 +44,7 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Queues', blurb: 'Async work the gadget enqueues.', detail: 'Cloudflare Queues · batched', icon: Queue, status: 'preview', to: '/queues' },
   { name: 'Domains', blurb: 'Custom routes this gadget serves.', detail: '*.megabyte.space + custom', icon: Globe, status: 'preview', to: '/domains' },
   { name: 'Workflows', blurb: 'Durable multi-step automation.', detail: 'Resumable pipelines · retries · gates', icon: FlowArrow, status: 'preview', to: '/workflows' },
+  { name: 'AI Gateway', blurb: 'The proxy every model call routes through.', detail: 'Cache · rate-limit · fallback · cost', icon: Gauge, status: 'preview', to: '/ai-gateway' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {

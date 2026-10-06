@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Cpu, MagnifyingGlass, SquaresFour, StackSimple, StopCircle } from '@phosphor-icons/react'
+import { useAuthenticatedApi } from '../AuthContext'
 import { useDocumentTitle } from '../useDocumentTitle'
 import {
   LIFECYCLES,
@@ -9,6 +10,7 @@ import {
   type EnvLifecycle,
   type EnvironmentItem,
   type QuotaStatus,
+  type WorkspaceSummary,
   applyStops,
   atRiskCount,
   autostopEtaMin,
@@ -20,6 +22,7 @@ import {
   peakQuotaPct,
   quotaStatus,
   storagePct,
+  summarizeWorkspaces,
   totalCostMtd,
 } from '../environments'
 
@@ -31,8 +34,11 @@ import {
  * The signature interactions: a lifecycle filter + search narrow the list (pure filterEnvironments), and
  * "Stop idle" autostops every idle env (pure applyStops — the Coder cost-governance action).
  *
- * DEMO-LEVEL + HONEST: clearly-labeled SAMPLE data; the live bridge (real provisioning + idle timers +
- * quota metering) is a later slice. Derived logic (counts, quota/budget, autostop ETA) is unit-proven.
+ * HYBRID + HONEST: the "Live workspaces" band is REAL — the user's actual gadgets (listGadgets), each of
+ * which runs in a governed environment — while the governance list below (lifecycle · quota · budget ·
+ * autostop) is SAMPLE (real provisioning + idle timers + quota metering are a later slice). Augment-not-
+ * replace so the demo stays full even with few real gadgets. Derived logic (counts, quota/budget, autostop
+ * ETA, the workspace summary) is unit-proven.
  */
 export const Route = createFileRoute('/environments')({
   component: EnvironmentsPage,
@@ -49,9 +55,20 @@ const QUOTA_FILL: Record<QuotaStatus, string> = {
 function EnvironmentsPage() {
   useDocumentTitle('Environments')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [lifecycle, setLifecycle] = useState<EnvLifecycle | 'all'>('all')
   const [query, setQuery] = useState('')
   const [stoppedIds, setStoppedIds] = useState<string[]>([])
+  const [ws, setWs] = useState<WorkspaceSummary | null>(null)
+  const [wsLoaded, setWsLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    // LIVE: the user's REAL workspaces (gadgets). Each runs in a governed environment. Fail-soft.
+    authenticatedApi.listGadgets()
+      .then((g) => { if (!cancelled) { setWs(summarizeWorkspaces(g)); setWsLoaded(true) } })
+      .catch(() => { if (!cancelled) setWsLoaded(true) })
+    return () => { cancelled = true }
+  }, [authenticatedApi])
 
   const base = useMemo(() => applyStops(SAMPLE_ENVIRONMENTS, stoppedIds), [stoppedIds])
   const counts = useMemo(() => lifecycleCounts(base), [base])
@@ -109,13 +126,43 @@ function EnvironmentsPage() {
           </button>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
             <StackSimple size={13} weight="bold" className="text-kumo-brand" />
-            Preview · sample data
+            Live workspaces · sample governance
           </span>
         </div>
       </header>
 
-      {/* Stat strip */}
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* LIVE workspaces band — REAL gadgets (listGadgets), each runs in a governed environment. Fail-soft;
+          augments the sample governance below (which stays, so the demo is full even with few real gadgets). */}
+      <section aria-label="Live workspaces" className="rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          {/* brand DOT is graphical (AA-exempt); "Live" is a neutral token (per kumo-accent-text-not-aa). */}
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· your workspaces</span>
+        </div>
+        {!wsLoaded ? (
+          <p className="mt-2 text-[13px] text-kumo-subtle">Reading your workspaces…</p>
+        ) : !ws || ws.count === 0 ? (
+          <p className="mt-2 text-[13px] text-kumo-subtle">No workspaces yet — create one from Home. Sample governance shown below.</p>
+        ) : (
+          <>
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
+              <span className="text-[22px] font-semibold leading-none tabular-nums text-kumo-strong">{ws.count}</span>
+              <span className="text-[13px] text-kumo-subtle">workspace{ws.count === 1 ? '' : 's'} · {fmtUsd(ws.totalCost)} AI spend to date</span>
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {ws.titles.slice(0, 8).map((t, i) => (
+                <span key={i} className="rounded-full border border-kumo-line bg-kumo-base px-2 py-0.5 text-[11px] font-medium text-kumo-default">{t}</span>
+              ))}
+              {ws.titles.length > 8 && <span className="px-1 text-[11px] text-kumo-inactive">+{ws.titles.length - 8} more</span>}
+            </div>
+            <p className="mt-2 text-[11px] text-kumo-inactive">Each runs in a governed environment — sample governance (quota · budget · autostop) shown below.</p>
+          </>
+        )}
+      </section>
+
+      {/* Stat strip — sample governance */}
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {headline.map((s) => (
           <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
             <p className="flex items-center gap-1.5 text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle">

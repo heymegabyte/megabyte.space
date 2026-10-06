@@ -130,6 +130,20 @@ export function fmtUsd(n: number): string {
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+/**
+ * Summarize the user's REAL workspaces (gadgets from listGadgets) into the live band: count + total AI
+ * spend-to-date + titles. Each real gadget runs in a governed environment; this is the DEPTH data point
+ * (real) above the sample governance list. Div-0/undefined-safe. Pure — unit-proven in the test.
+ */
+export type WorkspaceSummary = { count: number; totalCost: number; titles: string[] }
+export function summarizeWorkspaces(gadgets: { title: string; totalCost?: number }[]): WorkspaceSummary {
+  return {
+    count: gadgets.length,
+    totalCost: Math.round(gadgets.reduce((sum, g) => sum + (g.totalCost ?? 0), 0) * 100) / 100,
+    titles: gadgets.map((g) => g.title),
+  }
+}
+
 export const SAMPLE_ENVIRONMENTS: EnvironmentItem[] = [
   { id: 'e1', name: 'lead-scorer', template: 'node-edge', lifecycle: 'running', cpuPct: 42, memPct: 55, storageGb: 1.2, storageCapGb: 5, idleMin: 0, autostopMin: 30, costMtd: 38.4, budgetCap: 100, lastActive: 'just now' },
   { id: 'e2', name: 'churn-winback', template: 'python-ml', lifecycle: 'running', cpuPct: 88, memPct: 91, storageGb: 8.1, storageCapGb: 10, idleMin: 0, autostopMin: 30, costMtd: 142.1, budgetCap: 150, lastActive: '2m ago' },

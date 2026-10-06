@@ -14,6 +14,7 @@ import {
   peakQuotaPct,
   quotaStatus,
   storagePct,
+  summarizeWorkspaces,
   totalCostMtd,
 } from './environments'
 
@@ -187,5 +188,21 @@ describe('fmtUsd', () => {
     expect(fmtUsd(363.75)).toBe('$363.75')
     expect(fmtUsd(1240)).toBe('$1,240.00')
     expect(fmtUsd(0)).toBe('$0.00')
+  })
+})
+
+describe('summarizeWorkspaces', () => {
+  it('counts, sums cost (undefined-safe) and lists titles', () => {
+    const s = summarizeWorkspaces([
+      { title: 'lead-scorer', totalCost: 38.4 },
+      { title: 'docs-rag' }, // no cost → treated as 0
+      { title: 'invoice-parser', totalCost: 21.75 },
+    ])
+    expect(s.count).toBe(3)
+    expect(s.totalCost).toBe(60.15)
+    expect(s.titles).toEqual(['lead-scorer', 'docs-rag', 'invoice-parser'])
+  })
+  it('is zero/empty for no workspaces', () => {
+    expect(summarizeWorkspaces([])).toEqual({ count: 0, totalCost: 0, titles: [] })
   })
 })

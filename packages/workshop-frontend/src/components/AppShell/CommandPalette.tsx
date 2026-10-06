@@ -17,6 +17,7 @@ import {
   Cube,
   Database,
   Flask,
+  FlowArrow,
   Globe,
   GridFour,
   HardDrives,
@@ -477,6 +478,13 @@ export default function CommandPalette({
         hint: 'Audit trail — who changed what',
         icon: <ClockCounterClockwise size={15} />,
         run: () => navigate({ to: '/provenance' }),
+      },
+      {
+        id: 'nav-workflows',
+        label: 'Workflows',
+        hint: 'Durable multi-step automation',
+        icon: <FlowArrow size={15} />,
+        run: () => navigate({ to: '/workflows' }),
       },
       {
         id: 'nav-context',

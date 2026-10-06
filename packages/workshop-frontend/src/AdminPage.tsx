@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, Flag, Flask, Globe, HardDrives, Hexagon, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Terminal, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, Flag, Flask, FlowArrow, Globe, HardDrives, Hexagon, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Terminal, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -52,6 +52,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Metrics', blurb: 'Per-gadget requests, error rate + p95 over time.', icon: ChartBar, status: 'preview', to: '/metrics' },
   { name: 'Permissions', blurb: 'Roles × capabilities + member invites.', icon: ShieldCheck, status: 'preview', to: '/permissions' },
   { name: 'Provenance', blurb: 'An audit trail — who changed what, when.', icon: ClockCounterClockwise, status: 'preview', to: '/provenance' },
+  { name: 'Workflows', blurb: 'Durable multi-step automation with retries.', icon: FlowArrow, status: 'preview', to: '/workflows' },
 ]
 
 // The "Metrics" tab — a demo observability dashboard (sample data until the metrics pipeline lands).

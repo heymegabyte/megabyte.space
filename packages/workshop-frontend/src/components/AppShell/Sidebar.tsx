@@ -15,6 +15,7 @@ import {
   Cube,
   Database,
   Flask,
+  FlowArrow,
   Globe,
   GridFour,
   HardDrives,
@@ -339,6 +340,12 @@ export default function Sidebar({
               to="/provenance"
               label="Provenance"
               icon={<ClockCounterClockwise size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/workflows"
+              label="Workflows"
+              icon={<FlowArrow size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

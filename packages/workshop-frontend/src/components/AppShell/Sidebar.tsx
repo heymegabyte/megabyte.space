@@ -26,6 +26,7 @@ import {
   Gauge,
   Gavel,
   Globe,
+  GraduationCap,
   GridFour,
   HardDrives,
   Hexagon,
@@ -488,6 +489,12 @@ export default function Sidebar({
               to="/mcp"
               label="MCP Servers"
               icon={<Plugs size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/skills"
+              label="Agent Skills"
+              icon={<GraduationCap size={14} weight="regular" />}
               collapsed={collapsed}
             />
             {modelCatalogEnabled && (

@@ -61,6 +61,7 @@ import { Route as SandboxesRouteImport } from './routes/sandboxes'
 import { Route as SecretsRouteImport } from './routes/secrets'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as StorageRouteImport } from './routes/storage'
 import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as ToolsRouteImport } from './routes/tools'
@@ -332,6 +333,11 @@ const SignupRoute = SignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SkillsRoute = SkillsRouteImport.update({
+  id: '/skills',
+  path: '/skills',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StorageRoute = StorageRouteImport.update({
   id: '/storage',
   path: '/storage',
@@ -436,6 +442,7 @@ export interface FileRoutesByFullPath {
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
+  '/skills': typeof SkillsRoute
   '/storage': typeof StorageRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
@@ -500,6 +507,7 @@ export interface FileRoutesByTo {
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
+  '/skills': typeof SkillsRoute
   '/storage': typeof StorageRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
@@ -565,6 +573,7 @@ export interface FileRoutesById {
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
+  '/skills': typeof SkillsRoute
   '/storage': typeof StorageRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
@@ -631,6 +640,7 @@ export interface FileRouteTypes {
     | '/secrets'
     | '/signin'
     | '/signup'
+    | '/skills'
     | '/storage'
     | '/tasks'
     | '/tools'
@@ -695,6 +705,7 @@ export interface FileRouteTypes {
     | '/secrets'
     | '/signin'
     | '/signup'
+    | '/skills'
     | '/storage'
     | '/tasks'
     | '/tools'
@@ -759,6 +770,7 @@ export interface FileRouteTypes {
     | '/secrets'
     | '/signin'
     | '/signup'
+    | '/skills'
     | '/storage'
     | '/tasks'
     | '/tools'
@@ -824,6 +836,7 @@ export interface RootRouteChildren {
   SecretsRoute: typeof SecretsRoute
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
+  SkillsRoute: typeof SkillsRoute
   StorageRoute: typeof StorageRoute
   TasksRoute: typeof TasksRoute
   ToolsRoute: typeof ToolsRoute
@@ -1202,6 +1215,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/skills': {
+      id: '/skills'
+      path: '/skills'
+      fullPath: '/skills'
+      preLoaderRoute: typeof SkillsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/storage': {
       id: '/storage'
       path: '/storage'
@@ -1328,6 +1348,7 @@ const rootRouteChildren: RootRouteChildren = {
   SecretsRoute: SecretsRoute,
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,
+  SkillsRoute: SkillsRoute,
   StorageRoute: StorageRoute,
   TasksRoute: TasksRoute,
   ToolsRoute: ToolsRoute,

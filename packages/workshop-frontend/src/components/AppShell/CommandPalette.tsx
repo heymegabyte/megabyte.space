@@ -28,6 +28,7 @@ import {
   Gauge,
   Gavel,
   Globe,
+  GraduationCap,
   GridFour,
   HardDrives,
   Kanban,
@@ -605,6 +606,13 @@ export default function CommandPalette({
         hint: 'Protocol servers · tools/resources/prompts',
         icon: <Plugs size={15} />,
         run: () => navigate({ to: '/mcp' }),
+      },
+      {
+        id: 'nav-skills',
+        label: 'Agent Skills',
+        hint: 'Reusable agent capabilities',
+        icon: <GraduationCap size={15} />,
+        run: () => navigate({ to: '/skills' }),
       },
       {
         id: 'nav-knowledge',

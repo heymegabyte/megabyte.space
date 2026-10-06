@@ -51,6 +51,7 @@ import {
   Tray,
   User,
   UsersThree,
+  VideoCamera,
   Wrench,
 } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
@@ -579,6 +580,13 @@ export default function CommandPalette({
         hint: 'External Postgres/MySQL · pooled + cached',
         icon: <Lightning size={15} />,
         run: () => navigate({ to: '/hyperdrive' }),
+      },
+      {
+        id: 'nav-realtime',
+        label: 'Realtime',
+        hint: 'WebRTC SFU · live audio/video rooms',
+        icon: <VideoCamera size={15} />,
+        run: () => navigate({ to: '/realtime' }),
       },
       {
         id: 'nav-context',

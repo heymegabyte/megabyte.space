@@ -48,6 +48,7 @@ import {
   Terminal,
   Tray,
   UsersThree,
+  VideoCamera,
   Wrench,
 } from '@phosphor-icons/react'
 import { useSiteName } from '../../ServerConfigContext'
@@ -412,6 +413,12 @@ export default function Sidebar({
               to="/durable-objects"
               label="Durable Objects"
               icon={<Shapes size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/realtime"
+              label="Realtime"
+              icon={<VideoCamera size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

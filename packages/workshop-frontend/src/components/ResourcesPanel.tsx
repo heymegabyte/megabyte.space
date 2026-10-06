@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Bell, Binoculars, BookOpen, Brain, Broadcast, CalendarDots, Cards, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
+import { ArrowRight, Bell, Binoculars, BookOpen, Brain, Broadcast, CalendarDots, Cards, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, CloudArrowDown, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp' | '/research' | '/knowledge' | '/skills' | '/artifacts'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp' | '/research' | '/knowledge' | '/skills' | '/artifacts' | '/sources'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
@@ -63,6 +63,7 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Research', blurb: 'Parallel research runs, synthesized to findings.', detail: 'Decompose · parallel sources · synthesize', icon: Binoculars, status: 'preview', to: '/research' },
   { name: 'Agent Skills', blurb: 'Reusable capabilities your agents apply.', detail: 'Invocations · success rate · per category', icon: GraduationCap, status: 'preview', to: '/skills' },
   { name: 'Artifacts', blurb: 'Generated outputs with explorable variants.', detail: 'Variants · types · inspect & download', icon: Cards, status: 'preview', to: '/artifacts' },
+  { name: 'Sources', blurb: 'The connectors your knowledge syncs from.', detail: 'Ingest health · cadence · records', icon: CloudArrowDown, status: 'preview', to: '/sources' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {

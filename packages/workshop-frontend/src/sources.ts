@@ -1,0 +1,102 @@
+/**
+ * Sources data model + pure helpers (a NEW Resources panel). Sources are a first-class NORTH-STAR primitive
+ * (the primitive list "Knowledge · Sources · Artifacts" + a searchable resource type in #26). This is the
+ * SYNC-CONNECTOR manifest behind the knowledge layer: the external systems the OS continuously pulls from
+ * (Notion / GitHub / Zendesk / Drive / PostHog / crawls), each with its ingest HEALTH, sync FREQUENCY,
+ * records synced + last-sync time. DISTINCT from /connections (the OAuth ACCOUNT grants — the auth layer)
+ * and /knowledge (the synced ENTRIES — the content): this is the ingest-PIPELINE view, one row per connector
+ * with sync-ops status. The route is a thin view; the derived logic (counts, filtering, totals, the
+ * sync-now action) is pure + unit-proven in sources.test.ts.
+ *
+ * DEMO-LEVEL + HONEST: SAMPLE sources ("Preview · sample data"); the live binding (the account's real synced
+ * connectors + ingest metrics) is a later slice.
+ */
+
+export type SourceKind = 'docs' | 'code' | 'support' | 'analytics' | 'crawl'
+export const KIND_META: Record<SourceKind, { label: string; dot: string }> = {
+  // Accent on the DOT (graphical); labels render in neutral text (AA both themes).
+  docs: { label: 'Docs', dot: 'bg-kumo-brand' },
+  code: { label: 'Code', dot: 'bg-kumo-success' },
+  support: { label: 'Support', dot: 'bg-kumo-warning' },
+  analytics: { label: 'Analytics', dot: 'bg-kumo-inactive' },
+  crawl: { label: 'Crawl', dot: 'bg-kumo-brand' },
+}
+export const KINDS: SourceKind[] = ['docs', 'code', 'support', 'analytics', 'crawl']
+
+export type SourceStatus = 'healthy' | 'syncing' | 'degraded' | 'failed'
+export const STATUS_META: Record<SourceStatus, { label: string; dot: string }> = {
+  healthy: { label: 'Healthy', dot: 'bg-kumo-success' },
+  syncing: { label: 'Syncing', dot: 'bg-kumo-brand' },
+  degraded: { label: 'Degraded', dot: 'bg-kumo-warning' },
+  failed: { label: 'Failed', dot: 'bg-kumo-danger' },
+}
+
+export type Source = {
+  id: string
+  name: string
+  kind: SourceKind
+  status: SourceStatus
+  records: number // how many docs/records this connector has synced
+  lastSync: string
+  frequency: 'Realtime' | 'Hourly' | 'Daily' | 'Manual'
+}
+
+/** Count sources by kind (per-kind filter counts). Pure. */
+export function kindCounts(sources: Source[]): Record<SourceKind, number> {
+  const c: Record<SourceKind, number> = { docs: 0, code: 0, support: 0, analytics: 0, crawl: 0 }
+  for (const s of sources) c[s.kind]++
+  return c
+}
+
+/** Count sources by status (stat strip: healthy / syncing). Pure. */
+export function statusCounts(sources: Source[]): Record<SourceStatus, number> {
+  const c: Record<SourceStatus, number> = { healthy: 0, syncing: 0, degraded: 0, failed: 0 }
+  for (const s of sources) c[s.status]++
+  return c
+}
+
+/**
+ * Filter by kind ('all' = no kind filter) + a free-text query (case-insensitive over name + kind). Order
+ * preserved. Pure — the interactive list runs entirely through this.
+ */
+export function filterSources(sources: Source[], kind: SourceKind | 'all', query: string): Source[] {
+  const q = query.trim().toLowerCase()
+  return sources.filter((s) => {
+    if (kind !== 'all' && s.kind !== kind) return false
+    if (!q) return true
+    return `${s.name} ${s.kind}`.toLowerCase().includes(q)
+  })
+}
+
+/** Total records synced across all sources (stat strip). Pure. */
+export function totalRecords(sources: Source[]): number {
+  return sources.reduce((sum, s) => sum + s.records, 0)
+}
+
+/**
+ * Apply a sync-now: any NON-syncing source whose id is in `ids` transitions to 'syncing' with lastSync
+ * reset to "just now". Already-syncing sources are untouched. Pure — the per-source "Sync now" button runs
+ * through this (mirrors /knowledge Resync + /sandboxes Kill).
+ */
+export function applySyncNow(sources: Source[], ids: string[]): Source[] {
+  const sync = new Set(ids)
+  return sources.map((s) =>
+    sync.has(s.id) && s.status !== 'syncing' ? { ...s, status: 'syncing' as SourceStatus, lastSync: 'just now' } : s,
+  )
+}
+
+/** Compact count: 760 → "760" · 19_350 → "19.4k". Pure. */
+export function fmtCount(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`
+}
+
+export const SAMPLE_SOURCES: Source[] = [
+  { id: 'src1', name: 'Notion', kind: 'docs', status: 'healthy', records: 1240, lastSync: '2h ago', frequency: 'Hourly' },
+  { id: 'src2', name: 'GitHub', kind: 'code', status: 'healthy', records: 890, lastSync: '15m ago', frequency: 'Realtime' },
+  { id: 'src3', name: 'Zendesk', kind: 'support', status: 'healthy', records: 3200, lastSync: '1h ago', frequency: 'Hourly' },
+  { id: 'src4', name: 'Google Drive', kind: 'docs', status: 'degraded', records: 540, lastSync: '8h ago', frequency: 'Daily' },
+  { id: 'src5', name: 'PostHog', kind: 'analytics', status: 'healthy', records: 12400, lastSync: '30m ago', frequency: 'Hourly' },
+  { id: 'src6', name: 'Sitemap Crawl', kind: 'crawl', status: 'syncing', records: 320, lastSync: 'just now', frequency: 'Daily' },
+  { id: 'src7', name: 'Slack', kind: 'docs', status: 'failed', records: 0, lastSync: '1d ago', frequency: 'Realtime' },
+  { id: 'src8', name: 'Confluence', kind: 'docs', status: 'healthy', records: 760, lastSync: '3h ago', frequency: 'Daily' },
+]

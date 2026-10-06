@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -72,6 +72,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Research', blurb: 'Parallel research runs — decompose, gather sources, synthesize findings.', icon: Binoculars, status: 'preview', to: '/research' },
   { name: 'Agent Skills', blurb: 'The reusable-skill registry — invocations, success rate, per category.', icon: GraduationCap, status: 'preview', to: '/skills' },
   { name: 'Artifacts', blurb: 'The explorable artifact canvas — generated outputs with candidate variants.', icon: Cards, status: 'preview', to: '/artifacts' },
+  { name: 'Sources', blurb: 'The sync-connector manifest — ingest health, cadence + records per source.', icon: CloudArrowDown, status: 'preview', to: '/sources' },
 ]
 
 // The "Metrics" tab — a demo observability dashboard (sample data until the metrics pipeline lands).

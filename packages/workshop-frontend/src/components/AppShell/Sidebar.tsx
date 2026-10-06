@@ -16,6 +16,7 @@ import {
   ChartScatter,
   ClipboardText,
   ClockCounterClockwise,
+  CloudArrowDown,
   Code,
   Compass,
   Cpu,
@@ -478,6 +479,12 @@ export default function Sidebar({
               to="/knowledge"
               label="Knowledge"
               icon={<Brain size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/sources"
+              label="Sources"
+              icon={<CloudArrowDown size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

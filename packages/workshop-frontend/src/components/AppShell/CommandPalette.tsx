@@ -18,6 +18,7 @@ import {
   CircleHalf,
   ClipboardText,
   ClockCounterClockwise,
+  CloudArrowDown,
   Code,
   Compass,
   Cpu,
@@ -628,6 +629,13 @@ export default function CommandPalette({
         hint: 'Live synced knowledge layer',
         icon: <Brain size={15} />,
         run: () => navigate({ to: '/knowledge' }),
+      },
+      {
+        id: 'nav-sources',
+        label: 'Sources',
+        hint: 'Sync-connector manifest',
+        icon: <CloudArrowDown size={15} />,
+        run: () => navigate({ to: '/sources' }),
       },
       {
         id: 'nav-context',

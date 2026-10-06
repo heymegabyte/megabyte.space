@@ -8,6 +8,7 @@ import {
   fmtCount,
   kindCounts,
   statusCounts,
+  summarizeConnectedSources,
   totalRecords,
 } from './sources'
 
@@ -103,5 +104,31 @@ describe('fmtCount', () => {
   it('formats thousands vs small counts', () => {
     expect(fmtCount(760)).toBe('760')
     expect(fmtCount(19350)).toBe('19.4k')
+  })
+})
+
+describe('summarizeConnectedSources (the live DEPTH band)', () => {
+  it('is loading before the RPC resolves', () => {
+    expect(summarizeConnectedSources(null, false)).toEqual({ headline: 'Loading…', sub: 'Reading your connected accounts', state: 'loading' })
+  })
+  it('is unavailable when the RPC failed (null, loaded)', () => {
+    expect(summarizeConnectedSources(null, true).state).toBe('unavailable')
+  })
+  it('is empty when no accounts are connected', () => {
+    const s = summarizeConnectedSources([], true)
+    expect(s.state).toBe('empty')
+    expect(s.headline).toBe('No live sources yet')
+  })
+  it('counts + lists the connected accounts', () => {
+    const s = summarizeConnectedSources([{ label: 'GitHub' }, { label: 'Google' }], true)
+    expect(s.state).toBe('connected')
+    expect(s.headline).toBe('2 connected')
+    expect(s.sub).toBe('GitHub · Google')
+  })
+  it('caps the shown labels at 4 with a "+N more" suffix', () => {
+    const accounts = ['A', 'B', 'C', 'D', 'E', 'F'].map((label) => ({ label }))
+    const s = summarizeConnectedSources(accounts, true)
+    expect(s.headline).toBe('6 connected')
+    expect(s.sub).toBe('A · B · C · D +2 more')
   })
 })

@@ -90,6 +90,31 @@ export function fmtCount(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`
 }
 
+/** A minimal connected-account shape — only what the live band reads (from listConnectedAccounts). */
+export type ConnectedSourceLike = { label: string }
+
+export type ConnectedSourcesSummary = {
+  headline: string
+  sub: string
+  state: 'loading' | 'unavailable' | 'empty' | 'connected'
+}
+
+/**
+ * Summarize the REAL connected accounts (from AuthenticatedApi.listConnectedAccounts) into the live band: a
+ * count headline + the account labels. Fail-soft: loading (not yet resolved) / unavailable (null, the RPC
+ * failed) / empty (none connected) / connected (N + labels). Pure — the DEPTH band runs entirely through this
+ * (same shape as /ai-gateway's deriveGatewayStatus); the sample sync status below the band stays sample.
+ */
+export function summarizeConnectedSources(accounts: ConnectedSourceLike[] | null, loaded: boolean): ConnectedSourcesSummary {
+  if (!loaded) return { headline: 'Loading…', sub: 'Reading your connected accounts', state: 'loading' }
+  if (!accounts) return { headline: 'Unavailable', sub: 'Could not read connected accounts right now', state: 'unavailable' }
+  if (accounts.length === 0) return { headline: 'No live sources yet', sub: 'Connect an account to start syncing knowledge', state: 'empty' }
+  const labels = accounts.map((a) => a.label).filter(Boolean)
+  const shown = labels.slice(0, 4).join(' · ')
+  const extra = labels.length > 4 ? ` +${labels.length - 4} more` : ''
+  return { headline: `${accounts.length} connected`, sub: `${shown}${extra}` || 'Connected accounts', state: 'connected' }
+}
+
 export const SAMPLE_SOURCES: Source[] = [
   { id: 'src1', name: 'Notion', kind: 'docs', status: 'healthy', records: 1240, lastSync: '2h ago', frequency: 'Hourly' },
   { id: 'src2', name: 'GitHub', kind: 'code', status: 'healthy', records: 890, lastSync: '15m ago', frequency: 'Realtime' },

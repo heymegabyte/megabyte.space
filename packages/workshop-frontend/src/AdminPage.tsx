@@ -51,7 +51,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Compute', blurb: 'The Workers runtime — invocations, CPU + errors.', icon: Cpu, status: 'preview', to: '/compute' },
   { name: 'Metrics', blurb: 'Per-gadget requests, error rate + p95 over time.', icon: ChartBar, status: 'preview', to: '/metrics' },
   { name: 'Permissions', blurb: 'Roles × capabilities + member invites.', icon: ShieldCheck, status: 'preview', to: '/permissions' },
-  { name: 'Provenance', blurb: 'An audit trail of every change.', icon: ClockCounterClockwise, status: 'soon' },
+  { name: 'Provenance', blurb: 'An audit trail — who changed what, when.', icon: ClockCounterClockwise, status: 'preview', to: '/provenance' },
 ]
 
 // The "Metrics" tab — a demo observability dashboard (sample data until the metrics pipeline lands).

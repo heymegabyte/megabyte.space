@@ -11,6 +11,7 @@ import {
   ChartLineUp,
   CircleHalf,
   ClipboardText,
+  ClockCounterClockwise,
   Compass,
   Cpu,
   Cube,
@@ -469,6 +470,13 @@ export default function CommandPalette({
         hint: 'Roles, members + capabilities',
         icon: <ShieldCheck size={15} />,
         run: () => navigate({ to: '/permissions' }),
+      },
+      {
+        id: 'nav-provenance',
+        label: 'Provenance',
+        hint: 'Audit trail — who changed what',
+        icon: <ClockCounterClockwise size={15} />,
+        run: () => navigate({ to: '/provenance' }),
       },
       {
         id: 'nav-context',

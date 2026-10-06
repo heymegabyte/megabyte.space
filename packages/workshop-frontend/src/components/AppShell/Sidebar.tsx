@@ -9,6 +9,7 @@ import {
   ChartBar,
   ChartLineUp,
   ClipboardText,
+  ClockCounterClockwise,
   Compass,
   Cpu,
   Cube,
@@ -332,6 +333,12 @@ export default function Sidebar({
               to="/permissions"
               label="Permissions"
               icon={<ShieldCheck size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/provenance"
+              label="Provenance"
+              icon={<ClockCounterClockwise size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

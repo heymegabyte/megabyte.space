@@ -39,6 +39,7 @@ import { Route as ModelsRouteImport } from './routes/models'
 import { Route as OutputsRouteImport } from './routes/outputs'
 import { Route as PermissionsRouteImport } from './routes/permissions'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ProvenanceRouteImport } from './routes/provenance'
 import { Route as ProvidersRouteImport } from './routes/providers'
 import { Route as PulseRouteImport } from './routes/pulse'
 import { Route as QueuesRouteImport } from './routes/queues'
@@ -203,6 +204,11 @@ const ProfileRoute = ProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProvenanceRoute = ProvenanceRouteImport.update({
+  id: '/provenance',
+  path: '/provenance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProvidersRoute = ProvidersRouteImport.update({
   id: '/providers',
   path: '/providers',
@@ -300,6 +306,7 @@ export interface FileRoutesByFullPath {
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
+  '/provenance': typeof ProvenanceRoute
   '/providers': typeof ProvidersRoute
   '/pulse': typeof PulseRoute
   '/queues': typeof QueuesRoute
@@ -345,6 +352,7 @@ export interface FileRoutesByTo {
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
+  '/provenance': typeof ProvenanceRoute
   '/providers': typeof ProvidersRoute
   '/pulse': typeof PulseRoute
   '/queues': typeof QueuesRoute
@@ -391,6 +399,7 @@ export interface FileRoutesById {
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
+  '/provenance': typeof ProvenanceRoute
   '/providers': typeof ProvidersRoute
   '/pulse': typeof PulseRoute
   '/queues': typeof QueuesRoute
@@ -438,6 +447,7 @@ export interface FileRouteTypes {
     | '/outputs'
     | '/permissions'
     | '/profile'
+    | '/provenance'
     | '/providers'
     | '/pulse'
     | '/queues'
@@ -483,6 +493,7 @@ export interface FileRouteTypes {
     | '/outputs'
     | '/permissions'
     | '/profile'
+    | '/provenance'
     | '/providers'
     | '/pulse'
     | '/queues'
@@ -528,6 +539,7 @@ export interface FileRouteTypes {
     | '/outputs'
     | '/permissions'
     | '/profile'
+    | '/provenance'
     | '/providers'
     | '/pulse'
     | '/queues'
@@ -574,6 +586,7 @@ export interface RootRouteChildren {
   OutputsRoute: typeof OutputsRoute
   PermissionsRoute: typeof PermissionsRoute
   ProfileRoute: typeof ProfileRoute
+  ProvenanceRoute: typeof ProvenanceRoute
   ProvidersRoute: typeof ProvidersRoute
   PulseRoute: typeof PulseRoute
   QueuesRoute: typeof QueuesRoute
@@ -801,6 +814,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/provenance': {
+      id: '/provenance'
+      path: '/provenance'
+      fullPath: '/provenance'
+      preLoaderRoute: typeof ProvenanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/providers': {
       id: '/providers'
       path: '/providers'
@@ -926,6 +946,7 @@ const rootRouteChildren: RootRouteChildren = {
   OutputsRoute: OutputsRoute,
   PermissionsRoute: PermissionsRoute,
   ProfileRoute: ProfileRoute,
+  ProvenanceRoute: ProvenanceRoute,
   ProvidersRoute: ProvidersRoute,
   PulseRoute: PulseRoute,
   QueuesRoute: QueuesRoute,

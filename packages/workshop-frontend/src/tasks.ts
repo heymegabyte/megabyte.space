@@ -110,6 +110,35 @@ export function fmtUsd(n: number): string {
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+// DEPTH: the live "results" band. A task's whole point is to PRODUCE something, and the user's real
+// outputs (AuthenticatedApi.listOutputs) are exactly those produced results — so surfacing them above
+// the sample run-history deepens the "Succeeded" count with real data (augment-not-replace). Distinct
+// from /outputs (the full output BROWSER): here it's a proof-of-work band on the job tracker. Minimal
+// shape mirrors compute.ts GadgetLike so the route maps the RPC result to it.
+export type OutputLike = { title: string; workspaceTitle: string }
+export type TaskResultsSummary = {
+  headline: string
+  sub: string
+  state: 'loading' | 'unavailable' | 'empty' | 'active'
+}
+
+/**
+ * Summarize the user's real outputs into the live "results" band. Mirrors compute.ts
+ * summarizeComputeWorkers / permissions.ts summarizeAccess. Fail-soft: loading while the fetch is in
+ * flight, unavailable if it failed (outputs === null), empty if the index has nothing yet, else the
+ * count + up-to-4 titles. Honest for every account — a fresh workspace simply reads "empty". Pure.
+ */
+export function summarizeTaskResults(outputs: OutputLike[] | null, loaded: boolean): TaskResultsSummary {
+  if (!loaded) return { headline: 'Checking your results…', sub: 'Reading the outputs your work has produced', state: 'loading' }
+  if (!outputs) return { headline: 'Results unavailable', sub: 'Could not read your outputs right now', state: 'unavailable' }
+  if (outputs.length === 0) return { headline: 'No results produced yet', sub: 'Finished work shows up here as outputs you can open', state: 'empty' }
+  const titles = outputs.map((o) => o.title || o.workspaceTitle).filter(Boolean)
+  const shown = titles.slice(0, 4).join(' · ')
+  const extra = titles.length > 4 ? ` +${titles.length - 4} more` : ''
+  const noun = outputs.length === 1 ? 'result' : 'results'
+  return { headline: `${outputs.length} ${noun} produced`, sub: `${shown}${extra}` || 'Outputs your work has produced', state: 'active' }
+}
+
 export const SAMPLE_TASKS: TaskItem[] = [
   { id: 't1', title: 'Score 1,240 inbound leads', type: 'agent', status: 'running', owner: 'Lead Agent', durationMs: 132000, cost: 0.42, steps: '3/5' },
   { id: 't2', title: 'Churn-winback sequence', type: 'workflow', status: 'running', owner: 'Retention Automation', durationMs: 840000, cost: 1.1, steps: '2/4' },

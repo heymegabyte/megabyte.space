@@ -1,13 +1,15 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowClockwise, ArrowRight, Gavel, Kanban, ListChecks, MagnifyingGlass } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { useAuthenticatedApi } from '../AuthContext'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
   STATUSES,
   STATUS_META,
   SAMPLE_TASKS,
   TYPE_LABEL,
+  type OutputLike,
   type TaskItem,
   type TaskStatus,
   applyRetry,
@@ -17,6 +19,7 @@ import {
   fmtUsd,
   statusCounts,
   successRate,
+  summarizeTaskResults,
   totalCost,
 } from '../tasks'
 
@@ -38,9 +41,36 @@ export const Route = createFileRoute('/tasks')({
 function TasksPage() {
   useDocumentTitle('Tasks')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [status, setStatus] = useState<TaskStatus | 'all'>('all')
   const [query, setQuery] = useState('')
   const [retried, setRetried] = useState<string[]>([])
+
+  // DEPTH: the live "results" band — the user's REAL outputs (listOutputs) are the concrete results of
+  // completed work, deepening the sample "Succeeded" count below (augment-not-replace). Fail-soft and
+  // SILENT on error (no console.error — the surface's 0-console-errors gate must hold). Pure summary
+  // (summarizeTaskResults, unit-proven). One snapshot call — this is a count band, not the /outputs browser.
+  const [liveOutputs, setLiveOutputs] = useState<OutputLike[] | null>(null)
+  const [outputsLoaded, setOutputsLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    authenticatedApi
+      .listOutputs()
+      .then((r) => {
+        if (!cancelled) {
+          setLiveOutputs(r.outputs.map((o) => ({ title: o.title, workspaceTitle: o.workspaceTitle })))
+          setOutputsLoaded(true)
+        }
+      })
+      .catch(() => {
+        // Fail-soft + SILENT: the sample tracker stays fully usable; the band just reads "unavailable".
+        if (!cancelled) setOutputsLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+  const liveResults = summarizeTaskResults(liveOutputs, outputsLoaded)
 
   const items = useMemo(() => applyRetry(SAMPLE_TASKS, retried), [retried])
   const counts = useMemo(() => statusCounts(items), [items])
@@ -101,10 +131,25 @@ function TasksPage() {
           </button>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
             <Kanban size={13} weight="bold" className="text-kumo-brand" />
-            Preview · sample data
+            Live results · sample runs
           </span>
         </div>
       </header>
+
+      {/* DEPTH: the LIVE band — the user's REAL outputs (listOutputs), the concrete results of completed
+          work, deepening the sample "Succeeded" count below (augment-not-replace). AA-safe: the brand dot is
+          graphical; "Live" is a neutral high-contrast token (per the kumo-accent-text-not-aa lesson). */}
+      <section aria-label="Live results" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· results your work has produced · sample run history below</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{liveResults.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{liveResults.sub}</p>
+        </div>
+      </section>
 
       {/* Stat strip */}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   SAMPLE_TASKS,
   STATUSES,
+  type OutputLike,
   type TaskItem,
   applyRetry,
   failedIds,
@@ -10,6 +11,7 @@ import {
   fmtUsd,
   statusCounts,
   successRate,
+  summarizeTaskResults,
   totalCost,
 } from './tasks'
 
@@ -131,5 +133,47 @@ describe('fmtUsd', () => {
     expect(fmtUsd(2.97)).toBe('$2.97')
     expect(fmtUsd(1240)).toBe('$1,240.00')
     expect(fmtUsd(0)).toBe('$0.00')
+  })
+})
+
+describe('summarizeTaskResults (DEPTH: the live "results" band)', () => {
+  const out = (title: string, workspaceTitle = 'ws'): OutputLike => ({ title, workspaceTitle })
+
+  it('is loading until the fetch resolves', () => {
+    const s = summarizeTaskResults(null, false)
+    expect(s.state).toBe('loading')
+    expect(s.headline).toMatch(/checking/i)
+  })
+  it('is unavailable when the fetch failed (outputs === null but loaded)', () => {
+    const s = summarizeTaskResults(null, true)
+    expect(s.state).toBe('unavailable')
+    expect(s.headline).toMatch(/unavailable/i)
+  })
+  it('is empty (honest) when the index has nothing yet', () => {
+    const s = summarizeTaskResults([], true)
+    expect(s.state).toBe('empty')
+    expect(s.headline).toMatch(/no results/i)
+  })
+  it('counts produced results + lists up to 4 titles', () => {
+    const s = summarizeTaskResults([out('Board summary'), out('Pricing page'), out('Lead report')], true)
+    expect(s.state).toBe('active')
+    expect(s.headline).toBe('3 results produced')
+    expect(s.sub).toBe('Board summary · Pricing page · Lead report')
+  })
+  it('caps the title list at 4 and appends "+N more"', () => {
+    const s = summarizeTaskResults([out('a'), out('b'), out('c'), out('d'), out('e'), out('f')], true)
+    expect(s.sub).toBe('a · b · c · d +2 more')
+  })
+  it('uses the singular noun for exactly one result', () => {
+    expect(summarizeTaskResults([out('only')], true).headline).toBe('1 result produced')
+  })
+  it('falls back to the workspace title when an output title is blank', () => {
+    expect(summarizeTaskResults([out('', 'My workspace')], true).sub).toBe('My workspace')
+  })
+  it('stays active with a default sub when a produced output has no title at all', () => {
+    const s = summarizeTaskResults([{ title: '', workspaceTitle: '' }], true)
+    expect(s.state).toBe('active')
+    expect(s.headline).toBe('1 result produced')
+    expect(s.sub).toBe('Outputs your work has produced')
   })
 })

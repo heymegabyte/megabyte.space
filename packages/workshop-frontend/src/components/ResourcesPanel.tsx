@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Bell, BookOpen, Broadcast, CalendarDots, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, HardDrives, Kanban, Key, Lightning, ListChecks, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
+import { ArrowRight, Bell, BookOpen, Broadcast, CalendarDots, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, HardDrives, Kanban, Key, Lightning, ListChecks, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
@@ -39,6 +39,7 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Hyperdrive', blurb: 'External Postgres/MySQL, pooled + cached.', detail: 'Edge connection pool · query cache', icon: Lightning, status: 'preview', to: '/hyperdrive' },
   { name: 'Secrets', blurb: 'Encrypted environment variables.', detail: 'Values never shown — set & rotate', icon: Key, status: 'preview', to: '/secrets' },
   { name: 'Compute', blurb: 'The edge runtime that runs the gadget.', detail: 'Cloudflare Workers · global', icon: Cpu, status: 'preview', to: '/compute' },
+  { name: 'Sandboxes', blurb: 'Isolated code execution for agents.', detail: 'Run generated code · CPU/mem metered', icon: Code, status: 'preview', to: '/sandboxes' },
   { name: 'Environments', blurb: 'Governed workspace — lifecycle, quota + budget.', detail: 'Autostop idle · per-workspace quota + cap', icon: StackSimple, status: 'preview', to: '/environments' },
   { name: 'Logs', blurb: 'Live runtime logs + console output.', detail: 'Streamed per run', icon: Terminal, status: 'preview', to: '/logs' },
   { name: 'Deployments', blurb: 'Version history with instant rollback.', detail: 'Every publish is versioned', icon: ClockCounterClockwise, status: 'preview', to: '/releases' },

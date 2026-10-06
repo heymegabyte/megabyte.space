@@ -15,6 +15,7 @@ import {
   CircleHalf,
   ClipboardText,
   ClockCounterClockwise,
+  Code,
   Compass,
   Cpu,
   Cube,
@@ -587,6 +588,13 @@ export default function CommandPalette({
         hint: 'WebRTC SFU · live audio/video rooms',
         icon: <VideoCamera size={15} />,
         run: () => navigate({ to: '/realtime' }),
+      },
+      {
+        id: 'nav-sandboxes',
+        label: 'Sandboxes',
+        hint: 'Isolated code execution · T3',
+        icon: <Code size={15} />,
+        run: () => navigate({ to: '/sandboxes' }),
       },
       {
         id: 'nav-context',

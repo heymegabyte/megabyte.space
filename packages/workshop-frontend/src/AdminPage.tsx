@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, HardDrives, Hexagon, Kanban, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, Bell, BookOpen, Broadcast, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, HardDrives, Hexagon, Kanban, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -62,6 +62,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Approvals', blurb: 'Human sign-off queue — destructive, financial + public actions.', icon: Gavel, status: 'preview', to: '/approvals' },
   { name: 'Tasks', blurb: 'Unified work tracker — running, failed + cost, with retry.', icon: Kanban, status: 'preview', to: '/tasks' },
   { name: 'Tools', blurb: 'Capability registry — built-in, connection + MCP tools agents call.', icon: Wrench, status: 'preview', to: '/tools' },
+  { name: 'Presence', blurb: 'Who + what is active right now — people, agents, sessions, devices.', icon: Broadcast, status: 'preview', to: '/presence' },
 ]
 
 // The "Metrics" tab — a demo observability dashboard (sample data until the metrics pipeline lands).

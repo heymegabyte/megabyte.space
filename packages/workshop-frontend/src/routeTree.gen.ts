@@ -44,6 +44,7 @@ import { Route as ModelsRouteImport } from './routes/models'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OutputsRouteImport } from './routes/outputs'
 import { Route as PermissionsRouteImport } from './routes/permissions'
+import { Route as PresenceRouteImport } from './routes/presence'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProvenanceRouteImport } from './routes/provenance'
 import { Route as ProvidersRouteImport } from './routes/providers'
@@ -239,6 +240,11 @@ const PermissionsRoute = PermissionsRouteImport.update({
   path: '/permissions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PresenceRoute = PresenceRouteImport.update({
+  id: '/presence',
+  path: '/presence',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -371,6 +377,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof NotificationsRoute
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
+  '/presence': typeof PresenceRoute
   '/profile': typeof ProfileRoute
   '/provenance': typeof ProvenanceRoute
   '/providers': typeof ProvidersRoute
@@ -427,6 +434,7 @@ export interface FileRoutesByTo {
   '/notifications': typeof NotificationsRoute
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
+  '/presence': typeof PresenceRoute
   '/profile': typeof ProfileRoute
   '/provenance': typeof ProvenanceRoute
   '/providers': typeof ProvidersRoute
@@ -484,6 +492,7 @@ export interface FileRoutesById {
   '/notifications': typeof NotificationsRoute
   '/outputs': typeof OutputsRoute
   '/permissions': typeof PermissionsRoute
+  '/presence': typeof PresenceRoute
   '/profile': typeof ProfileRoute
   '/provenance': typeof ProvenanceRoute
   '/providers': typeof ProvidersRoute
@@ -542,6 +551,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/outputs'
     | '/permissions'
+    | '/presence'
     | '/profile'
     | '/provenance'
     | '/providers'
@@ -598,6 +608,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/outputs'
     | '/permissions'
+    | '/presence'
     | '/profile'
     | '/provenance'
     | '/providers'
@@ -654,6 +665,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/outputs'
     | '/permissions'
+    | '/presence'
     | '/profile'
     | '/provenance'
     | '/providers'
@@ -711,6 +723,7 @@ export interface RootRouteChildren {
   NotificationsRoute: typeof NotificationsRoute
   OutputsRoute: typeof OutputsRoute
   PermissionsRoute: typeof PermissionsRoute
+  PresenceRoute: typeof PresenceRoute
   ProfileRoute: typeof ProfileRoute
   ProvenanceRoute: typeof ProvenanceRoute
   ProvidersRoute: typeof ProvidersRoute
@@ -979,6 +992,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PermissionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/presence': {
+      id: '/presence'
+      path: '/presence'
+      fullPath: '/presence'
+      preLoaderRoute: typeof PresenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -1151,6 +1171,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotificationsRoute: NotificationsRoute,
   OutputsRoute: OutputsRoute,
   PermissionsRoute: PermissionsRoute,
+  PresenceRoute: PresenceRoute,
   ProfileRoute: ProfileRoute,
   ProvenanceRoute: ProvenanceRoute,
   ProvidersRoute: ProvidersRoute,

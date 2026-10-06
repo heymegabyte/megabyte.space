@@ -5,6 +5,7 @@ import {
   Bell,
   Blueprint,
   BookOpen,
+  Broadcast,
   Browser,
   CalendarCheck,
   ChartBar,
@@ -210,6 +211,12 @@ export default function Sidebar({
               to="/tasks"
               label="Tasks"
               icon={<Kanban size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/presence"
+              label="Presence"
+              icon={<Broadcast size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

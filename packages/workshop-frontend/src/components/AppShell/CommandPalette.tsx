@@ -6,6 +6,7 @@ import {
   Bell,
   Blueprint,
   BookOpen,
+  Broadcast,
   Browser,
   CalendarCheck,
   ChartBar,
@@ -556,6 +557,13 @@ export default function CommandPalette({
         hint: 'Capability registry · built-in, connection + MCP',
         icon: <Wrench size={15} />,
         run: () => navigate({ to: '/tools' }),
+      },
+      {
+        id: 'nav-presence',
+        label: 'Presence',
+        hint: 'Who + what is active right now',
+        icon: <Broadcast size={15} />,
+        run: () => navigate({ to: '/presence' }),
       },
       {
         id: 'nav-context',

@@ -574,6 +574,13 @@ export default function CommandPalette({
         run: () => navigate({ to: '/analytics-engine' }),
       },
       {
+        id: 'nav-hyperdrive',
+        label: 'Hyperdrive',
+        hint: 'External Postgres/MySQL · pooled + cached',
+        icon: <Lightning size={15} />,
+        run: () => navigate({ to: '/hyperdrive' }),
+      },
+      {
         id: 'nav-context',
         label: 'Context & Skills',
         icon: <BookOpen size={15} />,

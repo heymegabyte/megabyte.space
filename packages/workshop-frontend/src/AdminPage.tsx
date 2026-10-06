@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, BookOpen, Broadcast, Browser, CalendarCheck, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, HardDrives, Hexagon, Kanban, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, Bell, BookOpen, Broadcast, Browser, CalendarCheck, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -49,6 +49,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Queues', blurb: 'Async work your gadgets enqueue, with dead-letter.', icon: Queue, status: 'preview', to: '/queues' },
   { name: 'Secrets', blurb: 'Encrypted env vars — masked, scoped + rotatable.', icon: Key, status: 'preview', to: '/secrets' },
   { name: 'Storage', blurb: 'D1 · KV · R2 your gadgets provision, with usage.', icon: HardDrives, status: 'preview', to: '/storage' },
+  { name: 'Hyperdrive', blurb: 'External Postgres/MySQL — edge connection pool + query cache.', icon: Lightning, status: 'preview', to: '/hyperdrive' },
   { name: 'Compute', blurb: 'The Workers runtime — invocations, CPU + errors.', icon: Cpu, status: 'preview', to: '/compute' },
   { name: 'Environments', blurb: 'Governed workspaces — lifecycle, quota + budget caps.', icon: StackSimple, status: 'preview', to: '/environments' },
   { name: 'Metrics', blurb: 'Per-gadget requests, error rate + p95 over time.', icon: ChartBar, status: 'preview', to: '/metrics' },

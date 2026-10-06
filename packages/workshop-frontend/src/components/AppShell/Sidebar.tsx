@@ -29,6 +29,7 @@ import {
   House,
   Kanban,
   Key,
+  Lightning,
   ListChecks,
   MagnifyingGlass,
   Queue,
@@ -345,6 +346,12 @@ export default function Sidebar({
               to="/storage"
               label="Storage"
               icon={<HardDrives size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/hyperdrive"
+              label="Hyperdrive"
+              icon={<Lightning size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

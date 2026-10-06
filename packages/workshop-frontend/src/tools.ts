@@ -7,9 +7,12 @@
  * "what can my agents DO". The route is a thin view; the derived logic (counts, filtering, toggles) is
  * pure + unit-proven; the route ALSO shows a LIVE connected-account count (the real listConnectedAccounts).
  *
- * DEMO-LEVEL + HONEST: a SAMPLE tool catalog ("Preview · sample catalog") with ONE live data point (the
- * connection count); the live registry (real per-connection capability discovery) is a later slice.
+ * DEMO-LEVEL + HONEST: a SAMPLE tool catalog ("Preview · sample catalog") with TWO live data points — the
+ * connected-account count (listConnectedAccounts) + the enabled-AI-provider count (getAiConfig); the live
+ * registry (real per-connection capability discovery) is a later slice.
  */
+
+import type { AiGatewayInfo } from '@gadgets/workshop-shared/api'
 
 export type ToolCategory = 'web' | 'communication' | 'data' | 'code' | 'payments' | 'ai'
 // Accent on the DOT (graphical); labels render in neutral text (AA both themes).
@@ -85,6 +88,15 @@ export function callsTotal(items: ToolItem[]): number {
  */
 export function applyToggles(items: ToolItem[], toggles: Record<string, boolean>): ToolItem[] {
   return items.map((i) => (i.id in toggles ? { ...i, enabled: toggles[i.id] } : i))
+}
+
+/**
+ * How many AI providers are enabled, from the real AiGatewayInfo (getAiConfig). null = not yet loaded /
+ * errored; 0 = AI gateway disabled. Pure — the 2nd LIVE data point behind the sample tool catalog.
+ */
+export function enabledProviderCount(config: AiGatewayInfo | null): number | null {
+  if (config === null) return null
+  return config.enabled ? config.enabledProviders.length : 0
 }
 
 export const SAMPLE_TOOLS: ToolItem[] = [

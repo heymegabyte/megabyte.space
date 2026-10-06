@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { AiGatewayInfo } from '@gadgets/workshop-shared/api'
 import {
   SAMPLE_TOOLS,
   CATEGORIES,
@@ -7,6 +8,7 @@ import {
   callsTotal,
   categoryCounts,
   enabledCount,
+  enabledProviderCount,
   filterTools,
   kindCounts,
 } from './tools'
@@ -100,5 +102,18 @@ describe('applyToggles', () => {
   })
   it('is a no-op for an empty toggle map', () => {
     expect(applyToggles(SAMPLE_TOOLS, {})).toEqual(SAMPLE_TOOLS)
+  })
+})
+
+describe('enabledProviderCount', () => {
+  it('is null before the config loads / on error', () => {
+    expect(enabledProviderCount(null)).toBeNull()
+  })
+  it('is 0 when the AI gateway is disabled', () => {
+    expect(enabledProviderCount({ enabled: false } as AiGatewayInfo)).toBe(0)
+  })
+  it('counts the enabled providers', () => {
+    expect(enabledProviderCount({ enabled: true, enabledProviders: ['anthropic', 'openai', 'google'] })).toBe(3)
+    expect(enabledProviderCount({ enabled: true, enabledProviders: [] })).toBe(0)
   })
 })

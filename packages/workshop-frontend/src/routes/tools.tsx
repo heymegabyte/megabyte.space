@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, MagnifyingGlass, PlugsConnected, ShieldCheck, Wrench } from '@phosphor-icons/react'
+import type { AiGatewayInfo } from '@gadgets/workshop-shared/api'
 import { useAuthenticatedApi } from '../AuthContext'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
@@ -15,6 +16,7 @@ import {
   callsTotal,
   categoryCounts,
   enabledCount,
+  enabledProviderCount,
   filterTools,
 } from '../tools'
 
@@ -41,12 +43,14 @@ function ToolsPage() {
   const [query, setQuery] = useState('')
   const [toggles, setToggles] = useState<Record<string, boolean>>({})
   const [connCount, setConnCount] = useState<number | null>(null)
+  const [aiConfig, setAiConfig] = useState<AiGatewayInfo | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    // LIVE: the real count of connected accounts powering connection-based tools. Fail-soft — on error
-    // the stat shows "—" (never a crash), consistent with the ResourcesPanel + /connections pattern.
+    // LIVE: the real connected-account count + the enabled-AI-provider count (getAiConfig). Fail-soft —
+    // on error a stat shows "—" (never a crash), consistent with the ResourcesPanel + /connections pattern.
     authenticatedApi.listConnectedAccounts().then((a) => { if (!cancelled) setConnCount(a.length) }).catch(() => {})
+    authenticatedApi.getAiConfig().then((c) => { if (!cancelled) setAiConfig(c) }).catch(() => {})
     return () => { cancelled = true }
   }, [authenticatedApi])
 
@@ -61,10 +65,12 @@ function ToolsPage() {
     setToggles((t) => ({ ...t, [id]: next }))
   }
 
+  const providerCount = enabledProviderCount(aiConfig)
   const headline: { label: string; value: string; dot?: string }[] = [
     { label: 'Tools', value: String(items.length) },
     { label: 'Enabled', value: String(enabled), dot: enabled > 0 ? 'bg-kumo-success' : undefined },
-    { label: 'Categories', value: String(CATEGORIES.length) },
+    // LIVE (getAiConfig) — replaces the static "Categories" count (the category pills already show them).
+    { label: 'AI providers', value: providerCount === null ? '—' : String(providerCount), dot: providerCount !== null ? 'bg-kumo-brand' : undefined },
     { label: 'Connections', value: connCount === null ? '—' : String(connCount), dot: connCount !== null ? 'bg-kumo-brand' : undefined },
   ]
 

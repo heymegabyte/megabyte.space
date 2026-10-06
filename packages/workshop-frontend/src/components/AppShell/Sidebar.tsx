@@ -14,6 +14,7 @@ import {
   Cpu,
   Cube,
   Database,
+  EnvelopeSimple,
   Flask,
   FlowArrow,
   Gauge,
@@ -367,6 +368,12 @@ export default function Sidebar({
               to="/durable-objects"
               label="Durable Objects"
               icon={<Shapes size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/email"
+              label="Email"
+              icon={<EnvelopeSimple size={14} weight="regular" />}
               collapsed={collapsed}
             />
 

@@ -28,6 +28,7 @@ import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DatabaseRouteImport } from './routes/database'
 import { Route as DomainsRouteImport } from './routes/domains'
 import { Route as DurableObjectsRouteImport } from './routes/durable-objects'
+import { Route as EmailRouteImport } from './routes/email'
 import { Route as ExperimentsRouteImport } from './routes/experiments'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as FormsRouteImport } from './routes/forms'
@@ -151,6 +152,11 @@ const DomainsRoute = DomainsRouteImport.update({
 const DurableObjectsRoute = DurableObjectsRouteImport.update({
   id: '/durable-objects',
   path: '/durable-objects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EmailRoute = EmailRouteImport.update({
+  id: '/email',
+  path: '/email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExperimentsRoute = ExperimentsRouteImport.update({
@@ -319,6 +325,7 @@ export interface FileRoutesByFullPath {
   '/database': typeof DatabaseRoute
   '/domains': typeof DomainsRoute
   '/durable-objects': typeof DurableObjectsRoute
+  '/email': typeof EmailRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/forms': typeof FormsRoute
@@ -369,6 +376,7 @@ export interface FileRoutesByTo {
   '/database': typeof DatabaseRoute
   '/domains': typeof DomainsRoute
   '/durable-objects': typeof DurableObjectsRoute
+  '/email': typeof EmailRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/forms': typeof FormsRoute
@@ -420,6 +428,7 @@ export interface FileRoutesById {
   '/database': typeof DatabaseRoute
   '/domains': typeof DomainsRoute
   '/durable-objects': typeof DurableObjectsRoute
+  '/email': typeof EmailRoute
   '/experiments': typeof ExperimentsRoute
   '/explore': typeof ExploreRoute
   '/forms': typeof FormsRoute
@@ -472,6 +481,7 @@ export interface FileRouteTypes {
     | '/database'
     | '/domains'
     | '/durable-objects'
+    | '/email'
     | '/experiments'
     | '/explore'
     | '/forms'
@@ -522,6 +532,7 @@ export interface FileRouteTypes {
     | '/database'
     | '/domains'
     | '/durable-objects'
+    | '/email'
     | '/experiments'
     | '/explore'
     | '/forms'
@@ -572,6 +583,7 @@ export interface FileRouteTypes {
     | '/database'
     | '/domains'
     | '/durable-objects'
+    | '/email'
     | '/experiments'
     | '/explore'
     | '/forms'
@@ -623,6 +635,7 @@ export interface RootRouteChildren {
   DatabaseRoute: typeof DatabaseRoute
   DomainsRoute: typeof DomainsRoute
   DurableObjectsRoute: typeof DurableObjectsRoute
+  EmailRoute: typeof EmailRoute
   ExperimentsRoute: typeof ExperimentsRoute
   ExploreRoute: typeof ExploreRoute
   FormsRoute: typeof FormsRoute
@@ -787,6 +800,13 @@ declare module '@tanstack/react-router' {
       path: '/durable-objects'
       fullPath: '/durable-objects'
       preLoaderRoute: typeof DurableObjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/email': {
+      id: '/email'
+      path: '/email'
+      fullPath: '/email'
+      preLoaderRoute: typeof EmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/experiments': {
@@ -1015,6 +1035,7 @@ const rootRouteChildren: RootRouteChildren = {
   DatabaseRoute: DatabaseRoute,
   DomainsRoute: DomainsRoute,
   DurableObjectsRoute: DurableObjectsRoute,
+  EmailRoute: EmailRoute,
   ExperimentsRoute: ExperimentsRoute,
   ExploreRoute: ExploreRoute,
   FormsRoute: FormsRoute,

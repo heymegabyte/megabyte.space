@@ -16,6 +16,7 @@ import {
   Cpu,
   Cube,
   Database,
+  EnvelopeSimple,
   Flask,
   FlowArrow,
   Gauge,
@@ -508,6 +509,13 @@ export default function CommandPalette({
         hint: 'Stateful coordination objects',
         icon: <Shapes size={15} />,
         run: () => navigate({ to: '/durable-objects' }),
+      },
+      {
+        id: 'nav-email',
+        label: 'Email',
+        hint: 'SES deliverability + bounces',
+        icon: <EnvelopeSimple size={15} />,
+        run: () => navigate({ to: '/email' }),
       },
       {
         id: 'nav-context',

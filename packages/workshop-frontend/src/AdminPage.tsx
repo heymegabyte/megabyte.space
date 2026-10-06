@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, Flag, Flask, FlowArrow, Gauge, Globe, HardDrives, Hexagon, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Terminal, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, BookOpen, Browser, CalendarCheck, ChartBar, ChartLineUp, ClipboardText, ClockCounterClockwise, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Globe, HardDrives, Hexagon, Key, ListChecks, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, Target, Terminal, Tray, UserPlus, UsersThree, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -56,6 +56,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'AI Gateway', blurb: 'Caching, rate-limits + cost across AI providers.', icon: Gauge, status: 'preview', to: '/ai-gateway' },
   { name: 'Vectorize', blurb: 'Vector search indexes for RAG + embeddings.', icon: ShareNetwork, status: 'preview', to: '/vectorize' },
   { name: 'Durable Objects', blurb: 'Stateful per-entity objects, SQLite-backed.', icon: Shapes, status: 'preview', to: '/durable-objects' },
+  { name: 'Email', blurb: 'SES deliverability — bounces, complaints, reputation.', icon: EnvelopeSimple, status: 'preview', to: '/email' },
 ]
 
 // The "Metrics" tab — a demo observability dashboard (sample data until the metrics pipeline lands).

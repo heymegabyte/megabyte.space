@@ -115,6 +115,22 @@ export function sortApprovalsByUrgency(items: ApprovalItem[]): ApprovalItem[] {
     .map(({ item }) => item)
 }
 
+/**
+ * Index in an urgency-SORTED queue at which the "needs a human" cluster ends — i.e. the number of
+ * LEADING pending high-risk requests (rank 0, the decisions an agent is blocked on right now). A
+ * separator renders at this index ONLY when the cluster is non-empty AND at least one lower item
+ * follows it, so it never appears at the top, the bottom, or in a uniform list. Returns -1 when no
+ * divider should render. Assumes the input is already ordered by {@link sortApprovalsByUrgency}. Pure.
+ */
+export function needsHumanDividerIndex(sortedItems: ApprovalItem[]): number {
+  let cluster = 0
+  for (const i of sortedItems) {
+    if (i.status === 'pending' && i.risk === 'high') cluster++
+    else break
+  }
+  return cluster > 0 && cluster < sortedItems.length ? cluster : -1
+}
+
 export const SAMPLE_APPROVALS: ApprovalItem[] = [
   { id: 'a1', title: 'Promote lead-scorer v24 to production', requestedBy: 'Deploy Agent', kind: 'deploy', risk: 'high', detail: 'Changes the scoring model weights for all inbound leads.', ts: '3m ago', status: 'pending' },
   { id: 'a2', title: 'Raise the monthly AI budget to $750', requestedBy: 'Cost Governor', kind: 'spend', risk: 'medium', detail: 'Current cap $500 is 94% used with 11 days left in the cycle.', amount: 750, ts: '12m ago', status: 'pending' },

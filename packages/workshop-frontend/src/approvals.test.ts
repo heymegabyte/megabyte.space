@@ -9,6 +9,7 @@ import {
   filterApprovals,
   highRiskPendingCount,
   kindCounts,
+  needsHumanDividerIndex,
   resolvedCount,
   sortApprovalsByUrgency,
   statusCounts,
@@ -159,5 +160,47 @@ describe('sortApprovalsByUrgency', () => {
   })
   it('returns [] for an empty queue', () => {
     expect(sortApprovalsByUrgency([])).toEqual([])
+  })
+})
+
+describe('needsHumanDividerIndex', () => {
+  it('returns the boundary after the leading pending-high cluster in the SAMPLE queue', () => {
+    // sorted: a1,a4,a8 (pending-high) | a2,a5,a3,a6,a7 (lower pending) | a9 (resolved) → cluster of 3
+    expect(needsHumanDividerIndex(sortApprovalsByUrgency(SAMPLE_APPROVALS))).toBe(3)
+  })
+  it('counts only the LEADING run of pending high-risk items (assumes urgency-sorted input)', () => {
+    const sorted = sortApprovalsByUrgency([
+      mk({ id: 'h1', risk: 'high', status: 'pending' }),
+      mk({ id: 'm1', risk: 'medium', status: 'pending' }),
+      mk({ id: 'h2', risk: 'high', status: 'pending' }), // floats up to the cluster via the sort
+      mk({ id: 'l1', risk: 'low', status: 'pending' }),
+    ])
+    // sorted → h1,h2,m1,l1 → cluster of 2
+    expect(needsHumanDividerIndex(sorted)).toBe(2)
+  })
+  it('renders no divider when there is no pending high-risk cluster (returns -1)', () => {
+    const lowerOnly = sortApprovalsByUrgency([
+      mk({ id: 'm', risk: 'medium', status: 'pending' }),
+      mk({ id: 'l', risk: 'low', status: 'pending' }),
+    ])
+    expect(needsHumanDividerIndex(lowerOnly)).toBe(-1)
+  })
+  it('renders no divider when EVERY item is pending high-risk (no lower item below → -1)', () => {
+    const allHigh = [mk({ id: 'h1', risk: 'high' }), mk({ id: 'h2', risk: 'high' })]
+    expect(needsHumanDividerIndex(allHigh)).toBe(-1)
+  })
+  it('treats a resolved high-risk item as "below" the gate (it is not pending → counts as a lower item)', () => {
+    const sorted = sortApprovalsByUrgency([
+      mk({ id: 'p', risk: 'high', status: 'pending' }),
+      mk({ id: 'r', risk: 'high', status: 'approved' }),
+    ])
+    // sorted → p (rank 0), r (rank 3) → cluster of 1, one lower item follows
+    expect(needsHumanDividerIndex(sorted)).toBe(1)
+  })
+  it('renders no divider for a single pending high-risk item (nothing below it → -1)', () => {
+    expect(needsHumanDividerIndex([mk({ id: 'only', risk: 'high', status: 'pending' })])).toBe(-1)
+  })
+  it('returns -1 for an empty queue', () => {
+    expect(needsHumanDividerIndex([])).toBe(-1)
   })
 })

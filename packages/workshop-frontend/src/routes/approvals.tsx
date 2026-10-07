@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Check, Gavel, Lightning, ListChecks, MagnifyingGlass, X } from '@phosphor-icons/react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowRight, CaretDown, Check, Gavel, Lightning, ListChecks, MagnifyingGlass, X } from '@phosphor-icons/react'
 import type { PendingApproval } from '@gadgets/workshop-shared/api'
 import { useAuthenticatedApi } from '../AuthContext'
 import { useDocumentTitle } from '../useDocumentTitle'
@@ -19,6 +19,7 @@ import {
   filterApprovals,
   highRiskPendingCount,
   kindCounts,
+  needsHumanDividerIndex,
   resolvedCount,
   sortApprovalsByUrgency,
   statusCounts,
@@ -128,6 +129,9 @@ function ApprovalsPage() {
   const status = useMemo(() => statusCounts(items), [items])
   // Urgency-ordered: agent-blocking high-risk pending decisions first, resolved last (pure, stable).
   const visible = useMemo(() => sortApprovalsByUrgency(filterApprovals(items, kind, query)), [items, kind, query])
+  // The "needs a human" cluster (leading pending high-risk) ends here → a labeled divider marks the
+  // boundary before the lower-risk & resolved rest. -1 = no divider (no cluster, or nothing below it).
+  const dividerAt = useMemo(() => needsHumanDividerIndex(visible), [visible])
   const filtered = kind !== 'all' || query.trim() !== ''
   const autoIds = useMemo(() => autoApprovableIds(items), [items])
   const highRisk = useMemo(() => highRiskPendingCount(items), [items])
@@ -270,7 +274,12 @@ function ApprovalsPage() {
             <button type="button" onClick={() => { setKind('all'); setQuery('') }} className="press inline-flex cursor-pointer items-center rounded-lg border border-kumo-line px-3 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring">Clear filters</button>
           </div>
         ) : (
-          visible.map((a) => <ApprovalCard key={a.id} item={a} onDecide={decide} />)
+          visible.map((a, i) => (
+            <Fragment key={a.id}>
+              {i === dividerAt && <NeedsHumanDivider />}
+              <ApprovalCard item={a} onDecide={decide} />
+            </Fragment>
+          ))
         )}
       </section>
 
@@ -281,6 +290,29 @@ function ApprovalsPage() {
           <>{status.pending} pending · {highRisk} need a human · {autoIds.length} auto-approvable · sign-off required on deploy, spend, delete + public sends.</>
         )}
       </p>
+    </div>
+  )
+}
+
+/**
+ * Separator between the leading "needs a human" cluster (pending high-risk — the decisions an agent is
+ * blocked on) and the lower-risk & resolved rest of the queue. The boundary is marked by a TEXT label +
+ * an icon + flanking hairlines, so it is perceivable without relying on color (WCAG AA, not color-only).
+ * Non-interactive (role="separator"); the decorative rules + icon are aria-hidden.
+ */
+function NeedsHumanDivider() {
+  return (
+    <div
+      role="separator"
+      aria-label="Lower-risk and resolved requests below"
+      className="flex items-center gap-3 px-1 py-0.5"
+    >
+      <span className="h-px flex-1 bg-gradient-to-r from-kumo-line to-transparent" aria-hidden />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-kumo-inactive">
+        <CaretDown size={10} weight="bold" aria-hidden />
+        Lower-risk &amp; resolved
+      </span>
+      <span className="h-px flex-1 bg-gradient-to-l from-kumo-line to-transparent" aria-hidden />
     </div>
   )
 }

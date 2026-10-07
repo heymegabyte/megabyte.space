@@ -92,6 +92,18 @@ function formatCost(totalCost: number): string {
 }
 
 /**
+ * Render a human list of names, BOUNDED so a long expired-credential set can't produce a wall of text:
+ * 1→"A", 2→"A and B", 3→"A, B and C", ≥4→"A, B and N more". Pure, so the reconnect copy is unit-tested.
+ */
+function formatNameList(names: readonly string[]): string {
+  if (names.length === 0) return ''
+  if (names.length === 1) return names[0]
+  if (names.length === 2) return `${names[0]} and ${names[1]}`
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more`
+}
+
+/**
  * Compute the TRUE opportunities for this workspace. Only genuinely-true ones are returned — an
  * opportunity that doesn't apply is simply absent (never a fabricated or padded card).
  *
@@ -103,7 +115,8 @@ function formatCost(totalCost: number): string {
  *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
  *  3b. Revisit a stale workspace — when a gadget hasn't been opened in ≥2 weeks (re-engagement).
  *  4. Reconnect an integration — when ≥1 connected integration's credentials have expired (urgent:
- *     gadgets using it will fail until reconnected).
+ *     gadgets using it will fail until reconnected). NAMES the specific integration(s) so it's directly
+ *     actionable (parity with the model/gadget/cost detectors), not a bare count to hunt down.
  *  5. Connect an integration — ONLY when you have a gadget that could use one AND haven't connected
  *     any integration yet (never a standing nudge; disappears once you've connected one).
  *
@@ -114,7 +127,7 @@ export function computeOpportunities(
   gadgets: readonly GadgetMetadataWithTimestamps[],
   preferredModel: string | null,
   connectedAccountCount: number,
-  expiredConnectionCount: number,
+  expiredConnections: readonly string[],
   now: number,
 ): Opportunity[] {
   const opportunities: Opportunity[] = []
@@ -263,13 +276,19 @@ export function computeOpportunities(
   // 4. Reconnect an integration — TRUE when ≥1 connected integration's credentials have expired.
   //    This is the most actionable/urgent connection signal (gadgets bound to it will FAIL until the
   //    user reconnects), so it ranks above the first-connect nudge.
-  if (expiredConnectionCount > 0) {
+  const expiredCount = expiredConnections.length
+  if (expiredCount > 0) {
+    const one = expiredCount === 1
+    const names = formatNameList(expiredConnections)
     opportunities.push({
       id: 'reconnect-integration',
       icon: PlugsConnected,
-      title: `Reconnect ${expiredConnectionCount} expired integration${expiredConnectionCount === 1 ? '' : 's'}`,
-      summary: 'A connected integration’s credentials expired — reconnect to keep your gadgets working.',
-      why: `${expiredConnectionCount} of your connected integration${expiredConnectionCount === 1 ? '’s credentials have' : 's’ credentials have'} expired. Any gadget bound to ${expiredConnectionCount === 1 ? 'it' : 'them'} will fail until you reconnect from Gatekeepers.`,
+      // Name the integration when it's one; lead with the count (names in the body) when it's several.
+      title: one ? `Reconnect ${expiredConnections[0]}` : `Reconnect ${expiredCount} expired integrations`,
+      summary: one
+        ? `${names} needs reconnecting — its credentials expired, so gadgets using it will fail.`
+        : `${names} need reconnecting — their credentials expired, so gadgets using them will fail.`,
+      why: `${names} ${one ? 'has' : 'have'} expired credentials. Any gadget bound to ${one ? 'it' : 'them'} will fail until you reconnect from Gatekeepers.`,
       actionLabel: 'Reconnect',
       to: '/gatekeepers',
     })
@@ -306,7 +325,7 @@ function PulseRoute() {
   const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>([])
   const [preferredModel, setPreferred] = useState<string | null>(null)
   const [connectedCount, setConnectedCount] = useState(0)
-  const [expiredCount, setExpiredCount] = useState(0)
+  const [expiredConnections, setExpiredConnections] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -331,7 +350,9 @@ function PulseRoute() {
         // listConnectedAccounts gives both the count AND per-account credential validity, so Pulse
         // can nudge "connect an integration" (none yet) AND "reconnect" (one expired) from one read.
         setConnectedCount(accounts.length)
-        setExpiredCount(accounts.filter((a) => !a.credentialsValid).length)
+        // Capture the LABELS of expired accounts (not just the count) so Pulse can name which integration
+        // to reconnect — the label is the account's display name / email / username, already in the summary.
+        setExpiredConnections(accounts.filter((a) => !a.credentialsValid).map((a) => a.label))
         // Server is the source of truth for dismissals + snoozes — seeded here, before the list
         // renders (the `loading` gate below holds the cards back until this resolves), so nothing
         // flashes. getSnoozedOpportunities() already pruned expired snoozes, so every id here is live.
@@ -418,8 +439,8 @@ function PulseRoute() {
   )
 
   const allOpportunities = useMemo(
-    () => computeOpportunities(availableModels, gadgets, preferredModel, connectedCount, expiredCount, Date.now()),
-    [availableModels, gadgets, preferredModel, connectedCount, expiredCount],
+    () => computeOpportunities(availableModels, gadgets, preferredModel, connectedCount, expiredConnections, Date.now()),
+    [availableModels, gadgets, preferredModel, connectedCount, expiredConnections],
   )
   const visible = useMemo(
     () => allOpportunities.filter((o) => !dismissed.has(o.id) && !snoozed.has(o.id)),

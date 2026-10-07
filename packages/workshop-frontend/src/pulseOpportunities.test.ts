@@ -37,7 +37,7 @@ const ids = (
   m = models(2),
   pref: string | null = null,
   connected = 0,
-  expired = 0,
+  expired: readonly string[] = [],
   now = NOW,
 ) => computeOpportunities(m, osGadgets, pref, connected, expired, now).map((o) => o.id)
 
@@ -57,7 +57,7 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     // The card fires on preferredModel===null and navigates to /models (where the DefaultBadge/default
     // is set) — so its copy must name the DEFAULT model, NOT "quick tasks" (that's the quickModel on
     // /providers, which is hardcoded + inert in AI Gateway mode). Guards the fire-120 lying-copy fix.
-    const card = computeOpportunities(models(2), [], null, 0, 0, NOW).find((o) => o.id === 'set-default-model')
+    const card = computeOpportunities(models(2), [], null, 0, [], NOW).find((o) => o.id === 'set-default-model')
     expect(card).toBeTruthy()
     const copy = `${card!.title} ${card!.summary} ${card!.why}`.toLowerCase()
     expect(copy).toContain('default')
@@ -75,13 +75,13 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     expect(ids([], models(2), null)).not.toContain('default-model-unavailable') // null is set-default-model's job
     expect(ids([], models(0), 'm-gone')).not.toContain('default-model-unavailable') // no usable models → unlock-models leads
     // NEVER both set-default-model and default-model-unavailable (null vs non-null are exclusive).
-    const orphaned = computeOpportunities(models(2), [], 'm-gone', 0, 0, NOW).map((o) => o.id)
+    const orphaned = computeOpportunities(models(2), [], 'm-gone', 0, [], NOW).map((o) => o.id)
     expect(orphaned).toContain('default-model-unavailable')
     expect(orphaned).not.toContain('set-default-model')
   })
 
   it('default-model-unavailable names the orphaned model and links to the catalog to fix it (fire-226)', () => {
-    const card = computeOpportunities(models(2), [], 'claude-opus-4', 0, 0, NOW).find(
+    const card = computeOpportunities(models(2), [], 'claude-opus-4', 0, [], NOW).find(
       (o) => o.id === 'default-model-unavailable',
     )
     expect(card).toBeTruthy()
@@ -109,10 +109,29 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
   })
 
   it('reconnect-integration appears only when ≥1 connected integration is expired (fire-113)', () => {
-    expect(ids([gadget()], models(2), null, 1, 0)).not.toContain('reconnect-integration') // connected, none expired
-    expect(ids([gadget()], models(2), null, 1, 1)).toContain('reconnect-integration') // one expired → reconnect
+    expect(ids([gadget()], models(2), null, 1, [])).not.toContain('reconnect-integration') // connected, none expired
+    expect(ids([gadget()], models(2), null, 1, ['Gmail'])).toContain('reconnect-integration') // one expired → reconnect
     // Ranks above the first-connect nudge; here connected>0 so connect-integration is absent anyway.
-    expect(ids([], models(2), null, 2, 2)).toContain('reconnect-integration') // fires even with 0 gadgets
+    expect(ids([], models(2), null, 2, ['Gmail', 'Slack'])).toContain('reconnect-integration') // fires even with 0 gadgets
+  })
+
+  it('reconnect-integration NAMES the specific expired integration(s), bounded (fire-227)', () => {
+    // Parity with default-model-unavailable / stale-gadget / cost-spike — all name the specific thing.
+    // A bare count ("Reconnect 1 expired integration") makes the user go hunt which one; the label does not.
+    const one = computeOpportunities(models(2), [gadget()], null, 1, ['Gmail'], NOW).find((o) => o.id === 'reconnect-integration')
+    expect(one).toBeTruthy()
+    expect(one!.title).toContain('Gmail') // titled by the integration, not a count
+    expect(`${one!.summary} ${one!.why}`).toContain('Gmail')
+    expect(one!.to).toBe('/gatekeepers')
+    // Several → the count leads the title; the names appear in the body.
+    const many = computeOpportunities(models(2), [], null, 3, ['Gmail', 'Slack', 'Notion'], NOW).find((o) => o.id === 'reconnect-integration')
+    expect(many!.title).toContain('3')
+    const manyCopy = `${many!.summary} ${many!.why}`
+    expect(manyCopy).toContain('Gmail')
+    expect(manyCopy).toContain('Notion')
+    // Bounded: >3 expired collapses the tail to "and N more" (never an unbounded wall of names).
+    const lots = computeOpportunities(models(2), [], null, 5, ['A', 'B', 'C', 'D', 'E'], NOW).find((o) => o.id === 'reconnect-integration')
+    expect(`${lots!.summary} ${lots!.why}`).toContain('more')
   })
 
   it('stale-gadget appears only for a gadget untouched ≥2 weeks, naming the stalest (fire-115)', () => {
@@ -126,7 +145,7 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
         { id: 'a', title: 'Older', lastActive: new Date(NOW - 30 * DAY) },
         { id: 'b', title: 'Newer', lastActive: new Date(NOW - 16 * DAY) },
       ] as unknown as GadgetMetadataWithTimestamps[],
-      'm0', 0, 0, NOW,
+      'm0', 0, [], NOW,
     ).find((x) => x.id === 'stale-gadget')
     expect(o?.title).toContain('Older')
   })
@@ -135,7 +154,7 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     const mk = (title: string, cost: number): GadgetMetadataWithTimestamps =>
       ({ id: title, title, totalCost: cost, pinned: true }) as unknown as GadgetMetadataWithTimestamps
     // Dominant: $0.08 of $0.09 ≈ 89% ≥ 60% → fires and names the priciest gadget.
-    const spike = computeOpportunities(models(2), [mk('Pricey', 0.08), mk('Cheap', 0.01)], 'm0', 0, 0, NOW).find(
+    const spike = computeOpportunities(models(2), [mk('Pricey', 0.08), mk('Cheap', 0.01)], 'm0', 0, [], NOW).find(
       (o) => o.id === 'cost-spike',
     )
     expect(spike).toBeTruthy()
@@ -152,11 +171,11 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     // All models unlocked + default set + a pinned gadget, no integration connected (expired=0): the
     // calm activity insight + the (earned) connect-integration nudge remain…
     expect(
-      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 0, 0, NOW).map((o) => o.id),
+      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 0, [], NOW).map((o) => o.id),
     ).toEqual(['activity-insight', 'connect-integration'])
     // …and once an integration IS connected (none expired), ONLY the activity insight remains.
     expect(
-      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 1, 0, NOW).map((o) => o.id),
+      computeOpportunities(models(TOTAL), [gadget({ pinned: true })], 'm0', 1, [], NOW).map((o) => o.id),
     ).toEqual(['activity-insight'])
   })
 
@@ -169,7 +188,7 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
   })
 
   it('every returned opportunity carries a stable id + the fields the card renders', () => {
-    for (const o of computeOpportunities(models(2), [gadget()], null, 0, 0, NOW)) {
+    for (const o of computeOpportunities(models(2), [gadget()], null, 0, [], NOW)) {
       expect(o.id).toBeTruthy()
       expect(o.title).toBeTruthy()
       expect(o.summary).toBeTruthy()

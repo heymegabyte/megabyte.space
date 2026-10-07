@@ -8,6 +8,7 @@ import {
   isStale,
   makeSecret,
   maskValue,
+  pendingRotationCount,
   scopeCounts,
   staleCount,
 } from './secrets'
@@ -50,6 +51,27 @@ describe('isStale / staleCount', () => {
   })
   it('counts the stale sample secrets (STRIPE 114d + CLEARBIT 140d)', () => {
     expect(staleCount(SAMPLE_SECRETS)).toBe(2)
+  })
+})
+
+describe('pendingRotationCount', () => {
+  // SAMPLE_SECRETS has exactly 2 stale ids: s3 STRIPE (114d) + s5 CLEARBIT (140d).
+  it('equals staleCount when nothing has been rotated', () => {
+    expect(pendingRotationCount(SAMPLE_SECRETS, {})).toBe(staleCount(SAMPLE_SECRETS))
+    expect(pendingRotationCount(SAMPLE_SECRETS, {})).toBe(2)
+  })
+  it('decrements when a STALE secret is rotated', () => {
+    expect(pendingRotationCount(SAMPLE_SECRETS, { s3: true })).toBe(1)
+  })
+  it('does NOT decrement when a NON-stale secret is rotated (the stat-lie bug)', () => {
+    // s4 RESEND is 3d old — rotating it must not lower "Needs rotation".
+    expect(pendingRotationCount(SAMPLE_SECRETS, { s4: true })).toBe(2)
+  })
+  it('floors at 0 once every stale secret is rotated', () => {
+    expect(pendingRotationCount(SAMPLE_SECRETS, { s3: true, s5: true })).toBe(0)
+  })
+  it('ignores rotated ids that no longer exist', () => {
+    expect(pendingRotationCount(SAMPLE_SECRETS, { ghost: true })).toBe(2)
   })
 })
 

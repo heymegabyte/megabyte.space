@@ -12,8 +12,8 @@ import {
   filterSecrets,
   isStale,
   makeSecret,
+  pendingRotationCount,
   scopeCounts,
-  staleCount,
 } from '../secrets'
 
 /**
@@ -43,7 +43,7 @@ function SecretsPage() {
   const counts = useMemo(() => scopeCounts(all), [all])
   const visible = useMemo(() => filterSecrets(all, scope, query), [all, scope, query])
   const filtered = scope !== 'all' || query.trim() !== ''
-  const stale = Math.max(0, staleCount(all) - Object.keys(rotated).length)
+  const stale = pendingRotationCount(all, rotated)
 
   function addSecret() {
     const made = makeSecret(draftName, draftValue, `new-${added.length}-${draftName.length}`)

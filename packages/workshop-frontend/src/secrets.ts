@@ -50,6 +50,16 @@ export function staleCount(secrets: SecretEntry[]): number {
   return secrets.filter((s) => isStale(s.daysAgo)).length
 }
 
+/**
+ * Count secrets still WANTING rotation given the ids the user rotated this session. A secret counts
+ * only when it is actually stale AND not yet rotated — rotating a NON-stale secret must never lower
+ * the "Needs rotation" stat. This is the single source of truth for the stat strip; the per-row badge
+ * uses the same `isStale(daysAgo) && !rotated` test, so the number and the dots can never disagree. Pure.
+ */
+export function pendingRotationCount(secrets: SecretEntry[], rotated: Record<string, boolean>): number {
+  return secrets.filter((s) => isStale(s.daysAgo) && !rotated[s.id]).length
+}
+
 /** Count secrets by scope (for the stat strip + per-scope filter counts). Pure. */
 export function scopeCounts(secrets: SecretEntry[]): Record<SecretScope, number> {
   const counts: Record<SecretScope, number> = { workspace: 0, account: 0 }

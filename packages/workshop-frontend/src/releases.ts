@@ -70,6 +70,34 @@ export function canPromote(r: Release): boolean {
   return r.env === 'preview' && r.status !== 'building' && r.status !== 'failed'
 }
 
+/** A minimal gadget shape — only what the live DEPTH band reads (from AuthenticatedApi.listGadgets). */
+export type GadgetLike = { title: string }
+
+export type ReleaseGadgetsSummary = {
+  headline: string
+  sub: string
+  state: 'loading' | 'unavailable' | 'empty' | 'deployed'
+}
+
+/**
+ * Summarize the user's REAL deployed gadgets (listGadgets) into the live DEPTH band that LEADS the
+ * sample release history. Every gadget is a published Worker — the literal subject of this surface —
+ * so the band proves the real deploy wiring while the versioned history (rollback / promote / change
+ * manifest) stays honest sample (augment-not-replace; listGadgets carries no version/rollback data).
+ * A third distinct lens on the gadget primitive (runtime=/compute, governance=/environments,
+ * release=/releases). Fail-soft: loading → unavailable → empty → deployed. Pure; unit-proven.
+ */
+export function summarizeReleaseGadgets(gadgets: GadgetLike[] | null, loaded: boolean): ReleaseGadgetsSummary {
+  if (!loaded) return { headline: 'Checking your deployments…', sub: 'Reading the gadgets you have published', state: 'loading' }
+  if (!gadgets) return { headline: 'Deployments unavailable', sub: 'Could not read your deployed gadgets right now', state: 'unavailable' }
+  if (gadgets.length === 0) return { headline: 'Nothing deployed yet', sub: 'Publish a gadget — every deploy becomes a versioned release', state: 'empty' }
+  const names = gadgets.map((g) => g.title).filter(Boolean)
+  const shown = names.slice(0, 4).join(' · ')
+  const extra = names.length > 4 ? ` +${names.length - 4} more` : ''
+  const noun = gadgets.length === 1 ? 'gadget' : 'gadgets'
+  return { headline: `${gadgets.length} ${noun} deployed`, sub: `${shown}${extra}` || 'Your published workspaces, versioned', state: 'deployed' }
+}
+
 export const SAMPLE_RELEASES: Release[] = [
   { id: 'r1', version: 'v24', gadget: 'Marketing Site', status: 'building', env: 'preview', author: 'You', time: 'just now', summary: 'Exit-intent modal + hero A/B winner', durationSec: null, changes: ['Add exit-intent signup modal', 'Swap hero headline to the A/B winner', 'Bump OG image'] },
   { id: 'r2', version: 'v23', gadget: 'Marketing Site', status: 'live', env: 'production', author: 'Growth Operator', time: '2h ago', summary: 'Edge-cache the pricing API', durationSec: 42, changes: ['Cache /api/pricing at the edge (TTL 5m)', 'Add stale-while-revalidate'] },

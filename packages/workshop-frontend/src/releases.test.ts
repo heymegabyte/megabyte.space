@@ -7,6 +7,7 @@ import {
   canRollback,
   currentLive,
   releaseStats,
+  summarizeReleaseGadgets,
 } from './releases'
 
 /**
@@ -74,5 +75,43 @@ describe('metadata', () => {
       expect(m.label).toBeTruthy()
       expect(m.dot).toMatch(/^bg-kumo-/)
     }
+  })
+})
+
+describe('summarizeReleaseGadgets (DEPTH — the live "your deployments" band off listGadgets)', () => {
+  it('loading before the gadgets resolve', () => {
+    const s = summarizeReleaseGadgets(null, false)
+    expect(s.state).toBe('loading')
+    expect(s.headline).toMatch(/checking/i)
+  })
+  it('unavailable when the RPC fails (null + loaded)', () => {
+    const s = summarizeReleaseGadgets(null, true)
+    expect(s.state).toBe('unavailable')
+    expect(s.headline).toMatch(/unavailable/i)
+  })
+  it('empty when no gadgets are deployed', () => {
+    const s = summarizeReleaseGadgets([], true)
+    expect(s.state).toBe('empty')
+    expect(s.headline).toMatch(/nothing deployed/i)
+  })
+  it('counts deployed gadgets + lists up to 4 names, with a +N more overflow', () => {
+    const s = summarizeReleaseGadgets(
+      [{ title: 'A' }, { title: 'B' }, { title: 'C' }, { title: 'D' }, { title: 'E' }],
+      true,
+    )
+    expect(s.state).toBe('deployed')
+    expect(s.headline).toBe('5 gadgets deployed')
+    expect(s.sub).toBe('A · B · C · D +1 more')
+  })
+  it('uses the singular noun for a single gadget + no overflow', () => {
+    const s = summarizeReleaseGadgets([{ title: 'Solo' }], true)
+    expect(s.headline).toBe('1 gadget deployed')
+    expect(s.sub).toBe('Solo')
+  })
+  it('falls back to a generic sub when every title is blank', () => {
+    const s = summarizeReleaseGadgets([{ title: '' }], true)
+    expect(s.state).toBe('deployed')
+    expect(s.headline).toBe('1 gadget deployed')
+    expect(s.sub).toMatch(/versioned/i)
   })
 })

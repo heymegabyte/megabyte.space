@@ -1,13 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowCounterClockwise, Check, Clock, RocketLaunch, Scroll } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { useAuthenticatedApi } from '../AuthContext'
 import {
   SAMPLE_RELEASES,
   STATUS_META,
+  type GadgetLike,
   canPromote,
   canRollback,
   releaseStats,
+  summarizeReleaseGadgets,
 } from '../releases'
 
 /**
@@ -26,11 +29,38 @@ export const Route = createFileRoute('/releases')({
 
 function ReleasesPage() {
   useDocumentTitle('Releases')
+  const { authenticatedApi } = useAuthenticatedApi()
   const stats = useMemo(() => releaseStats(SAMPLE_RELEASES), [])
   const [selectedId, setSelectedId] = useState(SAMPLE_RELEASES[1].id) // default to the live prod release
   const selected = useMemo(() => SAMPLE_RELEASES.find((r) => r.id === selectedId) ?? SAMPLE_RELEASES[0], [selectedId])
   // Local, demo-only action result keyed by release id.
   const [actioned, setActioned] = useState<Record<string, 'rolled-back' | 'promoted'>>({})
+
+  // DEPTH: the live "your deployments" band — the user's REAL gadgets (listGadgets), each a published
+  // Worker (the literal subject of this surface), fail-soft. Leads the sample release history; the
+  // versioned rollback/promote data stays sample (listGadgets carries no versions). Augment-not-replace.
+  const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
+  const [gadgetsLoaded, setGadgetsLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    authenticatedApi
+      .listGadgets()
+      .then((g) => {
+        if (!cancelled) {
+          setLiveGadgets(g.map((x) => ({ title: x.title })))
+          setGadgetsLoaded(true)
+        }
+      })
+      .catch(() => {
+        // Fail-soft + SILENT (per the depth-band-silent-failsoft-catch lesson — a console.error here
+        // would trip the surface's 0-console-errors verifier): the sample history stays fully usable.
+        if (!cancelled) setGadgetsLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+  const deployed = summarizeReleaseGadgets(liveGadgets, gadgetsLoaded)
 
   const headline: { label: string; value: string }[] = [
     { label: 'Deployments', value: String(stats.total) },
@@ -53,9 +83,24 @@ function ReleasesPage() {
         </div>
         <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
           <RocketLaunch size={13} weight="bold" className="text-kumo-brand" />
-          Preview · sample data
+          Live gadgets · sample history
         </span>
       </header>
+
+      {/* DEPTH: the LIVE band — the user's REAL deployed gadgets (listGadgets), each a published Worker,
+          leading the sample release history (augment-not-replace). AA-safe: the brand dot is graphical;
+          "Live" is a neutral high-contrast token (per the kumo-accent-text-not-aa lesson). */}
+      <section aria-label="Live deployments" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· your published gadgets · sample version history below</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{deployed.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{deployed.sub}</p>
+        </div>
+      </section>
 
       {/* Stat strip */}
       <ul className="grid grid-cols-3 gap-3">

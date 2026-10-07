@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Check, Gavel, Lightning, ListChecks, MagnifyingGlass, X } from '@phosphor-icons/react'
+import type { PendingApproval } from '@gadgets/workshop-shared/api'
+import { useAuthenticatedApi } from '../AuthContext'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
@@ -20,6 +22,32 @@ import {
   resolvedCount,
   statusCounts,
 } from '../approvals'
+
+/** Relative age of a server epoch-ms timestamp, for the live approval rows. */
+function relativeTime(ms: number): string {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000))
+  if (s < 60) return 'just now'
+  const m = Math.round(s / 60)
+  if (m < 60) return `${m}m ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h}h ago`
+  return `${Math.round(h / 24)}d ago`
+}
+
+/** Map a durable PendingApproval → the ApprovalItem shape ApprovalCard renders (always pending + live). */
+function toApprovalItem(p: PendingApproval): ApprovalItem {
+  return {
+    id: p.id,
+    title: p.title,
+    requestedBy: p.requestedBy,
+    kind: p.kind,
+    risk: p.risk,
+    detail: p.detail,
+    amount: p.amount,
+    ts: relativeTime(p.createdAt),
+    status: 'pending',
+  }
+}
 
 /**
  * Approvals — the human-in-the-loop (HITL) governance QUEUE. The Autonomous Business OS acts on its own,
@@ -50,9 +78,49 @@ const STATUS_CHIP: Record<Exclude<ApprovalStatus, 'pending'>, string> = {
 function ApprovalsPage() {
   useDocumentTitle('Approvals')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [kind, setKind] = useState<ApprovalKind | 'all'>('all')
   const [query, setQuery] = useState('')
   const [decisions, setDecisions] = useState<Record<string, ApprovalStatus>>({})
+
+  // DEPTH: the LIVE durable approval bus — real pending decisions the user's agents are blocked on
+  // (raised from Pulse via "Require approval"), augmenting the sample queue below. Fail-soft: if the RPC
+  // fails the band reads "unavailable" and the sample surface stays fully usable. null = not-yet-loaded.
+  const [liveApprovals, setLiveApprovals] = useState<PendingApproval[] | null>(null)
+  const [liveLoaded, setLiveLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    authenticatedApi
+      .listApprovals()
+      .then((list) => {
+        if (!cancelled) {
+          setLiveApprovals(list)
+          setLiveLoaded(true)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLiveLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+
+  // Resolve a LIVE approval: optimistically drop it, persist via decideApproval (the decision is terminal
+  // → it leaves the pending queue). On failure, re-fetch the authoritative list rather than guess.
+  const decideLive = useCallback(
+    (id: string, _decision: Exclude<ApprovalStatus, 'pending'>) => {
+      setLiveApprovals((prev) => (prev ? prev.filter((a) => a.id !== id) : prev))
+      authenticatedApi.decideApproval(id, _decision).catch((err) => {
+        console.error('Failed to decide approval:', err)
+        authenticatedApi
+          .listApprovals()
+          .then((list) => setLiveApprovals(list))
+          .catch(() => {})
+      })
+    },
+    [authenticatedApi],
+  )
 
   const items = useMemo(() => applyDecisions(SAMPLE_APPROVALS, decisions), [decisions])
   const counts = useMemo(() => kindCounts(items), [items])
@@ -108,6 +176,44 @@ function ApprovalsPage() {
           </span>
         </div>
       </header>
+
+      {/* LIVE durable approval bus — the real pending decisions the user's agents are blocked on (raised
+          from Pulse via "Require approval"). Augment-not-replace: the sample queue below stays as examples. */}
+      <section
+        aria-label="Live approval queue"
+        className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4"
+      >
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· pending decisions from your agents · durable, per-account · sample queue below</span>
+        </div>
+        {!liveLoaded && liveApprovals === null ? (
+          <p className="mt-2.5 text-[13px] text-kumo-subtle">Checking your approval queue…</p>
+        ) : liveApprovals === null ? (
+          <p className="mt-2.5 text-[13px] text-kumo-subtle">Live approval queue is unavailable right now — the sample queue below still works.</p>
+        ) : liveApprovals.length === 0 ? (
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-kumo-subtle">
+            No approvals awaiting your decision. Agents route destructive, financial, or public actions here for sign-off —
+            <button
+              type="button"
+              onClick={() => navigate({ to: '/pulse' })}
+              className="cursor-pointer font-medium text-kumo-brand underline-offset-2 hover:underline"
+            >
+              raise one from Pulse →
+            </button>
+          </p>
+        ) : (
+          <div className="mt-3 flex flex-col gap-2.5">
+            <p className="text-[12px] font-medium text-kumo-default">
+              {liveApprovals.length} {liveApprovals.length === 1 ? 'request is' : 'requests are'} waiting on you
+            </p>
+            {liveApprovals.map((p) => (
+              <ApprovalCard key={p.id} item={toApprovalItem(p)} onDecide={decideLive} />
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Stat strip */}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">

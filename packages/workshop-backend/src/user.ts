@@ -1,5 +1,5 @@
 import { RpcStub } from "capnweb";
-import { GadgetMetadataWithTimestamps, AiChatAuthorInfo, AiModelConfig, SUGGESTED_MODELS, CollaboratorRole, ConnectedAccountsSubscriber, ConnectedAccountSummary, ConnectedAccountsFilter, GatekeeperVendorFilter, GadgetMetadata, BlueprintMetadata, BlueprintLibrarySummary, BlueprintSource, BlueprintUserSummary, BLUEPRINT_SCREENSHOT_R2_PREFIX, GatekeeperVendorInfo, BlueprintOutput, OutputSummary, WorkpieceId, ListOutputsResult, AUTH_ERROR_CODES, createAuthError } from '@gadgets/workshop-shared/api';
+import { GadgetMetadataWithTimestamps, AiChatAuthorInfo, AiModelConfig, SUGGESTED_MODELS, CollaboratorRole, ConnectedAccountsSubscriber, ConnectedAccountSummary, ConnectedAccountsFilter, GatekeeperVendorFilter, GadgetMetadata, BlueprintMetadata, BlueprintLibrarySummary, BlueprintSource, BlueprintUserSummary, BLUEPRINT_SCREENSHOT_R2_PREFIX, GatekeeperVendorInfo, BlueprintOutput, OutputSummary, WorkpieceId, ListOutputsResult, AUTH_ERROR_CODES, createAuthError, PendingApproval, NewApprovalInput } from '@gadgets/workshop-shared/api';
 import { Gatekeeper, GatekeeperUser, GatekeeperUserVerifier, GatekeeperVendor, AccountDescription, VendorDescription, GatekeeperConnectCallback, SupportedResource, ResourceConfiguratorFrame, AppUiContext, GatekeeperUiFrame } from "@gadgets/workshop-shared/gatekeeper";
 import { shouldAutoProvisionAccount, ambientGatekeeperMode } from "./provisioning-policy.js";
 import { CloudflareGatekeeperUser } from "@gadgets/workshop-shared/cloudflare-gatekeeper";
@@ -11,6 +11,7 @@ import { utcDayKey, nextUtcMidnightIso, DailyQuotaResult } from "./ai-gateway-bi
 import type { AdminSettings } from "./admin-settings.js";
 import { isReservedBlueprintKey, readBlueprintKvRecord } from "./blueprint-archive.js";
 import { isStorableOpportunityId, addDismissed, removeDismissed, addSnooze, removeSnooze, pruneSnoozes } from "./opportunityStore.js";
+import { sanitizeApprovalInput, makeApproval, addApproval, removeApproval, findApproval, isStorableApprovalId } from "./approvalStore.js";
 import { filterEnabledResources, isResourceDisabled, readAdminConfig } from "./admin-config.js";
 import { buildGatekeeperVendorMap } from "./auth/auth-vendors.js";
 
@@ -221,6 +222,13 @@ function makeUserStorage(storage: DurableObjectStorage) {
       // per-user persistence rationale as dismissedOpportunities; expired entries are pruned lazily
       // on read so the opportunity re-surfaces on its own once the snooze lapses.
       snoozedOpportunities: <Record<string, number>>{},
+
+      // Durable APPROVAL BUS: the pending human-in-the-loop decisions an agent/automation is blocked on
+      // (raised via addApproval — e.g. a Pulse opportunity escalated to "Require approval"). listApprovals
+      // feeds the /approvals live queue; decideApproval removes a resolved item (the decision is terminal,
+      // so the queue holds only what's still awaiting a human). Bounded (count + field lengths) in
+      // approvalStore so a buggy/hostile client can't grow this user's DO storage without limit.
+      pendingApprovals: <PendingApproval[]>[],
 
       // Per-user free-tier daily LLM-call counter (only used when ENABLE_CLOUDFLARE_LIMITS is on).
       // Stores the current UTC day and the calls made that day; a stale `day` implicitly resets the
@@ -651,6 +659,34 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
 
   async unsnoozeOpportunity(id: string): Promise<void> {
     this.storage.snoozedOpportunities.put(removeSnooze(this.storage.snoozedOpportunities.get(), id));
+  }
+
+  async listApprovals(): Promise<PendingApproval[]> {
+    return this.storage.pendingApprovals.get();
+  }
+
+  async addApproval(input: NewApprovalInput): Promise<PendingApproval | null> {
+    // input is CLIENT-supplied → validate + bound every field (title/detail/requestedBy length, kind/risk
+    // enum, amount) + cap the stored COUNT via the pure helpers, so a buggy/hostile client can't grow this
+    // user's DO storage without limit or inject an invalid enum. The server sets the id + createdAt (never
+    // trust a client-supplied id/clock). Returns null when the input can't be a real request.
+    let clean = sanitizeApprovalInput(input);
+    if (!clean) return null;
+    let item = makeApproval(clean, crypto.randomUUID(), Date.now());
+    this.storage.pendingApprovals.put(addApproval(this.storage.pendingApprovals.get(), item));
+    return item;
+  }
+
+  async decideApproval(id: string, decision: "approved" | "rejected"): Promise<boolean> {
+    // A decided request leaves the pending queue (the decision is terminal). Idempotent — deciding an
+    // unknown/already-decided id is a no-op returning false. `decision` is validated so a malformed value
+    // can't slip through (removal is the same for either terminal state, but the contract stays strict).
+    if (!isStorableApprovalId(id)) return false;
+    if (decision !== "approved" && decision !== "rejected") return false;
+    let current = this.storage.pendingApprovals.get();
+    if (!findApproval(current, id)) return false;
+    this.storage.pendingApprovals.put(removeApproval(current, id));
+    return true;
   }
 
   async listConnectedAccounts(): Promise<ConnectedAccountSummary[]> {

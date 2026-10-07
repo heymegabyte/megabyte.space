@@ -369,6 +369,36 @@ export const createAuthError = authErrors.create;
 /** Reads the machine-readable code from an authentication failure. */
 export const getAuthErrorCode = authErrors.getCode;
 
+/**
+ * A pending human-in-the-loop decision on the durable APPROVAL BUS — something an agent or automation is
+ * blocked on until a human approves or rejects it (e.g. a Pulse opportunity escalated via "Require
+ * approval"). Stored per-user; the id + createdAt are SERVER-set (the client never supplies them).
+ */
+export interface PendingApproval {
+  id: string;
+  title: string;
+  /** The agent / automation blocked on this decision. */
+  requestedBy: string;
+  kind: "deploy" | "spend" | "send" | "delete" | "publish";
+  risk: "low" | "medium" | "high";
+  detail: string;
+  /** USD, for spend requests. */
+  amount?: number;
+  /** Epoch-ms the request was raised (server clock). */
+  createdAt: number;
+}
+
+/** Client-supplied input to addApproval — validated + bounded server-side before anything is stored. */
+export interface NewApprovalInput {
+  title: string;
+  detail: string;
+  kind: PendingApproval["kind"];
+  risk: PendingApproval["risk"];
+  /** Optional label for who's raising it (defaults to "Agent" server-side). */
+  requestedBy?: string;
+  amount?: number;
+}
+
 /** Top-level API exposed to the user after they have authenticated. */
 export interface AuthenticatedApi extends RpcTarget {
   /** Get profile info for the user who is logged in. */
@@ -457,6 +487,23 @@ export interface AuthenticatedApi extends RpcTarget {
 
   /** Un-snooze a previously snoozed Pulse opportunity by id (clears its snooze). */
   unsnoozeOpportunity(id: string): Promise<void>;
+
+  /**
+   * The durable APPROVAL BUS — the pending human-in-the-loop decisions an agent or automation is blocked
+   * on. Per-user + durable: list feeds the /approvals live queue, add raises one, decide removes a
+   * resolved request (the decision is terminal — the queue holds only what's still awaiting a human).
+   */
+  listApprovals(): Promise<PendingApproval[]>;
+
+  /**
+   * Raise a pending approval (e.g. a Pulse opportunity escalated via "Require approval"). Client input is
+   * VALIDATED + BOUNDED server-side (field lengths, kind/risk enum, amount) and the id + createdAt are
+   * server-set. Returns the stored item, or null if the input was invalid (empty title / bad enum).
+   */
+  addApproval(input: NewApprovalInput): Promise<PendingApproval | null>;
+
+  /** Resolve a pending approval by id, removing it from the queue. Idempotent; false for an unknown id. */
+  decideApproval(id: string, decision: "approved" | "rejected"): Promise<boolean>;
 
   /**
    * List the user's connected gatekeeper accounts as serializable summaries (no live stubs) — for

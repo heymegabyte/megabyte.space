@@ -10,6 +10,7 @@ import {
   PlugsConnected,
   Pulse,
   PushPin,
+  ShieldCheck,
   Sparkle,
   TrendUp,
   WarningCircle,
@@ -22,6 +23,7 @@ import {
   type AiModelProvider,
   type CloudflareUsageInfo,
   type GadgetMetadataWithTimestamps,
+  type NewApprovalInput,
 } from '@gadgets/workshop-shared/api'
 import { useAuthenticatedApi } from '../AuthContext'
 import { useUiFeatureFlag } from '../FeatureFlagsContext'
@@ -521,6 +523,24 @@ function PulseRoute() {
     [authenticatedApi],
   )
 
+  // Escalate an opportunity to the durable HITL APPROVAL BUS (addApproval), then take the user to
+  // /approvals to decide — closing the opportunity → approval governance tie (North Star). Awaits the
+  // write before navigating so the live queue shows it on first load (same-DO ordering). Fail-soft: a
+  // failed write logs + still navigates (the queue shows whatever's there). The kind is derived from the
+  // opportunity so a cost/usage nudge lands as a "spend" request, everything else as a "deploy".
+  const requireApproval = useCallback(
+    async (o: Opportunity) => {
+      const kind: NewApprovalInput['kind'] = /cost|usage|spend|budget|bill/i.test(o.id) ? 'spend' : 'deploy'
+      try {
+        await authenticatedApi.addApproval({ title: o.title, detail: o.summary, kind, risk: 'medium', requestedBy: 'Pulse' })
+      } catch (err) {
+        console.error('Failed to raise approval:', err)
+      }
+      navigate({ to: '/approvals' })
+    },
+    [authenticatedApi, navigate],
+  )
+
   const allOpportunities = useMemo(
     () =>
       computeOpportunities(availableModels, gadgets, preferredModel, connectedCount, expiredConnections, Date.now(), usage),
@@ -586,6 +606,7 @@ function PulseRoute() {
                 key={o.id}
                 opportunity={o}
                 onImplement={() => navigate({ to: o.to })}
+                onRequireApproval={() => requireApproval(o)}
                 onDismiss={() => act(o, 'dismissed')}
                 onSnooze={(ms) => act(o, 'snoozed', ms)}
               />
@@ -702,11 +723,13 @@ function EmptyState({ message }: { message: string }) {
 function OpportunityCard({
   opportunity,
   onImplement,
+  onRequireApproval,
   onDismiss,
   onSnooze,
 }: {
   opportunity: Opportunity
   onImplement: () => void
+  onRequireApproval: () => void
   onDismiss: () => void
   onSnooze: (ms: number) => void
 }) {
@@ -759,14 +782,25 @@ function OpportunityCard({
         )}
       </div>
 
-      {/* Actions — primary cyan Implement + subtle Snooze + Dismiss. All ≥40px, keyboard-focusable. */}
-      <div className="mt-3.5 flex items-center gap-2">
+      {/* Actions — primary cyan Implement + a "Require approval" escalation (routes the opportunity to the
+          HITL approval queue) + subtle Snooze + Dismiss. All ≥40px, keyboard-focusable; row wraps on narrow. */}
+      <div className="mt-3.5 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={onImplement}
           className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg bg-kumo-brand px-4 text-[13px] font-semibold tracking-[-0.1px] text-kumo-inverse transition-colors hover:bg-kumo-brand/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-kumo-elevated focus-visible:ring-kumo-brand"
         >
           {opportunity.actionLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onRequireApproval}
+          aria-label={`Require approval: ${opportunity.title}`}
+          data-testid="pulse-require-approval"
+          className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-lg border border-kumo-line px-3 text-[13px] font-medium tracking-[-0.1px] text-kumo-default transition-colors hover:border-kumo-brand/40 hover:bg-kumo-tint focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+        >
+          <ShieldCheck size={15} weight="regular" aria-hidden />
+          Require approval
         </button>
         <div className="ml-auto flex items-center gap-1">
           <button

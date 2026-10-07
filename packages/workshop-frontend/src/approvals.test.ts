@@ -4,11 +4,13 @@ import {
   KINDS,
   type ApprovalItem,
   applyDecisions,
+  approvalUrgencyRank,
   autoApprovableIds,
   filterApprovals,
   highRiskPendingCount,
   kindCounts,
   resolvedCount,
+  sortApprovalsByUrgency,
   statusCounts,
 } from './approvals'
 
@@ -119,5 +121,43 @@ describe('applyDecisions', () => {
   })
   it('is a no-op for an empty decision map', () => {
     expect(applyDecisions(SAMPLE_APPROVALS, {})).toEqual(SAMPLE_APPROVALS)
+  })
+})
+
+describe('approvalUrgencyRank', () => {
+  it('ranks pending high < medium < low, and resolved last', () => {
+    expect(approvalUrgencyRank(mk({ risk: 'high', status: 'pending' }))).toBe(0)
+    expect(approvalUrgencyRank(mk({ risk: 'medium', status: 'pending' }))).toBe(1)
+    expect(approvalUrgencyRank(mk({ risk: 'low', status: 'pending' }))).toBe(2)
+  })
+  it('sinks any resolved request to the bottom regardless of risk', () => {
+    expect(approvalUrgencyRank(mk({ risk: 'high', status: 'approved' }))).toBe(3)
+    expect(approvalUrgencyRank(mk({ risk: 'high', status: 'rejected' }))).toBe(3)
+  })
+})
+
+describe('sortApprovalsByUrgency', () => {
+  it('floats the agent-blocking decisions first: pending high → medium → low → resolved', () => {
+    // SAMPLE: pending-high a1,a4,a8 · pending-med a2,a5 · pending-low a3,a6,a7 · resolved a9
+    expect(sortApprovalsByUrgency(SAMPLE_APPROVALS).map((i) => i.id)).toEqual([
+      'a1', 'a4', 'a8', 'a2', 'a5', 'a3', 'a6', 'a7', 'a9',
+    ])
+  })
+  it('is STABLE within a rank (preserves input order among equal-urgency items)', () => {
+    const items = [
+      mk({ id: 'h2', risk: 'high' }),
+      mk({ id: 'l1', risk: 'low' }),
+      mk({ id: 'h1', risk: 'high' }),
+      mk({ id: 'l2', risk: 'low' }),
+    ]
+    expect(sortApprovalsByUrgency(items).map((i) => i.id)).toEqual(['h2', 'h1', 'l1', 'l2'])
+  })
+  it('never mutates the input array', () => {
+    const before = SAMPLE_APPROVALS.map((i) => i.id)
+    sortApprovalsByUrgency(SAMPLE_APPROVALS)
+    expect(SAMPLE_APPROVALS.map((i) => i.id)).toEqual(before)
+  })
+  it('returns [] for an empty queue', () => {
+    expect(sortApprovalsByUrgency([])).toEqual([])
   })
 })

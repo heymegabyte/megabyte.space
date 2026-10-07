@@ -20,6 +20,7 @@ import {
   highRiskPendingCount,
   kindCounts,
   resolvedCount,
+  sortApprovalsByUrgency,
   statusCounts,
 } from '../approvals'
 
@@ -125,7 +126,8 @@ function ApprovalsPage() {
   const items = useMemo(() => applyDecisions(SAMPLE_APPROVALS, decisions), [decisions])
   const counts = useMemo(() => kindCounts(items), [items])
   const status = useMemo(() => statusCounts(items), [items])
-  const visible = useMemo(() => filterApprovals(items, kind, query), [items, kind, query])
+  // Urgency-ordered: agent-blocking high-risk pending decisions first, resolved last (pure, stable).
+  const visible = useMemo(() => sortApprovalsByUrgency(filterApprovals(items, kind, query)), [items, kind, query])
   const filtered = kind !== 'all' || query.trim() !== ''
   const autoIds = useMemo(() => autoApprovableIds(items), [items])
   const highRisk = useMemo(() => highRiskPendingCount(items), [items])
@@ -208,8 +210,8 @@ function ApprovalsPage() {
             <p className="text-[12px] font-medium text-kumo-default">
               {liveApprovals.length} {liveApprovals.length === 1 ? 'request is' : 'requests are'} waiting on you
             </p>
-            {liveApprovals.map((p) => (
-              <ApprovalCard key={p.id} item={toApprovalItem(p)} onDecide={decideLive} />
+            {sortApprovalsByUrgency(liveApprovals.map(toApprovalItem)).map((it) => (
+              <ApprovalCard key={it.id} item={it} onDecide={decideLive} />
             ))}
           </div>
         )}

@@ -92,6 +92,29 @@ export function applyDecisions(items: ApprovalItem[], decisions: Record<string, 
   return items.map((i) => (decisions[i.id] ? { ...i, status: decisions[i.id] } : i))
 }
 
+/**
+ * Urgency rank for queue ordering — the decisions that most BLOCK an agent sort first. Pending high-risk
+ * (a human must resolve it now) = 0 → pending medium = 1 → pending low = 2 → resolved (done, sinks to the
+ * bottom) = 3. Pure.
+ */
+export function approvalUrgencyRank(item: ApprovalItem): number {
+  if (item.status !== 'pending') return 3
+  return item.risk === 'high' ? 0 : item.risk === 'medium' ? 1 : 2
+}
+
+/**
+ * Order a queue by urgency (approvalUrgencyRank ascending), STABLE within a rank (input order preserved
+ * via an explicit index tiebreak, so the result is engine-independent). Pure — never mutates the input.
+ * Applied to BOTH the live durable band and the sample queue so the agent-blocking high-risk decisions
+ * always read first, and resolved requests fall to the end.
+ */
+export function sortApprovalsByUrgency(items: ApprovalItem[]): ApprovalItem[] {
+  return items
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => approvalUrgencyRank(a.item) - approvalUrgencyRank(b.item) || a.i - b.i)
+    .map(({ item }) => item)
+}
+
 export const SAMPLE_APPROVALS: ApprovalItem[] = [
   { id: 'a1', title: 'Promote lead-scorer v24 to production', requestedBy: 'Deploy Agent', kind: 'deploy', risk: 'high', detail: 'Changes the scoring model weights for all inbound leads.', ts: '3m ago', status: 'pending' },
   { id: 'a2', title: 'Raise the monthly AI budget to $750', requestedBy: 'Cost Governor', kind: 'spend', risk: 'medium', detail: 'Current cap $500 is 94% used with 11 days left in the cycle.', amount: 750, ts: '12m ago', status: 'pending' },

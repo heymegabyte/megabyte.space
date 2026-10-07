@@ -73,6 +73,36 @@ export function filterStorage(resources: StorageResource[], type: StorageType | 
   })
 }
 
+/** A minimal gadget shape — only what the live DEPTH band reads (from listGadgets). */
+export type GadgetLike = { title: string }
+
+export type StorageOwnersSummary = {
+  headline: string
+  sub: string
+  state: 'loading' | 'unavailable' | 'empty' | 'running'
+}
+
+/**
+ * Summarize the user's REAL gadgets (AuthenticatedApi.listGadgets) into the live DEPTH band that deepens
+ * this surface's own "Stores" stat: each gadget provisions durable storage (D1 / KV / R2), so these are
+ * the workspaces whose stores you'd actually see here (vs the SAMPLE D1/KV/R2 rows below). This is the
+ * STORAGE-OWNER lens on the user's workspaces — DISTINCT from /compute's RUNTIME lens and /environments'
+ * GOVERNANCE lens on the same gadgets. Fail-soft: loading (not yet resolved) / unavailable (null after
+ * load — the RPC failed, never a misleading "0 workspaces") / empty (no gadgets yet) / running (N +
+ * up-to-4 names + "+N more"). Pure (same band shape as summarizeComputeWorkers); the sample stores stay
+ * sample (augment-not-replace).
+ */
+export function summarizeStorageOwners(gadgets: GadgetLike[] | null, loaded: boolean): StorageOwnersSummary {
+  if (!loaded) return { headline: 'Checking your workspaces…', sub: 'Reading the gadgets that provision storage', state: 'loading' }
+  if (!gadgets) return { headline: 'Storage owners unavailable', sub: 'Could not read your workspaces right now', state: 'unavailable' }
+  if (gadgets.length === 0) return { headline: 'No workspaces yet', sub: 'Build a gadget — it provisions durable storage', state: 'empty' }
+  const names = gadgets.map((g) => g.title).filter(Boolean)
+  const shown = names.slice(0, 4).join(' · ')
+  const extra = names.length > 4 ? ` +${names.length - 4} more` : ''
+  const noun = gadgets.length === 1 ? 'workspace' : 'workspaces'
+  return { headline: `${gadgets.length} ${noun} provisioning storage`, sub: `${shown}${extra}` || 'Your workspaces, each with durable data', state: 'running' }
+}
+
 export const SAMPLE_STORAGE: StorageResource[] = [
   { id: 'st1', name: 'click-counter-db', type: 'd1', sizeBytes: 2_310_000, items: 48_210, gadget: 'Click Counter', region: 'WNAM', usagePercent: 4, created: '2w ago' },
   { id: 'st2', name: 'leads', type: 'd1', sizeBytes: 94_600_000, items: 1_204_880, gadget: 'Lead Scorer', region: 'ENAM', usagePercent: 61, created: '1mo ago' },

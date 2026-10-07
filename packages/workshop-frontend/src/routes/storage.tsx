@@ -1,16 +1,19 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Database, HardDrives, MagnifyingGlass } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
+import { useAuthenticatedApi } from '../AuthContext'
 import {
   SAMPLE_STORAGE,
   TYPES,
   TYPE_META,
+  type GadgetLike,
   type StorageType,
   filterStorage,
   formatBytes,
   nearLimitCount,
+  summarizeStorageOwners,
   totalSize,
   typeCounts,
 } from '../storage'
@@ -31,9 +34,35 @@ export const Route = createFileRoute('/storage')({
 function StoragePage() {
   useDocumentTitle('Storage')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [type, setType] = useState<StorageType | 'all'>('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(SAMPLE_STORAGE[0].id)
+
+  // DEPTH: the live "your workspaces provisioning storage" band — the user's REAL gadgets (listGadgets),
+  // each of which provisions durable D1/KV/R2, fail-soft. Deepens the sample "Stores" strip below; the
+  // per-store detail stays sample (augment-not-replace). Pure summary (summarizeStorageOwners, unit-proven).
+  const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
+  const [gadgetsLoaded, setGadgetsLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    authenticatedApi
+      .listGadgets()
+      .then((g) => {
+        if (!cancelled) {
+          setLiveGadgets(g.map((x) => ({ title: x.title })))
+          setGadgetsLoaded(true)
+        }
+      })
+      .catch(() => {
+        // Fail-soft: the sample store view stays fully usable; the band just reads "unavailable".
+        if (!cancelled) setGadgetsLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+  const liveOwners = summarizeStorageOwners(liveGadgets, gadgetsLoaded)
 
   const counts = useMemo(() => typeCounts(SAMPLE_STORAGE), [])
   const visible = useMemo(() => filterStorage(SAMPLE_STORAGE, type, query), [type, query])
@@ -73,9 +102,24 @@ function StoragePage() {
         </div>
         <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
           <HardDrives size={13} weight="bold" className="text-kumo-brand" />
-          Preview · sample data
+          Live workspaces · sample stores
         </span>
       </header>
+
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets), each provisioning durable storage,
+          deepening the sample "Stores" strip below (augment-not-replace). AA-safe: the brand dot is graphical;
+          "Live" is a neutral high-contrast token (per the kumo-accent-text-not-aa lesson). */}
+      <section aria-label="Live storage owners" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· your workspaces provisioning storage · sample stores below</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{liveOwners.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{liveOwners.sub}</p>
+        </div>
+      </section>
 
       {/* Stat strip */}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">

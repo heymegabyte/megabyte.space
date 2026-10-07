@@ -100,7 +100,7 @@ export default function ResourcesPanel({ height }: { height: number | string }) 
           Everything this workspace’s gadget can draw on — what’s live today and what’s coming.
         </p>
       </header>
-      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <ul data-testid="resources-grid" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {RESOURCES.map((r) => {
           const ResourceIcon = r.icon
           const chip = STATUS_CHIP[r.status]

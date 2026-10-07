@@ -7,6 +7,7 @@ import {
   filterStorage,
   formatBytes,
   nearLimitCount,
+  summarizeStorageOwners,
   totalSize,
   typeCounts,
 } from './storage'
@@ -99,5 +100,47 @@ describe('metadata', () => {
   it('SAMPLE_STORAGE covers every type', () => {
     const c = typeCounts(SAMPLE_STORAGE)
     for (const t of TYPES) expect(c[t]).toBeGreaterThan(0)
+  })
+})
+
+describe('summarizeStorageOwners (DEPTH — the live "your workspaces provisioning storage" band off listGadgets)', () => {
+  it('reads "loading" before the RPC resolves (never a misleading 0)', () => {
+    const s = summarizeStorageOwners(null, false)
+    expect(s.state).toBe('loading')
+    expect(s.headline).toMatch(/checking/i)
+  })
+  it('reads "unavailable" when the RPC failed (null after load) — not "0 workspaces"', () => {
+    const s = summarizeStorageOwners(null, true)
+    expect(s.state).toBe('unavailable')
+    expect(s.headline).toMatch(/unavailable/i)
+  })
+  it('reads "empty" when the account has no gadgets yet', () => {
+    const s = summarizeStorageOwners([], true)
+    expect(s.state).toBe('empty')
+    expect(s.headline).toMatch(/no workspaces/i)
+  })
+  it('singular noun for exactly one gadget (the ba-e2e account case)', () => {
+    const s = summarizeStorageOwners([{ title: 'lead-scorer' }], true)
+    expect(s.state).toBe('running')
+    expect(s.headline).toBe('1 workspace provisioning storage')
+    expect(s.sub).toBe('lead-scorer')
+  })
+  it('plural noun + " · "-joined names for several gadgets', () => {
+    const s = summarizeStorageOwners([{ title: 'a' }, { title: 'b' }, { title: 'c' }], true)
+    expect(s.headline).toBe('3 workspaces provisioning storage')
+    expect(s.sub).toBe('a · b · c')
+  })
+  it('shows at most 4 names then "+N more" (never an unbounded wall of titles)', () => {
+    const s = summarizeStorageOwners(
+      [{ title: 'a' }, { title: 'b' }, { title: 'c' }, { title: 'd' }, { title: 'e' }, { title: 'f' }], true,
+    )
+    expect(s.headline).toBe('6 workspaces provisioning storage')
+    expect(s.sub).toBe('a · b · c · d +2 more')
+  })
+  it('falls back to a generic sub when every title is blank (never an empty line)', () => {
+    const s = summarizeStorageOwners([{ title: '' }, { title: '' }], true)
+    expect(s.state).toBe('running')
+    expect(s.headline).toBe('2 workspaces provisioning storage')
+    expect(s.sub).toBe('Your workspaces, each with durable data')
   })
 })

@@ -11,7 +11,7 @@ import {
   type CloudflareUsageInfo,
   type GadgetMetadataWithTimestamps,
 } from '@gadgets/workshop-shared/api'
-import { computeOpportunities } from './routes/pulse'
+import { computeOpportunities, hiddenOpportunities, hiddenSummary } from './routes/pulse'
 
 /** The known catalog size the engine compares against (every provider's models). */
 function countKnown(): number {
@@ -260,5 +260,61 @@ describe('computeOpportunities — usage-approaching-limit (fire-228, new getClo
     expect(over!.title.toLowerCase()).toContain('reached')
     expect(over!.summary).not.toContain('-200') // clamped — never a negative count
     expect(over!.summary).toContain('0') // 0 requests left
+  })
+})
+
+// fire-229: hiddenOpportunities — the snoozed/dismissed AUDIT LINE's pure core. Pulse already fetches
+// the dismissed ids + snoozed map on load; this derives, from the CURRENTLY-COMPUTED opportunities, the
+// ones the user has hidden — so the calm "N snoozed · M dismissed" footer (+ a "show hidden" reveal with
+// a per-row Restore) can close the hide→restore loop without ever waiting for a snooze to lapse. The
+// honesty contract matches computeOpportunities: a hidden id for an opportunity that is NO LONGER true
+// is simply absent — the audit line never inflates with stale hides. Pure → locked deterministically.
+describe('hiddenOpportunities — the snoozed/dismissed audit line (fire-229)', () => {
+  // A brand-new workspace computes exactly [unlock-models, set-default-model, first-gadget] (3 cards),
+  // giving stable ids to build the hidden sets from.
+  const all = computeOpportunities(models(2), [], null, 0, [], NOW)
+  const idOf = (i: number) => all[i].id
+
+  it('returns empty buckets when nothing is hidden', () => {
+    const h = hiddenOpportunities(all, new Set(), new Set())
+    expect(h.dismissed).toEqual([])
+    expect(h.snoozed).toEqual([])
+  })
+
+  it('buckets a dismissed opportunity under dismissed and a snoozed one under snoozed', () => {
+    const h = hiddenOpportunities(all, new Set([idOf(0)]), new Set([idOf(1)]))
+    expect(h.dismissed.map((o) => o.id)).toEqual([idOf(0)])
+    expect(h.snoozed.map((o) => o.id)).toEqual([idOf(1)])
+  })
+
+  it('ignores hidden ids that are not currently computed — never inflates with stale hides', () => {
+    // A cost-spike you dismissed last week that no longer applies must NOT count as something hidden now.
+    const h = hiddenOpportunities(all, new Set(['a-gone-opportunity']), new Set(['another-gone']))
+    expect(h.dismissed).toEqual([])
+    expect(h.snoozed).toEqual([])
+  })
+
+  it('dismissed takes precedence when an id is somehow in both sets (counts stay mutually exclusive)', () => {
+    const h = hiddenOpportunities(all, new Set([idOf(0)]), new Set([idOf(0)]))
+    expect(h.dismissed.map((o) => o.id)).toEqual([idOf(0)])
+    expect(h.snoozed).toEqual([]) // never double-counted
+  })
+
+  it('preserves the computed order within each bucket', () => {
+    const h = hiddenOpportunities(all, new Set([idOf(0), idOf(2)]), new Set())
+    expect(h.dismissed.map((o) => o.id)).toEqual([idOf(0), idOf(2)])
+  })
+
+  it('hiddenSummary renders "N snoozed · M dismissed", omitting a zero bucket', () => {
+    // both buckets → snoozed first, dismissed second, joined with a middot
+    expect(hiddenSummary(hiddenOpportunities(all, new Set([idOf(0)]), new Set([idOf(1), idOf(2)])))).toBe(
+      '2 snoozed · 1 dismissed',
+    )
+    // only dismissed → the snoozed clause is omitted (no "0 snoozed ·")
+    expect(hiddenSummary(hiddenOpportunities(all, new Set([idOf(0)]), new Set()))).toBe('1 dismissed')
+    // only snoozed → the dismissed clause is omitted
+    expect(hiddenSummary(hiddenOpportunities(all, new Set(), new Set([idOf(1)])))).toBe('1 snoozed')
+    // nothing hidden → empty string (the footer renders only when hiddenCount > 0)
+    expect(hiddenSummary(hiddenOpportunities(all, new Set(), new Set()))).toBe('')
   })
 })

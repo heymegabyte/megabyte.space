@@ -356,6 +356,38 @@ export function computeOpportunities(
   return opportunities
 }
 
+/** The currently-hidden opportunities, split by how they were hidden — the data behind the calm
+ *  "N snoozed · M dismissed" audit footer + its "show hidden" reveal. */
+export type HiddenOpportunities = { dismissed: Opportunity[]; snoozed: Opportunity[] }
+
+/**
+ * Derive, from the CURRENTLY-COMPUTED opportunities, the ones the user has hidden — so Pulse can show a
+ * calm audit line + a per-row Restore (closing the hide→restore loop without waiting for a snooze to
+ * lapse). Honesty contract (matches computeOpportunities): a hidden id for an opportunity that is NO
+ * LONGER true is simply absent — the audit line never inflates with stale hides. Dismissed takes
+ * precedence over snoozed so the two counts are mutually exclusive. Pure → unit-tested
+ * (pulseOpportunities.test.ts).
+ */
+export function hiddenOpportunities(
+  all: readonly Opportunity[],
+  dismissed: ReadonlySet<string>,
+  snoozed: ReadonlySet<string>,
+): HiddenOpportunities {
+  return {
+    dismissed: all.filter((o) => dismissed.has(o.id)),
+    snoozed: all.filter((o) => snoozed.has(o.id) && !dismissed.has(o.id)),
+  }
+}
+
+/** The calm audit-line copy — "N snoozed · M dismissed", omitting a zero bucket; '' when nothing is
+ *  hidden. Pure → unit-tested alongside hiddenOpportunities. */
+export function hiddenSummary(hidden: HiddenOpportunities): string {
+  const parts: string[] = []
+  if (hidden.snoozed.length > 0) parts.push(`${hidden.snoozed.length} snoozed`)
+  if (hidden.dismissed.length > 0) parts.push(`${hidden.dismissed.length} dismissed`)
+  return parts.join(' · ')
+}
+
 function PulseRoute() {
   useDocumentTitle('Pulse')
   const { enabled, loading: flagLoading } = useUiFeatureFlag('pulse')
@@ -428,6 +460,8 @@ function PulseRoute() {
   // The most-recent dismiss/snooze THIS session, kept so we can offer a calm inline "Undo" that
   // reverses it server-side (undo on every action). Cleared when undone or superseded. Session-only.
   const [lastAction, setLastAction] = useState<{ opportunity: Opportunity; kind: 'dismissed' | 'snoozed'; snoozeMs?: number } | null>(null)
+  // Whether the "hidden opportunities" reveal is expanded (the calm audit footer stays collapsed by default).
+  const [showHidden, setShowHidden] = useState(false)
 
   const act = useCallback(
     (opportunity: Opportunity, kind: 'dismissed' | 'snoozed', snoozeMs: number = DEFAULT_SNOOZE_MS) => {
@@ -496,6 +530,13 @@ function PulseRoute() {
     () => allOpportunities.filter((o) => !dismissed.has(o.id) && !snoozed.has(o.id)),
     [allOpportunities, dismissed, snoozed],
   )
+  // The currently-hidden opportunities (snoozed/dismissed but still genuinely true) — the data behind
+  // the calm audit footer. Lets you un-hide one without waiting for a snooze to lapse (reuses `undo`).
+  const hidden = useMemo(
+    () => hiddenOpportunities(allOpportunities, dismissed, snoozed),
+    [allOpportunities, dismissed, snoozed],
+  )
+  const hiddenCount = hidden.dismissed.length + hidden.snoozed.length
 
   // Flag off (or still resolving) → minimal "not available" state, never the surface. Matches
   // models.tsx + the server-guard doctrine: a disabled feature reveals nothing, it isn't a 403.
@@ -566,6 +607,71 @@ function PulseRoute() {
                 Undo
               </button>
             </p>
+          </div>
+        )}
+
+        {/* Calm audit footer — what you've hidden, with a reveal + per-row Restore. Closes the
+            hide→restore loop: you can un-hide a snoozed/dismissed opportunity right away instead of
+            waiting for the snooze to lapse. Only the opportunities still genuinely TRUE are listed. */}
+        {!loading && !loadError && hiddenCount > 0 && (
+          <div className="mt-8 border-t border-kumo-line/60 pt-4" data-testid="pulse-hidden-audit">
+            <button
+              type="button"
+              onClick={() => setShowHidden((v) => !v)}
+              aria-expanded={showHidden}
+              aria-controls="pulse-hidden-list"
+              data-testid="pulse-hidden-toggle"
+              className="group flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle transition-colors hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+            >
+              <CaretDown
+                size={13}
+                weight="bold"
+                aria-hidden
+                className={['shrink-0 transition-transform', showHidden ? 'rotate-180' : ''].join(' ')}
+              />
+              <span>{hiddenSummary(hidden)}</span>
+              <span className="ml-auto text-[11px] text-kumo-inactive transition-colors group-hover:text-kumo-subtle">
+                {showHidden ? 'Hide' : 'Show'}
+              </span>
+            </button>
+            {showHidden && (
+              <ul id="pulse-hidden-list" className="mt-2 flex flex-col gap-1.5" aria-label="Hidden opportunities">
+                {[
+                  ...hidden.snoozed.map((o) => ({ o, kind: 'snoozed' as const })),
+                  ...hidden.dismissed.map((o) => ({ o, kind: 'dismissed' as const })),
+                ].map(({ o, kind }) => {
+                  const HiddenIcon = o.icon
+                  return (
+                    <li
+                      key={o.id}
+                      className="flex items-center gap-2.5 rounded-xl border border-kumo-line/70 bg-kumo-base px-3 py-2"
+                    >
+                      <span
+                        aria-hidden
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-kumo-tint text-kumo-inactive"
+                      >
+                        <HiddenIcon size={15} weight="regular" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[12.5px] leading-4 tracking-[-0.1px] text-kumo-default">
+                        {o.title}
+                      </span>
+                      <span className="shrink-0 text-[11px] font-medium text-kumo-inactive">
+                        {kind === 'dismissed' ? 'Dismissed' : 'Snoozed'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => undo({ opportunity: o, kind })}
+                        aria-label={`Restore: ${o.title}`}
+                        data-testid={`pulse-restore-${o.id}`}
+                        className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-kumo-brand underline-offset-2 transition-colors hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+                      >
+                        Restore
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </div>
         )}
       </div>

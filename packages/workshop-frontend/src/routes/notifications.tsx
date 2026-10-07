@@ -1,17 +1,26 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { ArrowRight, Bell, ListChecks, MagnifyingGlass, PaperPlaneTilt } from '@phosphor-icons/react'
+import { ArrowRight, Bell, ListChecks, MagnifyingGlass, MoonStars, PaperPlaneTilt } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
   CHANNEL_LABEL,
+  CHANNELS,
+  DEFAULT_PREFS,
   TYPES,
   TYPE_META,
   SAMPLE_NOTIFICATIONS,
+  type DeliveryPrefs,
+  type NotificationChannel,
   type NotificationItem,
   type NotificationType,
+  activeChannelCount,
   filterNotifications,
+  formatMinute,
+  heldReason,
   makeTest,
+  parseMinute,
+  quietActive,
   typeCounts,
   unreadCount,
 } from '../notifications'
@@ -36,12 +45,25 @@ function NotificationsPage() {
   const [type, setType] = useState<NotificationType | 'all'>('all')
   const [query, setQuery] = useState('')
   const [added, setAdded] = useState<NotificationItem[]>([])
+  const [prefs, setPrefs] = useState<DeliveryPrefs>(DEFAULT_PREFS)
 
+  // Minute-of-day "now" (computed once) — drives the quiet-hours status + the feed's held treatment.
+  const nowMin = useMemo(() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() }, [])
   const all = useMemo(() => [...added, ...SAMPLE_NOTIFICATIONS], [added])
   const counts = useMemo(() => typeCounts(all), [all])
   const visible = useMemo(() => filterNotifications(all, type, query), [all, type, query])
   const filtered = type !== 'all' || query.trim() !== ''
   const unread = unreadCount(all)
+  const channelsOn = activeChannelCount(prefs)
+  const quietNow = quietActive(prefs, nowMin)
+  const heldCount = useMemo(() => all.filter((n) => heldReason(n, prefs, nowMin) !== null).length, [all, prefs, nowMin])
+
+  function toggleChannel(c: NotificationChannel) {
+    setPrefs((p) => ({ ...p, channels: { ...p.channels, [c]: !p.channels[c] } }))
+  }
+  function setQuiet(patch: Partial<DeliveryPrefs['quiet']>) {
+    setPrefs((p) => ({ ...p, quiet: { ...p.quiet, ...patch } }))
+  }
 
   function sendTest() {
     const t = makeTest(`test-${added.length}-${Math.min(999, all.length)}`)
@@ -53,7 +75,7 @@ function NotificationsPage() {
     { label: 'Notifications', value: String(all.length) },
     { label: 'Unread', value: String(unread), dot: unread > 0 ? 'bg-kumo-warning' : undefined },
     { label: 'Security', value: String(counts.security), dot: counts.security > 0 ? 'bg-kumo-danger' : undefined },
-    { label: 'Types', value: String(TYPES.length) },
+    { label: 'Channels on', value: `${channelsOn}/${CHANNELS.length}`, dot: channelsOn < CHANNELS.length ? 'bg-kumo-warning' : undefined },
   ]
 
   return (
@@ -99,6 +121,72 @@ function NotificationsPage() {
         ))}
       </ul>
 
+      {/* Delivery preferences — per-channel toggles + a quiet-hours schedule (pure suppression logic in notifications.ts) */}
+      <section aria-label="Delivery preferences" className="mt-5 rounded-2xl border border-kumo-line bg-kumo-base p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[13px] font-semibold tracking-tight text-kumo-strong">Delivery preferences</h2>
+          <span className="text-[11px] text-kumo-subtle">{heldCount > 0 ? `${heldCount} held by these settings` : 'All alerts delivering'}</span>
+        </div>
+
+        {/* Per-channel toggles */}
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Delivery channels">
+          {CHANNELS.map((c) => {
+            const on = prefs.channels[c]
+            return (
+              <button
+                key={c}
+                type="button"
+                role="switch"
+                aria-checked={on}
+                aria-label={`${CHANNEL_LABEL[c]} notifications`}
+                onClick={() => toggleChannel(c)}
+                className={`press inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${on ? 'border-kumo-brand/50 bg-kumo-brand/10 text-kumo-strong' : 'border-kumo-line bg-kumo-base text-kumo-subtle'}`}
+              >
+                <span aria-hidden="true" className={`relative h-3.5 w-6 shrink-0 rounded-full transition-colors ${on ? 'bg-kumo-brand' : 'bg-kumo-line'}`}>
+                  <span className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-kumo-base transition-[left] ${on ? 'left-[11px]' : 'left-0.5'}`} />
+                </span>
+                {CHANNEL_LABEL[c]}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Quiet hours */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-kumo-line/60 pt-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={prefs.quiet.enabled}
+            aria-label="Quiet hours"
+            onClick={() => setQuiet({ enabled: !prefs.quiet.enabled })}
+            className="press inline-flex cursor-pointer items-center gap-2 rounded-lg text-[12px] font-medium text-kumo-default outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring"
+          >
+            <MoonStars size={14} weight="bold" className="text-kumo-brand" />
+            <span aria-hidden="true" className={`relative h-3.5 w-6 shrink-0 rounded-full transition-colors ${prefs.quiet.enabled ? 'bg-kumo-brand' : 'bg-kumo-line'}`}>
+              <span className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-kumo-base transition-[left] ${prefs.quiet.enabled ? 'left-[11px]' : 'left-0.5'}`} />
+            </span>
+            Quiet hours
+          </button>
+          {prefs.quiet.enabled && (
+            <div className="flex flex-wrap items-center gap-2 text-[12px] text-kumo-subtle">
+              <label className="inline-flex items-center gap-1.5">
+                <span className="text-kumo-subtle">From</span>
+                <input type="time" aria-label="Quiet hours start" value={formatMinute(prefs.quiet.start)} onChange={(e) => setQuiet({ start: parseMinute(e.target.value, prefs.quiet.start) })} className="rounded-lg border border-kumo-line bg-kumo-base px-2 py-1 text-[12px] tabular-nums text-kumo-default outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring" />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <span className="text-kumo-subtle">to</span>
+                <input type="time" aria-label="Quiet hours end" value={formatMinute(prefs.quiet.end)} onChange={(e) => setQuiet({ end: parseMinute(e.target.value, prefs.quiet.end) })} className="rounded-lg border border-kumo-line bg-kumo-base px-2 py-1 text-[12px] tabular-nums text-kumo-default outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring" />
+              </label>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-kumo-line px-2 py-0.5 text-[11px] text-kumo-subtle">
+                <span className={`h-1.5 w-1.5 rounded-full ${quietNow ? 'bg-kumo-brand' : 'bg-kumo-inactive'}`} />
+                {quietNow ? 'Active now' : 'Inactive now'}
+              </span>
+            </div>
+          )}
+          <span className="ml-auto text-[11px] text-kumo-subtle">Security alerts always delivered.</span>
+        </div>
+      </section>
+
       {/* Controls: type filter + search + send test */}
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by type">
@@ -140,18 +228,26 @@ function NotificationsPage() {
           <ul className="divide-y divide-kumo-line/60">
             {visible.map((n) => {
               const meta = TYPE_META[n.type]
+              const held = heldReason(n, prefs, nowMin)
               return (
-                <li key={n.id} className={`flex items-start gap-3 px-4 py-3 ${n.read ? '' : 'bg-kumo-fill/40'}`}>
+                <li key={n.id} className={`flex items-start gap-3 px-4 py-3 ${n.read ? '' : 'bg-kumo-fill/40'} ${held ? 'opacity-55' : ''}`}>
                   <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className={`text-[13px] ${n.read ? 'font-medium text-kumo-default' : 'font-semibold text-kumo-strong'}`}>{n.title}</span>
-                      {!n.read && <span className="rounded-full bg-kumo-brand/15 px-1.5 py-0.5 text-[10px] font-medium text-kumo-default">New</span>}
+                      {!n.read && !held && <span className="rounded-full bg-kumo-brand/15 px-1.5 py-0.5 text-[10px] font-medium text-kumo-default">New</span>}
+                      {held && (
+                        <span className="rounded-full bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium text-kumo-subtle">
+                          {held === 'muted' ? 'Muted' : 'Quiet hours'}
+                        </span>
+                      )}
                     </span>
                     <span className="mt-0.5 block text-[12px] leading-4 text-kumo-subtle">{n.body}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-kumo-inactive">
                       <span className="rounded bg-kumo-tint px-1.5 py-0.5 font-medium text-kumo-subtle">{meta.label}</span>
                       <span>· {CHANNEL_LABEL[n.channel]}</span>
+                      {held === 'muted' && <span>· channel off</span>}
+                      {held === 'quiet' && <span>· held until {formatMinute(prefs.quiet.end)}</span>}
                     </span>
                   </span>
                   <span className="shrink-0 tabular-nums text-[11px] text-kumo-inactive">{n.ts}</span>
@@ -166,7 +262,7 @@ function NotificationsPage() {
         {filtered ? (
           <>Showing {visible.length} of {all.length} · <button type="button" onClick={() => { setType('all'); setQuery('') }} className="cursor-pointer font-medium text-kumo-default underline-offset-2 hover:underline">clear</button></>
         ) : (
-          <>{all.length} notifications · {unread} unread · delivered in-app, email, push + Slack.</>
+          <>{all.length} notifications · {unread} unread · {heldCount > 0 ? `${heldCount} held by your delivery preferences` : `delivering on ${channelsOn} of ${CHANNELS.length} channels`}.</>
         )}
       </p>
     </div>

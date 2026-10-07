@@ -31,6 +31,7 @@ export const CHANNEL_LABEL: Record<NotificationChannel, string> = {
   push: 'Push',
   slack: 'Slack',
 }
+export const CHANNELS: NotificationChannel[] = ['in-app', 'email', 'push', 'slack']
 
 export type NotificationItem = {
   id: string
@@ -70,6 +71,69 @@ export function filterNotifications(items: NotificationItem[], type: Notificatio
 /** Build a fresh unread "test" notification (the Send-test composer). Pure. */
 export function makeTest(id: string): NotificationItem {
   return { id, type: 'system', title: 'Test notification', body: 'This is a test — delivered in-app just now.', channel: 'in-app', ts: 'just now', read: false }
+}
+
+/**
+ * Delivery preferences — per-channel on/off + an optional quiet-hours window. A notification is HELD
+ * when its channel is disabled ('muted') OR quiet-hours is active and it is not a security alert
+ * ('quiet' — security ALWAYS breaks through). Demo-level: preferences live in component state; the
+ * durable per-user delivery bus is a later slice. All derivation is pure + unit-proven.
+ */
+export type DeliveryPrefs = {
+  channels: Record<NotificationChannel, boolean>
+  /** Quiet-hours window in minutes-of-day [0,1440); overnight wrap (start > end) supported. */
+  quiet: { enabled: boolean; start: number; end: number }
+}
+
+export const DEFAULT_PREFS: DeliveryPrefs = {
+  channels: { 'in-app': true, email: true, push: true, slack: true },
+  quiet: { enabled: false, start: 22 * 60, end: 7 * 60 },
+}
+
+/** How many channels are enabled. Pure. */
+export function activeChannelCount(prefs: DeliveryPrefs): number {
+  return CHANNELS.filter((c) => prefs.channels[c]).length
+}
+
+/** Is `minute` inside the [start,end) window? Handles overnight wrap (start > end). Zero-width = never. Pure. */
+export function inQuietWindow(start: number, end: number, minute: number): boolean {
+  if (start === end) return false
+  return start < end ? minute >= start && minute < end : minute >= start || minute < end
+}
+
+/** Is quiet-hours currently suppressing at `minute`? (enabled AND inside the window). Pure. */
+export function quietActive(prefs: DeliveryPrefs, minute: number): boolean {
+  return prefs.quiet.enabled && inQuietWindow(prefs.quiet.start, prefs.quiet.end, minute)
+}
+
+/**
+ * Why a notification is held: 'muted' (its channel is off) | 'quiet' (quiet-hours active + non-security)
+ * | null (delivered). Channel-off beats everything; security always breaks through quiet hours. Pure.
+ */
+export function heldReason(item: NotificationItem, prefs: DeliveryPrefs, minute: number): 'muted' | 'quiet' | null {
+  if (!prefs.channels[item.channel]) return 'muted'
+  if (quietActive(prefs, minute) && item.type !== 'security') return 'quiet'
+  return null
+}
+
+/** Would this notification be DELIVERED under `prefs` at `minute`? (no held reason). Pure. */
+export function isDelivered(item: NotificationItem, prefs: DeliveryPrefs, minute: number): boolean {
+  return heldReason(item, prefs, minute) === null
+}
+
+/** "HH:MM" for a minute-of-day (schedule display + <input type=time> value); wraps out-of-range. Pure. */
+export function formatMinute(minute: number): string {
+  const m = ((Math.trunc(minute) % 1440) + 1440) % 1440
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+/** Parse "HH:MM" (from <input type=time>) → minute-of-day; invalid → `fallback`. Pure. */
+export function parseMinute(hhmm: string, fallback = 0): number {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm)
+  if (!m) return fallback
+  const h = Number(m[1]), mm = Number(m[2])
+  if (h > 23 || mm > 59) return fallback
+  return h * 60 + mm
 }
 
 export const SAMPLE_NOTIFICATIONS: NotificationItem[] = [

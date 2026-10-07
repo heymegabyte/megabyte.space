@@ -1231,3 +1231,69 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
     transition: none;
   }
 }
+
+/* ===== /browser-runs — browser-use-grade inline animated browser (fire-218) =====
+   Decorative motion for the agent-browser replay frame: the action-annotation chip slides in on each
+   scrub, a cyan ripple pulses under the click cursor, a caret blinks in the field being typed, and the
+   URL bar flashes on navigate. Applied only when !reduce in the component; the media guard below is the
+   belt-and-suspenders floor (no global reduced-motion blanket exists). */
+@keyframes br-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.br-chip-in {
+  animation: br-chip-in 240ms var(--ease-out-strong) both;
+}
+@keyframes br-ripple {
+  0% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+}
+.br-ripple {
+  animation: br-ripple 1200ms ease-out infinite;
+}
+@keyframes br-caret {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.br-caret {
+  animation: br-caret 1000ms step-end infinite;
+}
+@keyframes br-url-flash {
+  0% {
+    border-color: var(--color-kumo-brand);
+    box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.14);
+  }
+  100% {
+    border-color: var(--color-kumo-line);
+    box-shadow: none;
+  }
+}
+.br-url-flash {
+  animation: br-url-flash 900ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .br-chip-in,
+  .br-ripple,
+  .br-caret,
+  .br-url-flash {
+    animation: none;
+  }
+}

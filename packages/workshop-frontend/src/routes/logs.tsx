@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { MagnifyingGlass, Terminal } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
+import { accentBorder } from '../surfaceAccent'
 import {
   LEVELS,
   LEVEL_META,
@@ -133,7 +134,7 @@ function LogsPage() {
             {visible.map((l) => {
               const meta = LEVEL_META[l.level]
               return (
-                <li key={l.id} className="flex items-start gap-3 px-4 py-2 text-[12px] leading-5 hover:bg-kumo-fill/50">
+                <li key={l.id} className={`flex items-start gap-3 border-l-2 px-4 py-2 text-[12px] leading-5 hover:bg-kumo-fill/50 ${accentBorder(meta.accent)}`}>
                   <span className="shrink-0 pt-0.5 tabular-nums text-kumo-inactive">{l.ts}</span>
                   <span className="inline-flex w-[52px] shrink-0 items-center gap-1.5 pt-0.5">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />

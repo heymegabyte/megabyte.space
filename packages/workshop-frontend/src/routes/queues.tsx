@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { ArrowClockwise, MagnifyingGlass, Queue } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
+import { accentBorder } from '../surfaceAccent'
 import {
   MESSAGE_META,
   SAMPLE_QUEUES,
@@ -130,7 +131,7 @@ function QueuesPage() {
                       onClick={() => setSelectedId(q.id)}
                       aria-pressed={active}
                       aria-label={`Queue: ${q.name}`}
-                      className={`flex w-full items-center gap-3 border-b border-kumo-line/70 px-4 py-3 text-left outline-none transition-colors last:border-b-0 focus-visible:ring-2 focus-visible:ring-kumo-ring ${active ? 'bg-kumo-fill' : 'hover:bg-kumo-fill/60'}`}
+                      className={`flex w-full items-center gap-3 border-b border-l-2 border-kumo-line/70 px-4 py-3 text-left outline-none transition-colors last:border-b-0 focus-visible:ring-2 focus-visible:ring-kumo-ring ${accentBorder(meta.accent)} ${active ? 'bg-kumo-fill' : 'hover:bg-kumo-fill/60'}`}
                     >
                       <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
                       <span className="min-w-0 flex-1">

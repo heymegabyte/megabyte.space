@@ -77,8 +77,13 @@ describe('metadata', () => {
     for (const lv of LEVELS) {
       expect(LEVEL_META[lv].dot).toMatch(/^bg-kumo-/)
       expect(LEVEL_META[lv].label.length).toBeGreaterThan(0)
+      expect(['none', 'muted', 'warning', 'danger']).toContain(LEVEL_META[lv].accent)
     }
     expect(LEVELS.map((l) => LEVEL_META[l].rank)).toEqual([0, 1, 2, 3])
+    // warn/error are the attention rows (colored left-border); debug/info stay quiet (fire-243)
+    expect(LEVEL_META.error.accent).toBe('danger')
+    expect(LEVEL_META.warn.accent).toBe('warning')
+    expect(LEVEL_META.info.accent).toBe('none')
   })
   it('SAMPLE_LOGS is a realistic multi-source stream with every level present', () => {
     expect(uniqueSources(SAMPLE_LOGS)).toBeGreaterThanOrEqual(5)

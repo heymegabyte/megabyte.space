@@ -92,8 +92,13 @@ describe('metadata', () => {
     for (const s of STATUSES) {
       expect(STATUS_META[s].dot).toMatch(/^bg-kumo-/)
       expect(STATUS_META[s].label.length).toBeGreaterThan(0)
+      expect(['none', 'muted', 'warning', 'danger']).toContain(STATUS_META[s].accent)
     }
     expect(STATUSES.map((s) => STATUS_META[s].rank)).toEqual([0, 1, 2])
+    // pending/error are the attention rows (colored left-border); active stays quiet (fire-243)
+    expect(STATUS_META.error.accent).toBe('danger')
+    expect(STATUS_META.pending.accent).toBe('warning')
+    expect(STATUS_META.active.accent).toBe('none')
   })
   it('SAMPLE_DOMAINS covers every status', () => {
     const c = statusCounts(SAMPLE_DOMAINS)

@@ -9,14 +9,18 @@
  * (Cloudflare for SaaS custom hostnames + DNS/SSL provisioning via the API) is a later slice.
  */
 
+import type { RowAccent } from './surfaceAccent'
+
 export type DomainStatus = 'active' | 'pending' | 'error'
 
-// Accent on the DOT (graphical) + a severity rank; labels render in neutral text (AA both themes —
-// small colored text fails light-mode contrast, see memory kumo-accent-text-not-aa-in-light).
-export const STATUS_META: Record<DomainStatus, { label: string; dot: string; rank: number }> = {
-  active: { label: 'Active', dot: 'bg-kumo-success', rank: 0 },
-  pending: { label: 'Pending DNS', dot: 'bg-kumo-warning', rank: 1 },
-  error: { label: 'Error', dot: 'bg-kumo-danger', rank: 2 },
+// Accent on the DOT + a per-status row LEFT-BORDER (both graphical) + a severity rank; labels render
+// in neutral text (AA both themes — small colored text fails light-mode contrast, see memory
+// kumo-accent-text-not-aa-in-light). active = healthy (quiet, no row accent); pending = warning;
+// error = danger (the attention rows get the border so a broken DNS/SSL row pops at a glance).
+export const STATUS_META: Record<DomainStatus, { label: string; dot: string; rank: number; accent: RowAccent }> = {
+  active: { label: 'Active', dot: 'bg-kumo-success', rank: 0, accent: 'none' },
+  pending: { label: 'Pending DNS', dot: 'bg-kumo-warning', rank: 1, accent: 'warning' },
+  error: { label: 'Error', dot: 'bg-kumo-danger', rank: 2, accent: 'danger' },
 }
 
 export const STATUSES: DomainStatus[] = ['active', 'pending', 'error']

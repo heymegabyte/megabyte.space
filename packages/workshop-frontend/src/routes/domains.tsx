@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Globe, MagnifyingGlass, Plus } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
+import { accentBorder } from '../surfaceAccent'
 import {
   SAMPLE_DOMAINS,
   SSL_LABEL,
@@ -178,7 +179,7 @@ function DomainsPage() {
             {visible.map((d) => {
               const meta = STATUS_META[d.status]
               return (
-                <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3">
+                <li key={d.id} className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 border-l-2 px-4 py-3 ${accentBorder(meta.accent)}`}>
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">
                     <Globe size={16} weight="regular" />
                   </span>

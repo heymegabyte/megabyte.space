@@ -9,16 +9,19 @@
  * (Workers Logs / tail Worker streamed over a WebSocket per run) is a later slice.
  */
 
+import type { RowAccent } from './surfaceAccent'
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
-// Accent lives on the DOT (graphical) + the severity rank; labels + messages render in neutral text
-// tokens (AA in BOTH themes — small colored text fails light-mode contrast, see memory
-// kumo-accent-text-not-aa-in-light). debug = muted (inactive), info = brand, warn/error = status.
-export const LEVEL_META: Record<LogLevel, { label: string; dot: string; rank: number }> = {
-  debug: { label: 'Debug', dot: 'bg-kumo-inactive', rank: 0 },
-  info: { label: 'Info', dot: 'bg-kumo-brand', rank: 1 },
-  warn: { label: 'Warn', dot: 'bg-kumo-warning', rank: 2 },
-  error: { label: 'Error', dot: 'bg-kumo-danger', rank: 3 },
+// Accent lives on the DOT + a per-severity row LEFT-BORDER (both graphical) + the severity rank;
+// labels + messages render in neutral text tokens (AA in BOTH themes — small colored text fails
+// light-mode contrast, see memory kumo-accent-text-not-aa-in-light). debug = muted (inactive),
+// info = brand (quiet — no row accent), warn/error = status (the attention rows get the border).
+export const LEVEL_META: Record<LogLevel, { label: string; dot: string; rank: number; accent: RowAccent }> = {
+  debug: { label: 'Debug', dot: 'bg-kumo-inactive', rank: 0, accent: 'none' },
+  info: { label: 'Info', dot: 'bg-kumo-brand', rank: 1, accent: 'none' },
+  warn: { label: 'Warn', dot: 'bg-kumo-warning', rank: 2, accent: 'warning' },
+  error: { label: 'Error', dot: 'bg-kumo-danger', rank: 3, accent: 'danger' },
 }
 
 export const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error']

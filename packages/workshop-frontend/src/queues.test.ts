@@ -78,8 +78,13 @@ describe('metadata', () => {
     for (const s of STATUSES) {
       expect(STATUS_META[s].dot).toMatch(/^bg-kumo-/)
       expect(STATUS_META[s].label.length).toBeGreaterThan(0)
+      expect(['none', 'muted', 'warning', 'danger']).toContain(STATUS_META[s].accent)
     }
     expect(STATUSES.map((s) => STATUS_META[s].rank)).toEqual([0, 1, 2])
+    // backlogged = warning, paused = muted (lifts the faint paused row), healthy = quiet (fire-243)
+    expect(STATUS_META.backlogged.accent).toBe('warning')
+    expect(STATUS_META.paused.accent).toBe('muted')
+    expect(STATUS_META.healthy.accent).toBe('none')
   })
   it('every message status has a bg-kumo dot', () => {
     for (const m of Object.values(MESSAGE_META)) expect(m.dot).toMatch(/^bg-kumo-/)

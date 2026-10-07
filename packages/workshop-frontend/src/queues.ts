@@ -10,14 +10,18 @@
  * (Cloudflare Queues consumers + the Queues API for depth/backlog/DLQ) is a later slice.
  */
 
+import type { RowAccent } from './surfaceAccent'
+
 export type QueueStatus = 'healthy' | 'backlogged' | 'paused'
 
-// Accent on the DOT (graphical) + a severity rank; labels render in neutral text (AA both themes —
-// small colored text fails light-mode contrast, see memory kumo-accent-text-not-aa-in-light).
-export const STATUS_META: Record<QueueStatus, { label: string; dot: string; rank: number }> = {
-  healthy: { label: 'Healthy', dot: 'bg-kumo-success', rank: 0 },
-  backlogged: { label: 'Backlogged', dot: 'bg-kumo-warning', rank: 1 },
-  paused: { label: 'Paused', dot: 'bg-kumo-inactive', rank: 2 },
+// Accent on the DOT + a per-status row LEFT-BORDER (both graphical) + a severity rank; labels render
+// in neutral text (AA both themes — small colored text fails light-mode contrast, see memory
+// kumo-accent-text-not-aa-in-light). healthy = quiet (no row accent); backlogged = warning; paused =
+// muted (a faint border lifts the paused consumer out of the list — the fire-169 "paused dot faint" knock).
+export const STATUS_META: Record<QueueStatus, { label: string; dot: string; rank: number; accent: RowAccent }> = {
+  healthy: { label: 'Healthy', dot: 'bg-kumo-success', rank: 0, accent: 'none' },
+  backlogged: { label: 'Backlogged', dot: 'bg-kumo-warning', rank: 1, accent: 'warning' },
+  paused: { label: 'Paused', dot: 'bg-kumo-inactive', rank: 2, accent: 'muted' },
 }
 
 export const STATUSES: QueueStatus[] = ['healthy', 'backlogged', 'paused']

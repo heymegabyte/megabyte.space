@@ -6,10 +6,13 @@ import {
   applyDecisions,
   approvalUrgencyRank,
   autoApprovableIds,
+  bulkDecisions,
   filterApprovals,
   highRiskPendingCount,
   kindCounts,
   needsHumanDividerIndex,
+  partitionSelection,
+  pruneSelection,
   resolvedCount,
   sortApprovalsByUrgency,
   statusCounts,
@@ -202,5 +205,49 @@ describe('needsHumanDividerIndex', () => {
   })
   it('returns -1 for an empty queue', () => {
     expect(needsHumanDividerIndex([])).toBe(-1)
+  })
+})
+
+describe('bulkDecisions', () => {
+  it('maps every id to the given status', () => {
+    expect(bulkDecisions(['a1', 'a4'], 'approved')).toEqual({ a1: 'approved', a4: 'approved' })
+    expect(bulkDecisions(['a2'], 'rejected')).toEqual({ a2: 'rejected' })
+  })
+  it('returns an empty map for no ids', () => {
+    expect(bulkDecisions([], 'approved')).toEqual({})
+  })
+  it('composes with applyDecisions to resolve MANY at once (the bulk multi-approve path)', () => {
+    const ids = ['a1', 'a4', 'a8'] // the three pending high-risk
+    const next = applyDecisions(SAMPLE_APPROVALS, bulkDecisions(ids, 'approved'))
+    expect(next.filter((i) => ids.includes(i.id)).every((i) => i.status === 'approved')).toBe(true)
+    expect(statusCounts(next).pending).toBe(5) // 8 pending − 3 resolved
+  })
+})
+
+describe('partitionSelection', () => {
+  it('splits selected ids into live vs sample by live membership, preserving selection order', () => {
+    // routes a bulk decision to decideApproval (live, per-id) vs applyDecisions (sample) — no new path
+    expect(partitionSelection(['L1', 'a3', 'L2', 'a6'], ['L1', 'L2'])).toEqual({ live: ['L1', 'L2'], sample: ['a3', 'a6'] })
+  })
+  it('is all-sample when there are no live ids', () => {
+    expect(partitionSelection(['a1', 'a2'], [])).toEqual({ live: [], sample: ['a1', 'a2'] })
+  })
+  it('is all-live when every selected id is live', () => {
+    expect(partitionSelection(['L1', 'L2'], ['L1', 'L2', 'L3'])).toEqual({ live: ['L1', 'L2'], sample: [] })
+  })
+  it('accepts Set inputs', () => {
+    expect(partitionSelection(new Set(['a1', 'L1']), new Set(['L1']))).toEqual({ live: ['L1'], sample: ['a1'] })
+  })
+})
+
+describe('pruneSelection', () => {
+  it('keeps only ids that are still selectable (drops resolved / filtered-out)', () => {
+    expect(pruneSelection(['a1', 'a2', 'gone'], ['a1', 'a2', 'a3'])).toEqual(['a1', 'a2'])
+  })
+  it('dedupes a selection, preserving first-seen order', () => {
+    expect(pruneSelection(['a2', 'a1', 'a1'], ['a1', 'a2'])).toEqual(['a2', 'a1'])
+  })
+  it('returns [] when nothing is selectable', () => {
+    expect(pruneSelection(['a1'], [])).toEqual([])
   })
 })

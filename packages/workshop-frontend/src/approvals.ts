@@ -93,6 +93,15 @@ export function applyDecisions(items: ApprovalItem[], decisions: Record<string, 
 }
 
 /**
+ * Build a decisions map that applies ONE status to many ids — the bulk multi-select Approve/Reject path.
+ * Pure; mirrors the auto-approve shape so {@link applyDecisions} resolves a whole selected set in one pass
+ * (no new decision mechanism — the same map the single-card controls feed).
+ */
+export function bulkDecisions(ids: string[], status: Exclude<ApprovalStatus, 'pending'>): Record<string, ApprovalStatus> {
+  return Object.fromEntries(ids.map((id) => [id, status]))
+}
+
+/**
  * Urgency rank for queue ordering — the decisions that most BLOCK an agent sort first. Pending high-risk
  * (a human must resolve it now) = 0 → pending medium = 1 → pending low = 2 → resolved (done, sinks to the
  * bottom) = 3. Pure.
@@ -129,6 +138,41 @@ export function needsHumanDividerIndex(sortedItems: ApprovalItem[]): number {
     else break
   }
   return cluster > 0 && cluster < sortedItems.length ? cluster : -1
+}
+
+/**
+ * Split selected ids into those belonging to the LIVE durable queue vs the SAMPLE queue, preserving the
+ * order of `selected`. The two queues resolve differently (live → decideApproval RPC per id; sample →
+ * {@link applyDecisions} + {@link bulkDecisions}), so a bulk action routes each id to its EXISTING path
+ * rather than inventing a third. Pure — accepts arrays or Sets.
+ */
+export function partitionSelection(
+  selected: Iterable<string>,
+  liveIds: Iterable<string>,
+): { live: string[]; sample: string[] } {
+  const liveSet = new Set(liveIds)
+  const live: string[] = []
+  const sample: string[] = []
+  for (const id of selected) (liveSet.has(id) ? live : sample).push(id)
+  return { live, sample }
+}
+
+/**
+ * Keep only the ids that are still selectable right now (currently pending + rendered), de-duplicated in
+ * first-seen order. Prunes a stale selection after resolves/filters so the bulk action-bar count never
+ * lies (a resolved or filtered-out card can't stay "selected"). Pure.
+ */
+export function pruneSelection(selected: Iterable<string>, selectableIds: Iterable<string>): string[] {
+  const ok = new Set(selectableIds)
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const id of selected) {
+    if (ok.has(id) && !seen.has(id)) {
+      seen.add(id)
+      out.push(id)
+    }
+  }
+  return out
 }
 
 export const SAMPLE_APPROVALS: ApprovalItem[] = [

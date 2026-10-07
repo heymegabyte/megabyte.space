@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CaretDown, Check, Gavel, Lightning, ListChecks, MagnifyingGlass, X } from '@phosphor-icons/react'
 import type { PendingApproval } from '@gadgets/workshop-shared/api'
 import { useAuthenticatedApi } from '../AuthContext'
@@ -16,10 +16,13 @@ import {
   type ApprovalStatus,
   applyDecisions,
   autoApprovableIds,
+  bulkDecisions,
   filterApprovals,
   highRiskPendingCount,
   kindCounts,
   needsHumanDividerIndex,
+  partitionSelection,
+  pruneSelection,
   resolvedCount,
   sortApprovalsByUrgency,
   statusCounts,
@@ -146,6 +149,41 @@ function ApprovalsPage() {
     setKind('all'); setQuery('')
   }
 
+  // --- Bulk multi-select: per-card checkboxes + a sticky action bar resolve MANY at once ---
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const livePendingIds = useMemo(() => (liveApprovals ?? []).map((a) => a.id), [liveApprovals])
+  // Selectable = every pending card currently rendered: the live band + the visible sample queue.
+  const selectableIds = useMemo(
+    () => [...livePendingIds, ...visible.filter((v) => v.status === 'pending').map((v) => v.id)],
+    [livePendingIds, visible],
+  )
+  // Prune to still-selectable ids so the action-bar count never lies after resolves/filters.
+  const selectedList = useMemo(() => pruneSelection(selected, selectableIds), [selected, selectableIds])
+  const allSelected = selectableIds.length > 0 && selectedList.length === selectableIds.length
+  const selectAllRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = selectedList.length > 0 && !allSelected
+  }, [selectedList.length, allSelected])
+  const toggleSelect = useCallback((id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+  const clearSelection = useCallback(() => setSelected(new Set()), [])
+  // Resolve the selected set through the EXISTING paths — live ids via the decideLive RPC, sample ids via
+  // applyDecisions (bulkDecisions map) — partitioned by live membership. No new decision mechanism.
+  function resolveSelected(decision: Exclude<ApprovalStatus, 'pending'>) {
+    const ids = pruneSelection(selected, selectableIds)
+    if (ids.length === 0) return
+    const { live, sample } = partitionSelection(ids, livePendingIds)
+    live.forEach((id) => decideLive(id, decision))
+    if (sample.length > 0) setDecisions((d) => ({ ...d, ...bulkDecisions(sample, decision) }))
+    setSelected(new Set())
+  }
+
   const headline: { label: string; value: string; dot?: string }[] = [
     { label: 'Pending', value: String(status.pending) },
     { label: 'Needs a human', value: String(highRisk), dot: highRisk > 0 ? 'bg-kumo-danger' : undefined },
@@ -215,7 +253,14 @@ function ApprovalsPage() {
               {liveApprovals.length} {liveApprovals.length === 1 ? 'request is' : 'requests are'} waiting on you
             </p>
             {sortApprovalsByUrgency(liveApprovals.map(toApprovalItem)).map((it) => (
-              <ApprovalCard key={it.id} item={it} onDecide={decideLive} />
+              <ApprovalCard
+                key={it.id}
+                item={it}
+                onDecide={decideLive}
+                selectable
+                selected={selected.has(it.id)}
+                onToggleSelect={toggleSelect}
+              />
             ))}
           </div>
         )}
@@ -265,8 +310,27 @@ function ApprovalsPage() {
         </button>
       </div>
 
+      {/* Bulk select-all — both the live band + the visible sample pending participate. A real checkbox
+          (keyboard-operable, indeterminate when partial); the count reads as TEXT (AA, not color-only). */}
+      {selectableIds.length > 0 && (
+        <div className="mt-4 flex items-center gap-2 px-1">
+          <input
+            ref={selectAllRef}
+            type="checkbox"
+            checked={allSelected}
+            onChange={() => setSelected(allSelected ? new Set() : new Set(selectableIds))}
+            aria-label="Select all pending requests"
+            className="h-4 w-4 cursor-pointer rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring"
+            style={{ accentColor: 'var(--color-kumo-brand)' }}
+          />
+          <span className="text-[11px] text-kumo-inactive">
+            {selectedList.length > 0 ? `${selectedList.length} of ${selectableIds.length} selected` : `Select all ${selectableIds.length} pending`}
+          </span>
+        </div>
+      )}
+
       {/* Queue */}
-      <section aria-label="Approval queue" className="mt-4 flex flex-col gap-3">
+      <section aria-label="Approval queue" className="mt-3 flex flex-col gap-3">
         {visible.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-kumo-line bg-kumo-base px-6 py-16 text-center">
             <Gavel size={26} weight="light" className="text-kumo-inactive" />
@@ -277,7 +341,13 @@ function ApprovalsPage() {
           visible.map((a, i) => (
             <Fragment key={a.id}>
               {i === dividerAt && <NeedsHumanDivider />}
-              <ApprovalCard item={a} onDecide={decide} />
+              <ApprovalCard
+                item={a}
+                onDecide={decide}
+                selectable
+                selected={selected.has(a.id)}
+                onToggleSelect={toggleSelect}
+              />
             </Fragment>
           ))
         )}
@@ -290,6 +360,46 @@ function ApprovalsPage() {
           <>{status.pending} pending · {highRisk} need a human · {autoIds.length} auto-approvable · sign-off required on deploy, spend, delete + public sends.</>
         )}
       </p>
+
+      {/* Sticky bulk action bar — acts on the whole selected set at once (the queue-ergonomics →10 lever).
+          Appears only with a selection; "N selected" + the counts are TEXT (AA, not color-only). */}
+      {selectedList.length > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk approval actions"
+          className="sticky bottom-0 z-10 -mx-6 mt-4 flex flex-wrap items-center gap-2 border-t border-kumo-brand/30 bg-kumo-base/85 px-6 py-3 backdrop-blur-md sm:-mx-10 sm:px-10"
+        >
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-kumo-strong">
+            <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />
+            {selectedList.length} selected
+          </span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => resolveSelected('approved')}
+              className="press inline-flex cursor-pointer items-center gap-1 rounded-lg bg-kumo-brand px-3 py-1.5 text-[12px] font-semibold text-kumo-inverse outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-kumo-ring"
+            >
+              <Check size={12} weight="bold" />
+              Approve {selectedList.length}
+            </button>
+            <button
+              type="button"
+              onClick={() => resolveSelected('rejected')}
+              className="press inline-flex cursor-pointer items-center gap-1 rounded-lg border border-kumo-line px-3 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+            >
+              <X size={12} weight="bold" />
+              Reject {selectedList.length}
+            </button>
+            <button
+              type="button"
+              onClick={clearSelection}
+              className="press inline-flex cursor-pointer items-center rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-kumo-subtle outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -317,13 +427,40 @@ function NeedsHumanDivider() {
   )
 }
 
-function ApprovalCard({ item, onDecide }: { item: ApprovalItem; onDecide: (id: string, d: Exclude<ApprovalStatus, 'pending'>) => void }) {
+function ApprovalCard({
+  item,
+  onDecide,
+  selectable,
+  selected,
+  onToggleSelect,
+}: {
+  item: ApprovalItem
+  onDecide: (id: string, d: Exclude<ApprovalStatus, 'pending'>) => void
+  selectable?: boolean
+  selected?: boolean
+  onToggleSelect?: (id: string) => void
+}) {
   const meta = KIND_META[item.kind]
   const pending = item.status === 'pending'
+  const showCheckbox = Boolean(selectable && pending && onToggleSelect)
 
   return (
-    <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
+    <article
+      className={`rounded-2xl border bg-kumo-base p-4 transition-colors ${
+        selected ? 'border-kumo-brand/60 bg-kumo-brand/5' : 'border-kumo-line'
+      }`}
+    >
       <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1.5">
+        {showCheckbox && (
+          <input
+            type="checkbox"
+            checked={Boolean(selected)}
+            onChange={() => onToggleSelect!(item.id)}
+            aria-label={`Select "${item.title}"`}
+            className="mt-1 h-4 w-4 shrink-0 cursor-pointer rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring"
+            style={{ accentColor: 'var(--color-kumo-brand)' }}
+          />
+        )}
         <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

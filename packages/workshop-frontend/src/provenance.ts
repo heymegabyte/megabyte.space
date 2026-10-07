@@ -60,6 +60,39 @@ export function filterAudit(entries: AuditEntry[], action: ProvenanceAction | 'a
   })
 }
 
+// ── DEPTH: the live "provenance subjects" band ──────────────────────────────────────────────────
+// The user's REAL gadgets (AuthenticatedApi.listGadgets) are the subjects whose every change this
+// audit trail records — so surfacing them live deepens the (still sample) trail below without
+// implying a fake history. This is the GOVERNANCE/PROVENANCE lens on the user's workspaces —
+// DISTINCT from /compute's RUNTIME lens + /environments' lifecycle lens on the same gadgets.
+// Fail-soft + pure, the same band shape as /compute summarizeComputeWorkers + /sources
+// summarizeConnectedSources (augment-not-replace: the sample before→after diffs stay sample).
+
+export type GadgetLike = { title: string }
+
+export type ProvenanceSubjectsSummary = {
+  headline: string
+  sub: string
+  state: 'loading' | 'unavailable' | 'empty' | 'tracked'
+}
+
+/**
+ * Summarize the user's REAL gadgets into the live DEPTH band atop the audit trail: each gadget is a
+ * tracked subject (every create/update/deploy/delete on it is provenance). Fail-soft: loading (not yet
+ * resolved) / unavailable (null after load — the RPC failed, never a misleading "0 tracked") / empty
+ * (no gadgets yet) / tracked (N + up-to-4 names + "+N more"). Pure.
+ */
+export function summarizeProvenanceSubjects(gadgets: GadgetLike[] | null, loaded: boolean): ProvenanceSubjectsSummary {
+  if (!loaded) return { headline: 'Checking your workspaces…', sub: 'Reading the workspaces whose changes are tracked', state: 'loading' }
+  if (!gadgets) return { headline: 'Tracked workspaces unavailable', sub: 'Could not read your tracked workspaces right now', state: 'unavailable' }
+  if (gadgets.length === 0) return { headline: 'Nothing tracked yet', sub: 'Build a gadget — every change to it is recorded here', state: 'empty' }
+  const names = gadgets.map((g) => g.title).filter(Boolean)
+  const shown = names.slice(0, 4).join(' · ')
+  const extra = names.length > 4 ? ` +${names.length - 4} more` : ''
+  const noun = gadgets.length === 1 ? 'workspace' : 'workspaces'
+  return { headline: `${gadgets.length} ${noun} tracked`, sub: `${shown}${extra}` || 'Your workspaces, every change recorded', state: 'tracked' }
+}
+
 export const SAMPLE_AUDIT: AuditEntry[] = [
   { id: 'a1', actor: 'Brian Zalewski', action: 'access', target: 'dana@contractor.io', ts: '14:02', day: 'Today', before: 'viewer', after: 'member', detail: 'changed role' },
   { id: 'a2', actor: 'Ava Chen', action: 'deployed', target: 'lead-scorer', ts: '13:48', day: 'Today', before: 'v22', after: 'v23', detail: 'promoted release' },

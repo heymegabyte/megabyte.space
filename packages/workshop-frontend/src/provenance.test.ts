@@ -4,8 +4,10 @@ import {
   ACTION_META,
   SAMPLE_AUDIT,
   type AuditEntry,
+  type GadgetLike,
   actionCounts,
   filterAudit,
+  summarizeProvenanceSubjects,
   uniqueActors,
 } from './provenance'
 
@@ -65,6 +67,46 @@ describe('filterAudit', () => {
   it('combines action + query (AND)', () => {
     expect(filterAudit(e, 'deployed', 'lead')).toHaveLength(1)
     expect(filterAudit(e, 'deleted', 'ava')).toHaveLength(0)
+  })
+})
+
+describe('summarizeProvenanceSubjects (DEPTH live band)', () => {
+  const g = (title: string): GadgetLike => ({ title })
+
+  it('loading: not yet resolved → never a misleading count', () => {
+    const s = summarizeProvenanceSubjects(null, false)
+    expect(s.state).toBe('loading')
+    expect(s.headline).toMatch(/checking/i)
+  })
+  it('unavailable: null after load (RPC failed) → never a misleading "0"', () => {
+    const s = summarizeProvenanceSubjects(null, true)
+    expect(s.state).toBe('unavailable')
+    expect(s.headline).not.toMatch(/\b0\b/)
+  })
+  it('empty: loaded, no gadgets → honest empty state', () => {
+    const s = summarizeProvenanceSubjects([], true)
+    expect(s.state).toBe('empty')
+    expect(s.headline).toMatch(/nothing tracked|no /i)
+  })
+  it('tracked (singular): one gadget → "1 workspace tracked"', () => {
+    const s = summarizeProvenanceSubjects([g('lead-scorer')], true)
+    expect(s.state).toBe('tracked')
+    expect(s.headline).toBe('1 workspace tracked')
+    expect(s.sub).toContain('lead-scorer')
+  })
+  it('tracked (plural): N gadgets → "N workspaces tracked" + names', () => {
+    const s = summarizeProvenanceSubjects([g('a'), g('b'), g('c')], true)
+    expect(s.headline).toBe('3 workspaces tracked')
+    expect(s.sub).toBe('a · b · c')
+  })
+  it('truncates to the first 4 names + "+N more"', () => {
+    const s = summarizeProvenanceSubjects(['a', 'b', 'c', 'd', 'e', 'f'].map(g), true)
+    expect(s.headline).toBe('6 workspaces tracked')
+    expect(s.sub).toBe('a · b · c · d +2 more')
+  })
+  it('drops falsy titles from the name sub', () => {
+    const s = summarizeProvenanceSubjects([g('a'), g(''), g('b')], true)
+    expect(s.sub).toBe('a · b')
   })
 })
 

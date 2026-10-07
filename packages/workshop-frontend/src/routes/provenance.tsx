@@ -1,15 +1,18 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, ClockCounterClockwise, ListChecks, MagnifyingGlass, RocketLaunch } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { useAuthenticatedApi } from '../AuthContext'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
   ACTIONS,
   ACTION_META,
   SAMPLE_AUDIT,
+  type GadgetLike,
   type ProvenanceAction,
   actionCounts,
   filterAudit,
+  summarizeProvenanceSubjects,
   uniqueActors,
 } from '../provenance'
 
@@ -33,8 +36,34 @@ function initials(name: string): string {
 function ProvenancePage() {
   useDocumentTitle('Provenance')
   const navigate = useNavigate()
+  const { authenticatedApi } = useAuthenticatedApi()
   const [action, setAction] = useState<ProvenanceAction | 'all'>('all')
   const [query, setQuery] = useState('')
+
+  // DEPTH: the live "tracked subjects" band — the user's REAL gadgets (listGadgets) are the subjects
+  // whose every change this trail records, fail-soft. Deepens the sample audit trail below without
+  // faking history (augment-not-replace). Pure summary (summarizeProvenanceSubjects, unit-proven).
+  const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
+  const [gadgetsLoaded, setGadgetsLoaded] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    authenticatedApi
+      .listGadgets()
+      .then((g) => {
+        if (!cancelled) {
+          setLiveGadgets(g.map((x) => ({ title: x.title })))
+          setGadgetsLoaded(true)
+        }
+      })
+      .catch(() => {
+        // Fail-soft: the sample trail stays fully usable; the band just reads "unavailable".
+        if (!cancelled) setGadgetsLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+  const subjects = summarizeProvenanceSubjects(liveGadgets, gadgetsLoaded)
 
   const counts = useMemo(() => actionCounts(SAMPLE_AUDIT), [])
   const visible = useMemo(() => filterAudit(SAMPLE_AUDIT, action, query), [action, query])
@@ -82,10 +111,25 @@ function ProvenancePage() {
           </button>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
             <ClockCounterClockwise size={13} weight="bold" className="text-kumo-brand" />
-            Preview · sample data
+            Live subjects · sample trail
           </span>
         </div>
       </header>
+
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets) are the subjects whose changes this
+          trail records (augment-not-replace: the sample before→after diffs below stay sample). AA-safe:
+          the brand dot is graphical, "Live" is a neutral high-contrast token (kumo-accent-text-not-aa). */}
+      <section aria-label="Tracked subjects" className="mb-5 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· your workspaces are the tracked subjects · sample trail below</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{subjects.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{subjects.sub}</p>
+        </div>
+      </section>
 
       {/* Stat strip */}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">

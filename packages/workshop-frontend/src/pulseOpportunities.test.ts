@@ -66,6 +66,29 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
     expect(card!.to).toBe('/models') // navigates where preferredModel (DefaultBadge) is actually set
   })
 
+  it('default-model-unavailable appears only when a SET default is no longer in the usable set (fire-226)', () => {
+    // preferredModel and availableModels[].id share the catalog model-id space (models.tsx sets the
+    // default from an available row + badges availability by the same id via `availableIds.has(r.modelId)`),
+    // so a non-match is a REAL orphaned default (its provider was disabled), never a format mismatch.
+    expect(ids([], models(2), 'm0')).not.toContain('default-model-unavailable') // default IS usable → healthy
+    expect(ids([], models(2), 'm-gone')).toContain('default-model-unavailable') // set but left the usable set
+    expect(ids([], models(2), null)).not.toContain('default-model-unavailable') // null is set-default-model's job
+    expect(ids([], models(0), 'm-gone')).not.toContain('default-model-unavailable') // no usable models → unlock-models leads
+    // NEVER both set-default-model and default-model-unavailable (null vs non-null are exclusive).
+    const orphaned = computeOpportunities(models(2), [], 'm-gone', 0, 0, NOW).map((o) => o.id)
+    expect(orphaned).toContain('default-model-unavailable')
+    expect(orphaned).not.toContain('set-default-model')
+  })
+
+  it('default-model-unavailable names the orphaned model and links to the catalog to fix it (fire-226)', () => {
+    const card = computeOpportunities(models(2), [], 'claude-opus-4', 0, 0, NOW).find(
+      (o) => o.id === 'default-model-unavailable',
+    )
+    expect(card).toBeTruthy()
+    expect(`${card!.summary} ${card!.why}`).toContain('claude-opus-4') // names the exact orphaned default
+    expect(card!.to).toBe('/models') // where a new default is chosen
+  })
+
   it('first-gadget and activity-insight are mutually exclusive on gadget count', () => {
     expect(ids([])).toContain('first-gadget')
     expect(ids([])).not.toContain('activity-insight')

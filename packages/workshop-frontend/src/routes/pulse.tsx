@@ -11,6 +11,7 @@ import {
   PushPin,
   Sparkle,
   TrendUp,
+  WarningCircle,
   type Icon,
 } from '@phosphor-icons/react'
 import { DropdownMenu } from '@cloudflare/kumo'
@@ -95,6 +96,8 @@ function formatCost(totalCost: number): string {
  * opportunity that doesn't apply is simply absent (never a fabricated or padded card).
  *
  *  1. Unlock more models — when the usable model count is below the known catalog.
+ *  1b. Choose a default model — when models ARE usable but none is set as the default.
+ *  1c. Default model unavailable — when a default IS set but its model left the usable set.
  *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
  *  2b. Cost spike — when one gadget dominates (≥60% of) a non-trivial AI spend across ≥2 gadgets.
  *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
@@ -144,6 +147,25 @@ export function computeOpportunities(
       title: 'Choose your default model',
       summary: 'Pick the model your chats and gadgets use by default.',
       why: 'No default model is set, so new chats and gadgets fall back to whichever model happens to be first available. Choosing one in the model catalog makes your preferred model — and provider — the default everywhere.',
+      actionLabel: 'Choose a model',
+      to: '/models',
+    })
+  }
+
+  // 1c. Default model unavailable — TRUE when a default IS set but that model is no longer usable (its
+  //     provider was disabled / it left the catalog). `preferredModel` and `availableModels[].id` share
+  //     the catalog model-id space (models.tsx only lets you set the default from an available row and
+  //     badges availability by the same id via `availableIds.has(r.modelId)`), so a non-match is a REAL
+  //     orphaned default — new chats & gadgets then silently fall back to whatever's first available,
+  //     quietly ignoring the user's deliberate choice. Mutually exclusive with set-default-model (null
+  //     vs set); absent when nothing is usable (unlock-models leads — no replacement to recommend).
+  if (preferredModel !== null && available > 0 && !availableModels.some((m) => m.id === preferredModel)) {
+    opportunities.push({
+      id: 'default-model-unavailable',
+      icon: WarningCircle,
+      title: 'Your default model is unavailable',
+      summary: `“${preferredModel}” is your default but isn’t usable right now.`,
+      why: `Your default model “${preferredModel}” is no longer in your usable set — its provider may have been disabled. New chats and gadgets silently fall back to whatever model is first available, ignoring your choice. Pick a new default in the model catalog to stay in control.`,
       actionLabel: 'Choose a model',
       to: '/models',
     })

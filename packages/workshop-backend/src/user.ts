@@ -11,7 +11,7 @@ import { utcDayKey, nextUtcMidnightIso, DailyQuotaResult } from "./ai-gateway-bi
 import type { AdminSettings } from "./admin-settings.js";
 import { isReservedBlueprintKey, readBlueprintKvRecord } from "./blueprint-archive.js";
 import { isStorableOpportunityId, addDismissed, removeDismissed, addSnooze, removeSnooze, pruneSnoozes } from "./opportunityStore.js";
-import { sanitizeApprovalInput, makeApproval, addApproval, removeApproval, findApproval, isStorableApprovalId } from "./approvalStore.js";
+import { addApproval, removeApproval, findApproval, isStorableApprovalId, classifyNewApproval } from "./approvalStore.js";
 import { filterEnabledResources, isResourceDisabled, readAdminConfig } from "./admin-config.js";
 import { buildGatekeeperVendorMap } from "./auth/auth-vendors.js";
 
@@ -666,15 +666,19 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
   }
 
   async addApproval(input: NewApprovalInput): Promise<PendingApproval | null> {
-    // input is CLIENT-supplied → validate + bound every field (title/detail/requestedBy length, kind/risk
-    // enum, amount) + cap the stored COUNT via the pure helpers, so a buggy/hostile client can't grow this
-    // user's DO storage without limit or inject an invalid enum. The server sets the id + createdAt (never
-    // trust a client-supplied id/clock). Returns null when the input can't be a real request.
-    let clean = sanitizeApprovalInput(input);
-    if (!clean) return null;
-    let item = makeApproval(clean, crypto.randomUUID(), Date.now());
-    this.storage.pendingApprovals.put(addApproval(this.storage.pendingApprovals.get(), item));
-    return item;
+    // input is CLIENT-supplied → classifyNewApproval validates + bounds every field (title/detail/requestedBy
+    // length, kind/risk enum, amount) and sets the server id + createdAt (never trust a client clock), so a
+    // buggy/hostile client can't grow this user's DO storage or inject an invalid enum. Returns null when the
+    // input can't be a real request.
+    let classified = classifyNewApproval(input, crypto.randomUUID(), Date.now());
+    if (!classified) return null;
+    // DENY-BY-DEFAULT auto-decide policy (North-Star "auto-execute high-confidence low-risk per policy"): a
+    // narrow allowlist of high-confidence low-risk requests is resolved WITHOUT a human and NEVER enters the
+    // pending queue; everything else blocks on a human in /approvals. The returned item is still the raised
+    // request (so the caller sees it was accepted); listApprovals reflects only what's actually pending.
+    if (classified.autoApprove) return classified.approval;
+    this.storage.pendingApprovals.put(addApproval(this.storage.pendingApprovals.get(), classified.approval));
+    return classified.approval;
   }
 
   async decideApproval(id: string, decision: "approved" | "rejected"): Promise<boolean> {

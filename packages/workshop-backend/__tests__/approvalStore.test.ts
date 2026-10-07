@@ -18,6 +18,10 @@ import {
   addApproval,
   removeApproval,
   findApproval,
+  AUTO_APPROVE_KINDS,
+  AUTO_APPROVE_MAX_AMOUNT,
+  autoApproveDecision,
+  classifyNewApproval,
 } from '../src/approvalStore.js'
 
 const item = (id: string, over: Partial<PendingApproval> = {}): PendingApproval => ({
@@ -128,5 +132,59 @@ describe('removeApproval / findApproval — the decide + read paths', () => {
   it('findApproval returns the match or null', () => {
     expect(findApproval([item('a'), item('b')], 'b')?.id).toBe('b')
     expect(findApproval([item('a')], 'zzz')).toBeNull()
+  })
+})
+
+// fire-232 — the DENY-BY-DEFAULT auto-decide POLICY (WS-N1, North-Star "auto-execute high-confidence
+// low-risk per policy"). The policy is a security boundary (it governs which agent requests skip the
+// human gate), so every branch is locked deterministically. deny-by-default: autoApprove is true ONLY
+// for a narrow allowlist (low-risk, reversible deploys, carrying no spend) — spend/delete/publish/send
+// and anything above low risk ALWAYS block on a human.
+describe('autoApproveDecision — deny-by-default policy', () => {
+  const a = (over: Partial<Pick<PendingApproval, 'kind' | 'risk' | 'amount'>>) => ({ kind: 'deploy' as const, risk: 'low' as const, ...over })
+
+  it('auto-approves ONLY a low-risk allowlisted kind carrying no spend', () => {
+    expect(autoApproveDecision(a({})).autoApprove).toBe(true) // deploy + low + no amount
+    expect(autoApproveDecision(a({ amount: 0 })).autoApprove).toBe(true) // zero amount is fine
+    expect(autoApproveDecision(a({})).reason).toMatch(/within policy/)
+  })
+
+  it('denies anything above low risk (every non-low risk needs a human)', () => {
+    expect(autoApproveDecision(a({ risk: 'medium' })).autoApprove).toBe(false)
+    expect(autoApproveDecision(a({ risk: 'high' })).autoApprove).toBe(false)
+    expect(autoApproveDecision(a({ risk: 'medium' })).reason).toMatch(/risk/)
+  })
+
+  it('denies every kind NOT on the allowlist — even at low risk', () => {
+    for (const kind of ['spend', 'delete', 'publish', 'send'] as const) {
+      expect(autoApproveDecision(a({ kind })).autoApprove).toBe(false)
+    }
+    // the allowlist is exactly what AUTO_APPROVE_KINDS declares (deny-by-default)
+    expect(AUTO_APPROVE_KINDS).toEqual(['deploy'])
+  })
+
+  it('denies a low-risk allowlisted request that still carries a spend amount (defense-in-depth)', () => {
+    expect(autoApproveDecision(a({ amount: AUTO_APPROVE_MAX_AMOUNT + 1 })).autoApprove).toBe(false)
+    expect(autoApproveDecision(a({ amount: 500 })).reason).toMatch(/amount|spend/)
+  })
+})
+
+describe('classifyNewApproval — the server addApproval decision (pure; id + time injected)', () => {
+  it('returns null for invalid client input (never classifies garbage)', () => {
+    expect(classifyNewApproval({ title: '  ', kind: 'deploy', risk: 'low' }, 'id-1', 1000)).toBeNull()
+    expect(classifyNewApproval({ title: 'x', kind: 'nope', risk: 'low' }, 'id-1', 1000)).toBeNull()
+    expect(classifyNewApproval(null, 'id-1', 1000)).toBeNull()
+  })
+
+  it('a low-risk deploy is auto-approved (would NOT enter the pending queue)', () => {
+    const c = classifyNewApproval({ title: 'Promote reviewed build', kind: 'deploy', risk: 'low' }, 'uuid-1', 5000)!
+    expect(c.autoApprove).toBe(true)
+    expect(c.approval).toEqual({ id: 'uuid-1', title: 'Promote reviewed build', detail: '', requestedBy: 'Agent', kind: 'deploy', risk: 'low', createdAt: 5000 })
+  })
+
+  it('a high-risk (or non-allowlisted) request stays PENDING (autoApprove false → enqueue)', () => {
+    expect(classifyNewApproval({ title: 'Delete prod DB', kind: 'delete', risk: 'high' }, 'uuid-2', 6000)!.autoApprove).toBe(false)
+    // the Pulse producer raises medium-risk → always pending (the existing /approvals E2E is unaffected)
+    expect(classifyNewApproval({ title: 'Enable 3 providers', kind: 'deploy', risk: 'medium' }, 'uuid-3', 7000)!.autoApprove).toBe(false)
   })
 })

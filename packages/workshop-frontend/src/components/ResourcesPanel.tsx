@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Bell, Binoculars, BookOpen, Brain, Broadcast, CalendarDots, Cards, ChartBar, ChartLineUp, ChartScatter, ClockCounterClockwise, CloudArrowDown, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Queue, SealCheck, Shapes, ShareNetwork, StackSimple, Terminal, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowRight, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, CalendarDots, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Pulse, Queue, SealCheck, Shapes, ShareNetwork, ShieldCheck, Stack, StackSimple, Target, Terminal, Tray, UsersThree, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp' | '/research' | '/knowledge' | '/skills' | '/artifacts' | '/sources'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp' | '/research' | '/knowledge' | '/skills' | '/artifacts' | '/sources' | '/goals' | '/agents' | '/pulse' | '/outputs' | '/experiments' | '/browser-runs' | '/permissions' | '/provenance' | '/customers' | '/forms' | '/inbox' | '/booking'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
@@ -64,6 +64,18 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Agent Skills', blurb: 'Reusable capabilities your agents apply.', detail: 'Invocations · success rate · per category', icon: GraduationCap, status: 'preview', to: '/skills' },
   { name: 'Artifacts', blurb: 'Generated outputs with explorable variants.', detail: 'Variants · types · inspect & download', icon: Cards, status: 'preview', to: '/artifacts' },
   { name: 'Sources', blurb: 'The connectors your knowledge syncs from.', detail: 'Ingest health · cadence · records', icon: CloudArrowDown, status: 'preview', to: '/sources' },
+  { name: 'Goals', blurb: 'Outcomes this gadget drives toward.', detail: 'State an outcome · Megabyte drives to it', icon: Target, status: 'preview', to: '/goals' },
+  { name: 'Agents', blurb: 'Autonomous coworkers that run the work.', detail: 'Multi-step · parallel · supervised', icon: UsersThree, status: 'preview', to: '/agents' },
+  { name: 'Opportunities', blurb: 'Proactive next-best moves, surfaced in Pulse.', detail: 'Ranked · one-click act · dismiss', icon: Pulse, status: 'live', to: '/pulse' },
+  { name: 'Outputs', blurb: 'The artifacts this gadget produces.', detail: 'Files · pages · datasets · exports', icon: Stack, status: 'preview', to: '/outputs' },
+  { name: 'Experiments', blurb: 'A/B variants + conversion lift.', detail: 'Variants · lift · ship the winner', icon: Flask, status: 'preview', to: '/experiments' },
+  { name: 'Browser Runs', blurb: 'Agents drive a real browser.', detail: 'Live view · HITL pauses · step log', icon: Browser, status: 'preview', to: '/browser-runs' },
+  { name: 'Permissions', blurb: 'Who can do what, by role.', detail: 'Roles × capabilities · member invites', icon: ShieldCheck, status: 'preview', to: '/permissions' },
+  { name: 'Provenance', blurb: 'An audit trail of every change.', detail: 'Who changed what, and when', icon: ClockCounterClockwise, status: 'preview', to: '/provenance' },
+  { name: 'Customers', blurb: 'People + companies you serve.', detail: 'A unified timeline per contact', icon: AddressBook, status: 'preview', to: '/customers' },
+  { name: 'Forms', blurb: 'Submissions scored into leads.', detail: 'Spam-filtered · routed · scored', icon: ClipboardText, status: 'preview', to: '/forms' },
+  { name: 'Inbox', blurb: 'Email, chat + SMS in one thread.', detail: 'Agent-handled · unified', icon: Tray, status: 'preview', to: '/inbox' },
+  { name: 'Booking', blurb: 'Appointments agents book + qualify.', detail: 'Week view · qualify · confirm', icon: CalendarCheck, status: 'preview', to: '/booking' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {

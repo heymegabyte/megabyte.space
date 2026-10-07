@@ -1,39 +1,64 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
-import { ArrowsClockwise } from '@phosphor-icons/react'
+import { useEffect, useState } from 'react'
+import { ArrowsClockwise, Broadcast } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { useAuthenticatedApi } from '../AuthContext'
+import {
+  EXAMPLE_AUTOMATIONS,
+  SCHEDULES,
+  buildAutomation,
+  summarizeAutomationVendors,
+  type Automation,
+  type AutomationVendorLike,
+} from '../automations'
 
 /**
  * Automations — recurring + event-triggered work that runs unattended (the autonomous-OS backbone:
  * schedule a gadget, trigger it on an event, let Megabyte run it). An INTERACTIVE demo: name an
- * automation, pick a schedule, and "Create automation" adds it to the list — so the concept is
- * tangible, not just a frosted mock. Honest PREVIEW: added automations live in local state only
- * (sample data); live scheduling/triggers land in a later slice.
+ * automation, pick a schedule, and "Create automation" adds it to the list — so the concept is tangible,
+ * not just a frosted mock. DEPTH (fire-220): a LIVE band leads with the REAL connectable integrations
+ * (listGatekeeperVendors — the third-party services this account can act through), fail-soft; the
+ * schedules + example rows below stay honest sample. Honest hybrid chip "Live integrations · sample
+ * schedules". Derived logic (the band summary + building an automation) is pure + unit-proven.
  */
 export const Route = createFileRoute('/automations')({
   component: AutomationsPage,
 })
 
-type Automation = { name: string; trigger: string; next: string; status: 'Active' | 'Paused' }
-
-const EXAMPLE_AUTOMATIONS: Automation[] = [
-  { name: 'Daily digest email', trigger: 'Every day · 9:00 AM', next: 'in 3h', status: 'Active' },
-  { name: 'Reconcile resources', trigger: 'Every 15 minutes', next: 'in 7m', status: 'Active' },
-  { name: 'Weekly metrics report', trigger: 'Mondays · 8:00 AM', next: 'in 2d', status: 'Paused' },
-]
-
-const SCHEDULES = ['Every day', 'Every hour', 'On a webhook', 'When a goal needs it']
-
 function AutomationsPage() {
   useDocumentTitle('Automations')
+  const { authenticatedApi } = useAuthenticatedApi()
   const [draft, setDraft] = useState('')
   const [schedule, setSchedule] = useState(SCHEDULES[0])
   const [automations, setAutomations] = useState<Automation[]>(EXAMPLE_AUTOMATIONS)
+  const [vendors, setVendors] = useState<AutomationVendorLike[] | null>(null)
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    // LIVE: the REAL third-party services this account can connect to (listGatekeeperVendors) — the
+    // integrations an automation can act through. Fail-soft; guaranteed non-empty for a configured deployment.
+    authenticatedApi
+      .listGatekeeperVendors()
+      .then((list) => {
+        if (cancelled) return
+        setVendors(list.map((v) => ({ displayName: v.description.displayName, unavailable: v.unavailable })))
+        setLoaded(true)
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [authenticatedApi])
+
+  const live = summarizeAutomationVendors(vendors, loaded)
 
   const submit = () => {
     const name = draft.trim()
     if (!name) return
-    setAutomations((a) => [{ name, trigger: schedule, next: 'in 1h', status: 'Active' }, ...a])
+    setAutomations((a) => [buildAutomation(name, schedule), ...a])
     setDraft('')
   }
 
@@ -47,13 +72,28 @@ function AutomationsPage() {
           </p>
         </div>
         <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-subtle">
-          <ArrowsClockwise size={13} weight="bold" className="text-kumo-brand" />
-          Preview · sample data
+          <Broadcast size={13} weight="bold" className="text-kumo-brand" />
+          Live integrations · sample schedules
         </span>
       </header>
 
+      {/* LIVE band — the REAL integrations this account can wire into automations (listGatekeeperVendors).
+          The schedules + example automations below are sample. */}
+      <section aria-label="Live integrations" className="rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
+        <div className="flex items-center gap-1.5">
+          {/* brand DOT is graphical (AA-exempt); the "Live" word is a neutral token (per kumo-accent-text-not-aa). */}
+          <span className="h-1.5 w-1.5 rounded-full bg-kumo-brand" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-strong">Live</span>
+          <span className="text-[11px] text-kumo-inactive">· integrations your automations can act through</span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-[18px] font-semibold leading-none text-kumo-strong">{live.headline}</p>
+          <p className="text-[12px] text-kumo-subtle">{live.sub}</p>
+        </div>
+      </section>
+
       {/* Interactive "new automation" composer */}
-      <div className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
+      <div className="mt-4 rounded-2xl border border-kumo-line bg-kumo-base p-4">
         <div className="flex items-center gap-1.5">
           <ArrowsClockwise size={15} weight="bold" className="text-kumo-brand" />
           <span className="text-[11px] font-semibold uppercase tracking-wider text-kumo-subtle">New automation</span>
@@ -64,7 +104,9 @@ function AutomationsPage() {
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') submit() }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') submit()
+          }}
           aria-label="Name the automation"
           placeholder="e.g. “Post the weekly build-in-public update”"
           className="mt-3 w-full rounded-xl border border-kumo-line bg-kumo-elevated px-3.5 py-3 text-[14px] leading-5 text-kumo-default outline-none placeholder:text-kumo-inactive focus-visible:ring-2 focus-visible:ring-kumo-ring"
@@ -100,7 +142,7 @@ function AutomationsPage() {
       </div>
 
       {/* Scheduled automations */}
-      <div className="mt-4 flex flex-col gap-2.5">
+      <section aria-label="Scheduled automations" className="mt-4 flex flex-col gap-2.5">
         {automations.map((a, i) => (
           <div key={`${a.name}-${i}`} className="rounded-xl border border-kumo-line bg-kumo-base px-4 py-3">
             <div className="flex items-center justify-between gap-3">
@@ -115,7 +157,7 @@ function AutomationsPage() {
             </p>
           </div>
         ))}
-      </div>
+      </section>
     </div>
   )
 }

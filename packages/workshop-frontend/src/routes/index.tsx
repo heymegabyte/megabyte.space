@@ -3,8 +3,15 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useKumoToastManager } from "@cloudflare/kumo";
 import { ChatInput } from "../ChatInterface";
-import MeshBackground from "../components/MeshBackground";
+import NebulaField from "../components/chat/NebulaField";
+import HomeComposerTabBar from "../components/AppShell/HomeComposerTabBar";
 import HomeTaskSuggestions from "../components/AppShell/HomeTaskSuggestions";
+import {
+  HOME_COMPOSER_TABS,
+  DEFAULT_HOME_COMPOSER_TAB,
+  draftScopeForTab,
+  type HomeComposerMode,
+} from "../components/AppShell/homeComposerTabs";
 import { useAuthenticatedApi } from "../AuthContext";
 import { RpcStub } from "capnweb";
 import {
@@ -50,6 +57,11 @@ export function HomePageContent({ prompt }: HomeSearch) {
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
   // Bumped each time a task suggestion is picked; the composer re-seeds its text off the nonce.
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
+  // The active stepped tab (Ask · Create · Build). Each tab keeps its own composer draft via a
+  // tab-scoped draftStorageKey, so switching tabs never loses what you typed in another.
+  const [activeTab, setActiveTab] = useState<HomeComposerMode>(DEFAULT_HOME_COMPOSER_TAB);
+  const activeTabConfig =
+    HOME_COMPOSER_TABS.find((tab) => tab.id === activeTab) ?? HOME_COMPOSER_TABS[0];
 
   useEffect(() => {
     if (!prompt) return;
@@ -152,60 +164,69 @@ export function HomePageContent({ prompt }: HomeSearch) {
   );
 
   return (
-    // Flat enterprise treatment: no mesh, no watermark hexagon, no prompt-glow. The AppShell's
-    // <main> already supplies a faint dotted grid as the page background.
-    <div className="relative isolate flex min-h-full w-full flex-col items-center justify-start px-4 pb-16 pt-10 sm:px-8 sm:pt-16 lg:pt-24">
-      {/* The brand hex mesh, restored and de-warmed for the new system: a gentle perspective hex
-          grid receding upward. Masked to fade out before the composer so it stays a quiet backdrop. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[460px] overflow-hidden"
-        style={{
-          maskImage:
-            "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 45%, rgba(0,0,0,0) 95%)",
-          WebkitMaskImage:
-            "linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 45%, rgba(0,0,0,0) 95%)",
-        }}
-      >
-        <MeshBackground />
-      </div>
-      <div className="flex w-full max-w-2xl flex-col items-stretch gap-8">
-        {/* Hero */}
+    // The brand base surface (bg-kumo-base), not a bare white page. A gorgeous cyan→violet nebula
+    // drifts in the left gutter (reduced-motion- and no-WebGL-safe; see NebulaField), masked to fade
+    // well before the centred composer so it never fights the prompt text.
+    <div className="relative isolate flex min-h-full w-full flex-col items-center justify-start bg-kumo-base px-4 pb-16 pt-10 sm:px-8 sm:pt-16 lg:pt-24">
+      <NebulaField />
+      <div className="flex w-full max-w-2xl flex-col items-stretch gap-6">
+        {/* Hero — the subtitle tracks the active tab's intent. Min-height holds the line so swapping
+            tabs doesn't shift the layout. */}
         <header className="text-center">
           <h1 className="text-3xl font-semibold tracking-tight leading-tight text-kumo-default sm:text-4xl">
             What are we working on?
           </h1>
-          <p className="mx-auto mt-3 max-w-md text-[14px] leading-5 tracking-[-0.25px] text-kumo-subtle">
-            Ask a question, create an output, or create an app that works with your tools and data.
+          <p className="mx-auto mt-3 min-h-[2.5rem] max-w-md text-[14px] leading-5 tracking-[-0.25px] text-kumo-subtle">
+            {activeTabConfig.subtitle}
           </p>
         </header>
 
-        {/* Composer */}
-        <ChatInput
-          createCapsuleGatekeeper={createCapsuleGatekeeper}
-          getOverseer={getOverseer}
-          onSend={handleSend}
-          isAgentActive={false}
-          models={models}
-          selectedModel={selectedModel}
-          onModelChange={handleModelChange}
-          newChat
-          offerFormats
-          autoFocus
-          minRows={3}
-          seedText={seed?.text}
-          seedNonce={seed?.nonce}
-          draftStorageKey={currentUser
-            ? composerDraftStorageKey(currentUser.id, "home")
-            : undefined}
-        />
+        {/* Stepped 1 · 2 · 3 tabs — Ask · Create · Build. Each keeps its own composer draft. */}
+        <div className="flex justify-center">
+          <HomeComposerTabBar
+            tabs={HOME_COMPOSER_TABS}
+            active={activeTab}
+            onSelect={setActiveTab}
+            panelId="home-composer-panel"
+          />
+        </div>
 
-        {/* A few example work tasks to spark ideas. Picking one seeds the composer above. */}
-        <HomeTaskSuggestions
-          onPick={(suggestion) =>
-            setSeed((prev) => ({ text: suggestion, nonce: (prev?.nonce ?? 0) + 1 }))
-          }
-        />
+        {/* The composer is the single shared tabpanel; its draft + placeholder + suggestions swap
+            per tab, but the underlying inputs persist (per-tab draftStorageKey). */}
+        <div
+          role="tabpanel"
+          id="home-composer-panel"
+          aria-labelledby={`home-tab-${activeTab}`}
+          className="flex flex-col gap-8"
+        >
+          <ChatInput
+            createCapsuleGatekeeper={createCapsuleGatekeeper}
+            getOverseer={getOverseer}
+            onSend={handleSend}
+            isAgentActive={false}
+            models={models}
+            selectedModel={selectedModel}
+            onModelChange={handleModelChange}
+            newChat
+            offerFormats
+            autoFocus
+            minRows={3}
+            placeholder={activeTabConfig.placeholder}
+            seedText={seed?.text}
+            seedNonce={seed?.nonce}
+            draftStorageKey={currentUser
+              ? composerDraftStorageKey(currentUser.id, draftScopeForTab(activeTab))
+              : undefined}
+          />
+
+          {/* A few example work tasks for this tab's intent. Picking one seeds the composer above. */}
+          <HomeTaskSuggestions
+            mode={activeTab}
+            onPick={(suggestion) =>
+              setSeed((prev) => ({ text: suggestion, nonce: (prev?.nonce ?? 0) + 1 }))
+            }
+          />
+        </div>
       </div>
     </div>
   );

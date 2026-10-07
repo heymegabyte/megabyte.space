@@ -48,7 +48,7 @@ vi.mock("./ChatInterface", () => ({
   },
 }));
 
-vi.mock("./components/MeshBackground", () => ({ default: () => null }));
+vi.mock("./components/chat/NebulaField", () => ({ default: () => null }));
 vi.mock("./components/AppShell/HomeTaskSuggestions", () => ({ default: () => null }));
 vi.mock("./useDocumentTitle", () => ({ useDocumentTitle: () => {} }));
 
@@ -63,7 +63,9 @@ describe("Home prompt route flow", () => {
   afterEach(async () => {
     await act(async () => root?.unmount());
     container?.remove();
-    localStorage.clear();
+    // localStorage is absent under Node's experimental webstorage without --localstorage-file; guard
+    // so cleanup never throws where the runtime doesn't provide it.
+    globalThis.localStorage?.clear();
     testState.seeds.length = 0;
     testState.draftStorageKeys.length = 0;
     vi.clearAllMocks();
@@ -81,6 +83,6 @@ describe("Home prompt route flow", () => {
     expect(Math.max(...testState.seeds.map(({ nonce }) => nonce ?? 0))).toBe(1);
     expect(testState.navigate).toHaveBeenCalledWith({ to: "/", search: {}, replace: true });
     expect(testState.newGadget).not.toHaveBeenCalled();
-    expect(testState.draftStorageKeys).toContain("gadgets:composer-draft:v1:user-a:home");
+    expect(testState.draftStorageKeys).toContain("gadgets:composer-draft:v1:user-a:home-ask");
   });
 });

@@ -1806,6 +1806,7 @@ export const ChatInput = ({
   offerFormats = false,
   autoFocus = false,
   minRows = 2,
+  placeholder,
   seedText,
   seedNonce,
   draftStorageKey,
@@ -1852,6 +1853,8 @@ export const ChatInput = ({
   autoFocus?: boolean;
   /** Minimum number of textarea rows at rest. Defaults to 2. */
   minRows?: number;
+  /** Overrides the resting placeholder for a new-chat composer (e.g. per home-composer tab). */
+  placeholder?: string;
   /** Optional starter text to drop into the composer (e.g. a Home task suggestion). Applied
    * whenever `seedNonce` changes, so the same text can be re-seeded by bumping the nonce. */
   seedText?: string;
@@ -3352,7 +3355,7 @@ export const ChatInput = ({
                   : isAgentActive
                     ? "Waiting for agent…"
                     : newChat
-                      ? "Start a new conversation…"
+                      ? (placeholder ?? "Start a new conversation…")
                       : "Ask a follow-up…"
               }
               autoFocus={autoFocus}

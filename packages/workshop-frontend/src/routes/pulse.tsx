@@ -5,6 +5,7 @@ import {
   ChartLineUp,
   Clock,
   Cpu,
+  Gauge,
   Lightning,
   PlugsConnected,
   Pulse,
@@ -19,6 +20,7 @@ import {
   SUGGESTED_MODELS,
   type AiChatAuthorInfo,
   type AiModelProvider,
+  type CloudflareUsageInfo,
   type GadgetMetadataWithTimestamps,
 } from '@gadgets/workshop-shared/api'
 import { useAuthenticatedApi } from '../AuthContext'
@@ -110,6 +112,9 @@ function formatNameList(names: readonly string[]): string {
  *  1. Unlock more models — when the usable model count is below the known catalog.
  *  1b. Choose a default model — when models ARE usable but none is set as the default.
  *  1c. Default model unavailable — when a default IS set but its model left the usable set.
+ *  1d. Approaching your AI request limit — when the account is METERED and today's AI-request use is
+ *      ≥80% of the daily limit (threads getCloudflareUsage, the first signal off a NEW input beyond the
+ *      saturated 6-input space). Absent on an unlimited account (the live prod state), so it never lies.
  *  2. Build your first gadget (0 gadgets) OR a calm activity insight (≥1 gadget).
  *  2b. Cost spike — when one gadget dominates (≥60% of) a non-trivial AI spend across ≥2 gadgets.
  *  3. Pin a favorite — when there are gadgets but none are pinned to the sidebar.
@@ -129,6 +134,7 @@ export function computeOpportunities(
   connectedAccountCount: number,
   expiredConnections: readonly string[],
   now: number,
+  usage: CloudflareUsageInfo | null = null,
 ): Opportunity[] {
   const opportunities: Opportunity[] = []
 
@@ -181,6 +187,43 @@ export function computeOpportunities(
       why: `Your default model “${preferredModel}” is no longer in your usable set — its provider may have been disabled. New chats and gadgets silently fall back to whatever model is first available, ignoring your choice. Pick a new default in the model catalog to stay in control.`,
       actionLabel: 'Choose a model',
       to: '/models',
+    })
+  }
+
+  // 1d. Approaching your AI request limit — TRUE only when the account is METERED (limits enabled, not
+  //     unlimited) and today's AI-request use is ≥80% of the daily limit. Threads a NEW input,
+  //     `getCloudflareUsage` (the same RPC /billing + /metrics + /ai-gateway read) — the first detector
+  //     off a signal beyond the 6-input space declared saturated at fire-227. Genuinely-true by
+  //     construction: absent on an unlimited account (nothing to approach — the live prod state), on a
+  //     disabled or zero limit (no divide-by-zero + no false card), and below the threshold. When usage
+  //     is unavailable (`null` — a fail-soft RPC miss) there's simply no card. Surfaces the warning
+  //     BEFORE requests get refused so you can spread load across providers or review usage on Billing
+  //     (where the live usage card lives). Ranks with the model opportunities — an AI-capacity, time-
+  //     sensitive warning. Pure (reads only the usage fields), so the thresholds are unit-tested.
+  const USAGE_LIMIT_WARN = 0.8
+  if (
+    usage &&
+    !usage.unlimited &&
+    usage.cloudflareLimitsEnabled &&
+    usage.dailyLimit > 0 &&
+    usage.dailyUsed / usage.dailyLimit >= USAGE_LIMIT_WARN
+  ) {
+    const reached = usage.dailyUsed >= usage.dailyLimit
+    const pct = Math.min(99, Math.round((usage.dailyUsed / usage.dailyLimit) * 100))
+    const limit = usage.dailyLimit.toLocaleString('en-US')
+    const left = Math.max(0, usage.remaining).toLocaleString('en-US')
+    opportunities.push({
+      id: 'usage-approaching-limit',
+      icon: Gauge,
+      title: reached ? "You’ve reached today’s AI request limit" : `You’re at ${pct}% of today’s AI request limit`,
+      summary: reached
+        ? `${left} of ${limit} AI requests left today — new AI calls may be refused until the daily reset.`
+        : `${left} of ${limit} AI requests left today — act before you run out.`,
+      why: reached
+        ? `You’ve used your full daily Cloudflare AI request budget (${limit}). New chats and gadget runs on Cloudflare models may be refused until it resets. Enable more providers (Anthropic, OpenAI, DeepSeek) in the model catalog to route around the limit, or review the full breakdown on Billing.`
+        : `You’ve used ${pct}% of your daily Cloudflare AI request budget (${limit}), with ${left} left. Enabling more providers (Anthropic, OpenAI, DeepSeek) in the model catalog spreads load off Cloudflare’s metered pool; Billing shows the full usage breakdown.`,
+      actionLabel: 'Review usage',
+      to: '/billing',
     })
   }
 
@@ -326,6 +369,7 @@ function PulseRoute() {
   const [preferredModel, setPreferred] = useState<string | null>(null)
   const [connectedCount, setConnectedCount] = useState(0)
   const [expiredConnections, setExpiredConnections] = useState<string[]>([])
+  const [usage, setUsage] = useState<CloudflareUsageInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -335,18 +379,23 @@ function PulseRoute() {
     setLoadError(false)
     ;(async () => {
       try {
-        const [models, list, preferred, dismissedIds, snoozedMap, accounts] = await Promise.all([
+        const [models, list, preferred, dismissedIds, snoozedMap, accounts, usageInfo] = await Promise.all([
           authenticatedApi.listModels(),
           authenticatedApi.listGadgets(),
           authenticatedApi.getPreferredModel(),
           authenticatedApi.getDismissedOpportunities(),
           authenticatedApi.getSnoozedOpportunities(),
           authenticatedApi.listConnectedAccounts(),
+          // Fail-soft ON ITS OWN: a usage-RPC miss must NOT blank the whole Pulse surface (it would
+          // reject the Promise.all and send every opportunity to the error state). Caught → null, which
+          // just means the usage-approaching-limit detector can't fire — never a crash.
+          authenticatedApi.getCloudflareUsage().catch(() => null),
         ])
         if (cancelled) return
         setAvailableModels(models)
         setGadgets(list)
         setPreferred(preferred)
+        setUsage(usageInfo)
         // listConnectedAccounts gives both the count AND per-account credential validity, so Pulse
         // can nudge "connect an integration" (none yet) AND "reconnect" (one expired) from one read.
         setConnectedCount(accounts.length)
@@ -439,8 +488,9 @@ function PulseRoute() {
   )
 
   const allOpportunities = useMemo(
-    () => computeOpportunities(availableModels, gadgets, preferredModel, connectedCount, expiredConnections, Date.now()),
-    [availableModels, gadgets, preferredModel, connectedCount, expiredConnections],
+    () =>
+      computeOpportunities(availableModels, gadgets, preferredModel, connectedCount, expiredConnections, Date.now(), usage),
+    [availableModels, gadgets, preferredModel, connectedCount, expiredConnections, usage],
   )
   const visible = useMemo(
     () => allOpportunities.filter((o) => !dismissed.has(o.id) && !snoozed.has(o.id)),

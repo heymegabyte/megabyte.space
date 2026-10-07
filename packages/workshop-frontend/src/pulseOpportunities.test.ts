@@ -8,6 +8,7 @@ import {
   SUGGESTED_MODELS,
   type AiChatAuthorInfo,
   type AiModelProvider,
+  type CloudflareUsageInfo,
   type GadgetMetadataWithTimestamps,
 } from '@gadgets/workshop-shared/api'
 import { computeOpportunities } from './routes/pulse'
@@ -196,5 +197,68 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
       expect(o.actionLabel).toBeTruthy()
       expect(o.to.startsWith('/')).toBe(true)
     }
+  })
+})
+
+// fire-228: usage-approaching-limit — the FIRST detector off a NEW input (getCloudflareUsage), added
+// after the 6-input space saturated at fire-227. It fires ONLY when the account is METERED and daily
+// AI-request use is ≥80% of the limit, so the user can act (spread load across providers / review usage)
+// BEFORE requests start getting refused. Pure → the honesty contract is locked deterministically here.
+// The live prod account is "unlimited", so the card is correctly ABSENT there (asserted below), which is
+// exactly why the firing path must be unit-proven rather than asserted against mutable prod state
+// (memory: pure-logic-unit-test-beats-mutable-account-verify).
+const mkUsage = (over: Partial<CloudflareUsageInfo> = {}): CloudflareUsageInfo =>
+  ({
+    connected: true,
+    accountName: 'Acme',
+    unlimited: false,
+    cloudflareLimitsEnabled: true,
+    dailyUsed: 850,
+    dailyLimit: 1000,
+    remaining: 150,
+    ...over,
+  }) as unknown as CloudflareUsageInfo
+
+describe('computeOpportunities — usage-approaching-limit (fire-228, new getCloudflareUsage input)', () => {
+  // A healthy, fully-set-up workspace so ONLY the usage branch varies (gadget + default + connected).
+  const find = (usage: CloudflareUsageInfo | null) =>
+    computeOpportunities(models(2), [gadget()], 'm0', 1, [], NOW, usage).find(
+      (o) => o.id === 'usage-approaching-limit',
+    )
+
+  it('fires at ≥80% of a metered daily limit, naming the percent, and links to /billing', () => {
+    const card = find(mkUsage({ dailyUsed: 850, dailyLimit: 1000, remaining: 150 })) // 85%
+    expect(card).toBeTruthy()
+    expect(card!.title).toContain('85%')
+    expect(`${card!.summary} ${card!.why}`).toContain('150') // the real remaining count is shown
+    expect(card!.to).toBe('/billing') // lands on the live usage card (fire-157)
+  })
+
+  it('is ABSENT below the 80% threshold (not yet worth a nudge)', () => {
+    expect(find(mkUsage({ dailyUsed: 700, dailyLimit: 1000, remaining: 300 }))).toBeFalsy() // 70%
+  })
+
+  it('is ABSENT when the account is unlimited or limits are disabled — nothing to approach', () => {
+    expect(find(mkUsage({ unlimited: true }))).toBeFalsy()
+    expect(find(mkUsage({ cloudflareLimitsEnabled: false }))).toBeFalsy()
+  })
+
+  it('is ABSENT when usage is unavailable (null) — a usage-RPC failure never fabricates a card', () => {
+    expect(find(null)).toBeFalsy()
+    // and the pre-fire-228 6-arg call sites (no usage threaded) never produce it either.
+    expect(ids([gadget()], models(2), 'm0', 1, [])).not.toContain('usage-approaching-limit')
+  })
+
+  it('is ABSENT on a zero/invalid limit — no divide-by-zero, no false card', () => {
+    expect(find(mkUsage({ dailyUsed: 10, dailyLimit: 0, remaining: 0 }))).toBeFalsy()
+  })
+
+  it('switches to "reached" copy at/over 100%, never showing a negative remaining', () => {
+    const at = find(mkUsage({ dailyUsed: 1000, dailyLimit: 1000, remaining: 0 }))
+    expect(at!.title.toLowerCase()).toContain('reached')
+    const over = find(mkUsage({ dailyUsed: 1200, dailyLimit: 1000, remaining: -200 }))
+    expect(over!.title.toLowerCase()).toContain('reached')
+    expect(over!.summary).not.toContain('-200') // clamped — never a negative count
+    expect(over!.summary).toContain('0') // 0 requests left
   })
 })

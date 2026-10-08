@@ -5,9 +5,11 @@ import {
   type HyperdriveConfig,
   applyCacheToggles,
   avgCacheHit,
+  cachedBarPct,
   engineCounts,
   filterConfigs,
   fmtCount,
+  speedupFactor,
   totalPooled,
   totalQueries,
 } from './hyperdrive'
@@ -28,6 +30,7 @@ const mk = (over: Partial<HyperdriveConfig>): HyperdriveConfig => ({
   cacheHitPct: 80,
   queries24h: 0,
   p50Ms: 10,
+  directP50Ms: 120,
   p99Ms: 50,
   status: 'healthy',
   cachingEnabled: true,
@@ -106,5 +109,46 @@ describe('fmtCount', () => {
     expect(fmtCount(2_400_000)).toBe('2.4M')
     expect(fmtCount(480_000)).toBe('480.0K')
     expect(fmtCount(90)).toBe('90')
+  })
+})
+
+describe('speedupFactor — the cached-vs-direct value story', () => {
+  it('is the integer ratio of the direct-origin p50 to the edge p50', () => {
+    expect(speedupFactor(mk({ p50Ms: 10, directP50Ms: 200, cachingEnabled: true }))).toBe(20)
+    expect(speedupFactor(mk({ p50Ms: 11, directP50Ms: 176, cachingEnabled: true }))).toBe(16)
+  })
+  it('is 0 when caching is off (no cache benefit to claim)', () => {
+    expect(speedupFactor(mk({ p50Ms: 10, directP50Ms: 200, cachingEnabled: false }))).toBe(0)
+  })
+  it('is 0 when there is no real gain (direct ≤ edge) or edge p50 is 0', () => {
+    expect(speedupFactor(mk({ p50Ms: 50, directP50Ms: 45, cachingEnabled: true }))).toBe(0)
+    expect(speedupFactor(mk({ p50Ms: 0, directP50Ms: 100, cachingEnabled: true }))).toBe(0)
+  })
+  it('reports the real speedup for the lead sample config (hd1)', () => {
+    const hd1 = SAMPLE_CONFIGS.find((h) => h.id === 'hd1')!
+    expect(speedupFactor(hd1)).toBe(Math.round(hd1.directP50Ms / hd1.p50Ms))
+    expect(speedupFactor(hd1)).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('cachedBarPct — the edge bar width against the direct track', () => {
+  it('is the edge p50 as a rounded percentage of the direct p50', () => {
+    expect(cachedBarPct(mk({ p50Ms: 50, directP50Ms: 100 }))).toBe(50)
+    expect(cachedBarPct(mk({ p50Ms: 10, directP50Ms: 200 }))).toBe(5)
+  })
+  it('clamps to a visible 2..100 band', () => {
+    expect(cachedBarPct(mk({ p50Ms: 1, directP50Ms: 1000 }))).toBe(2) // would round to 0 → floor 2
+    expect(cachedBarPct(mk({ p50Ms: 100, directP50Ms: 50 }))).toBe(100) // would exceed → cap 100
+  })
+  it('falls back to a full bar when there is no direct baseline', () => {
+    expect(cachedBarPct(mk({ p50Ms: 10, directP50Ms: 0 }))).toBe(100)
+  })
+})
+
+describe('demo honesty — the direct baseline is coherent', () => {
+  it('every caching-enabled sample config has a slower direct origin than its edge p50 (a real speedup to show)', () => {
+    for (const h of SAMPLE_CONFIGS) {
+      if (h.cachingEnabled) expect(h.directP50Ms).toBeGreaterThan(h.p50Ms)
+    }
   })
 })

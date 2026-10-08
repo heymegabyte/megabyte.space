@@ -34,10 +34,30 @@ export type HyperdriveConfig = {
   poolSize: number // pooled connections
   cacheHitPct: number // query cache hit rate
   queries24h: number
-  p50Ms: number
+  p50Ms: number // edge p50 — query round-trip THROUGH Hyperdrive (pooled + cached)
+  directP50Ms: number // direct-origin p50 — the same query WITHOUT Hyperdrive (the value-story baseline)
   p99Ms: number
   status: HyperdriveStatus
   cachingEnabled: boolean
+}
+
+/**
+ * Hyperdrive's value story as an integer "N× faster": the direct-origin p50 ÷ the edge p50. Returns 0 when
+ * there is nothing honest to claim — caching is off, the edge p50 is unknown (0), or the direct baseline is
+ * no slower than the edge (no real gain). Pure — drives the per-config comparison bar's speedup chip.
+ */
+export function speedupFactor(c: HyperdriveConfig): number {
+  if (!c.cachingEnabled || c.p50Ms <= 0 || c.directP50Ms <= c.p50Ms) return 0
+  return Math.round(c.directP50Ms / c.p50Ms)
+}
+
+/**
+ * The edge (cached) bar's width as a percentage of the full direct-origin track: p50 ÷ directP50, rounded
+ * and clamped to a visible 2..100 band (a tiny latency still shows a sliver; a degenerate case caps at
+ * full). Falls back to a full bar (100) when there is no direct baseline. Pure — the bar geometry. */
+export function cachedBarPct(c: HyperdriveConfig): number {
+  if (c.directP50Ms <= 0) return 100
+  return Math.max(2, Math.min(100, Math.round((c.p50Ms / c.directP50Ms) * 100)))
 }
 
 /** Count configs by engine (stat strip + per-engine filter counts). Pure. */
@@ -97,10 +117,10 @@ export function fmtCount(n: number): string {
 }
 
 export const SAMPLE_CONFIGS: HyperdriveConfig[] = [
-  { id: 'hd1', name: 'analytics-primary', engine: 'postgres', host: 'db.••••.neon.tech', poolSize: 40, cacheHitPct: 88, queries24h: 2_400_000, p50Ms: 11, p99Ms: 48, status: 'healthy', cachingEnabled: true },
-  { id: 'hd2', name: 'crm-replica', engine: 'postgres', host: 'pg.••••.supabase.co', poolSize: 20, cacheHitPct: 72, queries24h: 480_000, p50Ms: 14, p99Ms: 90, status: 'healthy', cachingEnabled: true },
-  { id: 'hd3', name: 'billing-ledger', engine: 'postgres', host: 'db.••••.rds.aws', poolSize: 15, cacheHitPct: 94, queries24h: 1_100_000, p50Ms: 8, p99Ms: 32, status: 'healthy', cachingEnabled: true },
-  { id: 'hd4', name: 'legacy-inventory', engine: 'mysql', host: 'mysql.••••.planetscale', poolSize: 10, cacheHitPct: 61, queries24h: 220_000, p50Ms: 18, p99Ms: 140, status: 'degraded', cachingEnabled: true },
-  { id: 'hd5', name: 'events-warehouse', engine: 'postgres', host: 'db.••••.timescale.io', poolSize: 25, cacheHitPct: 0, queries24h: 90_000, p50Ms: 45, p99Ms: 320, status: 'caching-off', cachingEnabled: false },
-  { id: 'hd6', name: 'sessions-cache', engine: 'mysql', host: 'mysql.••••.neon.tech', poolSize: 12, cacheHitPct: 79, queries24h: 640_000, p50Ms: 12, p99Ms: 55, status: 'healthy', cachingEnabled: true },
+  { id: 'hd1', name: 'analytics-primary', engine: 'postgres', host: 'db.••••.neon.tech', poolSize: 40, cacheHitPct: 88, queries24h: 2_400_000, p50Ms: 11, directP50Ms: 176, p99Ms: 48, status: 'healthy', cachingEnabled: true },
+  { id: 'hd2', name: 'crm-replica', engine: 'postgres', host: 'pg.••••.supabase.co', poolSize: 20, cacheHitPct: 72, queries24h: 480_000, p50Ms: 14, directP50Ms: 154, p99Ms: 90, status: 'healthy', cachingEnabled: true },
+  { id: 'hd3', name: 'billing-ledger', engine: 'postgres', host: 'db.••••.rds.aws', poolSize: 15, cacheHitPct: 94, queries24h: 1_100_000, p50Ms: 8, directP50Ms: 168, p99Ms: 32, status: 'healthy', cachingEnabled: true },
+  { id: 'hd4', name: 'legacy-inventory', engine: 'mysql', host: 'mysql.••••.planetscale', poolSize: 10, cacheHitPct: 61, queries24h: 220_000, p50Ms: 18, directP50Ms: 144, p99Ms: 140, status: 'degraded', cachingEnabled: true },
+  { id: 'hd5', name: 'events-warehouse', engine: 'postgres', host: 'db.••••.timescale.io', poolSize: 25, cacheHitPct: 0, queries24h: 90_000, p50Ms: 45, directP50Ms: 54, p99Ms: 320, status: 'caching-off', cachingEnabled: false },
+  { id: 'hd6', name: 'sessions-cache', engine: 'mysql', host: 'mysql.••••.neon.tech', poolSize: 12, cacheHitPct: 79, queries24h: 640_000, p50Ms: 12, directP50Ms: 120, p99Ms: 55, status: 'healthy', cachingEnabled: true },
 ]

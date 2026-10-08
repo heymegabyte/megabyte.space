@@ -12,9 +12,11 @@ import {
   type HyperdriveConfig,
   applyCacheToggles,
   avgCacheHit,
+  cachedBarPct,
   engineCounts,
   filterConfigs,
   fmtCount,
+  speedupFactor,
   totalPooled,
   totalQueries,
 } from '../hyperdrive'
@@ -154,9 +156,28 @@ function HyperdrivePage() {
   )
 }
 
+/** A single labeled latency bar — width ∝ the latency against the slowest (direct) baseline. The fill is
+ * graphical (aria-hidden); the visible label + ms value carry the meaning for assistive tech (AA-safe). */
+function LatencyBar({ label, ms, pct, tone }: { label: string; ms: number; pct: number; tone: 'edge' | 'direct' }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-10 shrink-0 text-[10px] text-kumo-inactive">{label}</span>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-kumo-tint" aria-hidden>
+        <div
+          className={`h-full rounded-full transition-[width] duration-700 ease-out ${tone === 'edge' ? 'bg-kumo-brand' : 'bg-kumo-inactive'}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <span className="w-12 shrink-0 text-right tabular-nums text-[10px] text-kumo-default">{ms}ms</span>
+    </div>
+  )
+}
+
 function ConfigCard({ config, onToggle }: { config: HyperdriveConfig; onToggle: (id: string, next: boolean) => void }) {
   const eng = ENGINE_META[config.engine]
   const st = STATUS_META[config.status]
+  const speedup = speedupFactor(config)
+  const edgePct = cachedBarPct(config)
   return (
     <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -182,6 +203,21 @@ function ConfigCard({ config, onToggle }: { config: HyperdriveConfig; onToggle: 
       <p className="mt-2 tabular-nums text-[11px] text-kumo-inactive">
         Pool {config.poolSize} · cache {config.cacheHitPct}% · {fmtCount(config.queries24h)} queries/24h · p50 {config.p50Ms}ms / p99 {config.p99Ms}ms
       </p>
+
+      {/* The value story: the SAME query's p50 WITH vs WITHOUT Hyperdrive's pooling+cache. Two bars
+          (edge cyan vs direct neutral, width ∝ latency) make the speedup legible at a glance. */}
+      <div className="mt-3 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-kumo-subtle">Edge vs direct · p50</span>
+          {speedup > 0 ? (
+            <span className="rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-kumo-default">{speedup}× faster</span>
+          ) : (
+            <span className="text-[10px] text-kumo-inactive">{config.cachingEnabled ? 'no cache gain' : 'caching off'}</span>
+          )}
+        </div>
+        <LatencyBar label="edge" ms={config.p50Ms} pct={edgePct} tone="edge" />
+        <LatencyBar label="direct" ms={config.directP50Ms} pct={100} tone="direct" />
+      </div>
     </article>
   )
 }

@@ -620,6 +620,13 @@ export default function CommandPalette({
         run: () => navigate({ to: '/images' }),
       },
       {
+        id: 'nav-stream',
+        label: 'Stream',
+        hint: 'Cloudflare Stream · video upload + delivery',
+        icon: <VideoCamera size={15} />,
+        run: () => navigate({ to: '/stream' }),
+      },
+      {
         id: 'nav-analytics-engine',
         label: 'Analytics Engine',
         hint: 'Raw CF telemetry · datasets + SQL',

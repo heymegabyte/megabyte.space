@@ -52,6 +52,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Secrets', blurb: 'Encrypted env vars — masked, scoped + rotatable.', icon: Key, status: 'preview', to: '/secrets' },
   { name: 'Storage', blurb: 'D1 · KV · R2 your gadgets provision, with usage.', icon: HardDrives, status: 'preview', to: '/storage' },
   { name: 'Images', blurb: 'Cloudflare Images — store once, deliver resized variants from the edge.', icon: Images, status: 'preview', to: '/images' },
+  { name: 'Stream', blurb: 'Cloudflare Stream — upload, encode + deliver adaptive video.', icon: VideoCamera, status: 'preview', to: '/stream' },
   { name: 'Hyperdrive', blurb: 'External Postgres/MySQL — edge connection pool + query cache.', icon: Lightning, status: 'preview', to: '/hyperdrive' },
   { name: 'Compute', blurb: 'The Workers runtime — invocations, CPU + errors.', icon: Cpu, status: 'preview', to: '/compute' },
   { name: 'Sandboxes', blurb: 'Isolated code execution (T3) — generated code, CPU/mem metered.', icon: Code, status: 'preview', to: '/sandboxes' },

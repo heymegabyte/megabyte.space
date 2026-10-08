@@ -70,6 +70,7 @@ import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as SocialRouteImport } from './routes/social'
 import { Route as SourcesRouteImport } from './routes/sources'
 import { Route as StorageRouteImport } from './routes/storage'
+import { Route as StreamRouteImport } from './routes/stream'
 import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as ToolsRouteImport } from './routes/tools'
 import { Route as VectorizeRouteImport } from './routes/vectorize'
@@ -385,6 +386,11 @@ const StorageRoute = StorageRouteImport.update({
   path: '/storage',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StreamRoute = StreamRouteImport.update({
+  id: '/stream',
+  path: '/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TasksRoute = TasksRouteImport.update({
   id: '/tasks',
   path: '/tasks',
@@ -493,6 +499,7 @@ export interface FileRoutesByFullPath {
   '/social': typeof SocialRoute
   '/sources': typeof SourcesRoute
   '/storage': typeof StorageRoute
+  '/stream': typeof StreamRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
   '/vectorize': typeof VectorizeRoute
@@ -565,6 +572,7 @@ export interface FileRoutesByTo {
   '/social': typeof SocialRoute
   '/sources': typeof SourcesRoute
   '/storage': typeof StorageRoute
+  '/stream': typeof StreamRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
   '/vectorize': typeof VectorizeRoute
@@ -638,6 +646,7 @@ export interface FileRoutesById {
   '/social': typeof SocialRoute
   '/sources': typeof SourcesRoute
   '/storage': typeof StorageRoute
+  '/stream': typeof StreamRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
   '/vectorize': typeof VectorizeRoute
@@ -712,6 +721,7 @@ export interface FileRouteTypes {
     | '/social'
     | '/sources'
     | '/storage'
+    | '/stream'
     | '/tasks'
     | '/tools'
     | '/vectorize'
@@ -784,6 +794,7 @@ export interface FileRouteTypes {
     | '/social'
     | '/sources'
     | '/storage'
+    | '/stream'
     | '/tasks'
     | '/tools'
     | '/vectorize'
@@ -856,6 +867,7 @@ export interface FileRouteTypes {
     | '/social'
     | '/sources'
     | '/storage'
+    | '/stream'
     | '/tasks'
     | '/tools'
     | '/vectorize'
@@ -929,6 +941,7 @@ export interface RootRouteChildren {
   SocialRoute: typeof SocialRoute
   SourcesRoute: typeof SourcesRoute
   StorageRoute: typeof StorageRoute
+  StreamRoute: typeof StreamRoute
   TasksRoute: typeof TasksRoute
   ToolsRoute: typeof ToolsRoute
   VectorizeRoute: typeof VectorizeRoute
@@ -1369,6 +1382,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StorageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/stream': {
+      id: '/stream'
+      path: '/stream'
+      fullPath: '/stream'
+      preLoaderRoute: typeof StreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tasks': {
       id: '/tasks'
       path: '/tasks'
@@ -1497,6 +1517,7 @@ const rootRouteChildren: RootRouteChildren = {
   SocialRoute: SocialRoute,
   SourcesRoute: SourcesRoute,
   StorageRoute: StorageRoute,
+  StreamRoute: StreamRoute,
   TasksRoute: TasksRoute,
   ToolsRoute: ToolsRoute,
   VectorizeRoute: VectorizeRoute,

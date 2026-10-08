@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AddressBook, ArrowRight, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, CalendarDots, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Pulse, Queue, SealCheck, Shapes, ShareNetwork, ShieldCheck, Stack, StackSimple, Target, Terminal, Tray, UsersThree, VideoCamera, Wrench, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowRight, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, CalendarDots, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Kanban, Key, Lightning, ListChecks, Plugs, PlugsConnected, Pulse, Queue, SealCheck, Shapes, ShareNetwork, ShieldCheck, Stack, StackSimple, Target, Terminal, Tray, UsersThree, VideoCamera, Wrench, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
 
 /**
@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<ResourceStatus, { label: string; cls: string }> = {
 
 // `to` = the full management surface for this resource (rendered as a "View →" jump). Omitted while a
 // resource has no dedicated surface yet.
-type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp' | '/research' | '/knowledge' | '/skills' | '/artifacts' | '/sources' | '/goals' | '/agents' | '/pulse' | '/outputs' | '/experiments' | '/browser-runs' | '/permissions' | '/provenance' | '/customers' | '/forms' | '/inbox' | '/booking'
+type ResourceTo = '/models' | '/connections' | '/context' | '/database' | '/activity' | '/analytics' | '/gadgets' | '/releases' | '/billing' | '/automations' | '/audit' | '/logs' | '/domains' | '/queues' | '/secrets' | '/storage' | '/compute' | '/metrics' | '/workflows' | '/ai-gateway' | '/vectorize' | '/durable-objects' | '/email' | '/notifications' | '/environments' | '/approvals' | '/tasks' | '/tools' | '/presence' | '/analytics-engine' | '/hyperdrive' | '/realtime' | '/sandboxes' | '/mcp' | '/research' | '/knowledge' | '/skills' | '/artifacts' | '/sources' | '/goals' | '/agents' | '/pulse' | '/outputs' | '/experiments' | '/browser-runs' | '/permissions' | '/provenance' | '/customers' | '/forms' | '/inbox' | '/booking' | '/gatekeepers' | '/providers' | '/blueprints'
 const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; status: ResourceStatus; to?: ResourceTo }[] = [
   { name: 'Models', blurb: 'AI models this gadget can call.', detail: 'Anthropic · OpenAI · Google · DeepSeek', icon: Cube, status: 'live', to: '/models' },
   { name: 'Connections', blurb: 'Integrations the gadget reaches.', detail: 'Managed in the Connections tab', icon: PlugsConnected, status: 'live', to: '/connections' },
@@ -76,6 +76,9 @@ const RESOURCES: { name: string; blurb: string; detail: string; icon: Icon; stat
   { name: 'Forms', blurb: 'Submissions scored into leads.', detail: 'Spam-filtered · routed · scored', icon: ClipboardText, status: 'preview', to: '/forms' },
   { name: 'Inbox', blurb: 'Email, chat + SMS in one thread.', detail: 'Agent-handled · unified', icon: Tray, status: 'preview', to: '/inbox' },
   { name: 'Booking', blurb: 'Appointments agents book + qualify.', detail: 'Week view · qualify · confirm', icon: CalendarCheck, status: 'preview', to: '/booking' },
+  { name: 'Gatekeepers', blurb: 'Access gates protecting your deployed apps.', detail: 'Policies · identity · WARP · service tokens', icon: Lock, status: 'preview', to: '/gatekeepers' },
+  { name: 'Providers', blurb: 'The upstream AI accounts models route through.', detail: 'Anthropic · OpenAI · Google · DeepSeek keys', icon: Faders, status: 'preview', to: '/providers' },
+  { name: 'Blueprints', blurb: 'Reusable starting points for new gadgets.', detail: 'Templates · scaffolds · output formats', icon: Blueprint, status: 'preview', to: '/blueprints' },
 ]
 
 export default function ResourcesPanel({ height }: { height: number | string }) {

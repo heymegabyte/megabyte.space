@@ -38,11 +38,36 @@ export type McpServer = {
   status: McpStatus
   tier: number // the #67 tool-preference ladder rung (1 = ProjectSites MCP, higher = further down)
   endpoint: string // host / stdio command (not a secret — public control-plane address)
-  tools: number // tools this server EXPOSES
+  tools: number // tools this server EXPOSES (always === toolNames.length — see the demo-honesty test)
+  toolNames: string[] // the NAMES of the exposed tools (revealed in the expand row) — what an agent can call
   resources: number // resources exposed
   prompts: number // prompt templates exposed
   calls24h: number // tool-call volume in the last 24h
+  latencyP50: number // median tool-call round-trip (ms) over the last 24h; 0 = no recent calls
+  latencyP95: number // p95 tool-call round-trip (ms) over the last 24h; 0 = no recent calls
   enabled: boolean
+}
+
+/** Latency health band from the p95 round-trip. Pure — drives the graphical health dot (AA-safe). */
+export type LatencyHealth = 'none' | 'fast' | 'ok' | 'slow'
+export function latencyHealth(p95: number): LatencyHealth {
+  if (p95 <= 0) return 'none' // no recent calls → no signal
+  if (p95 < 300) return 'fast'
+  if (p95 < 600) return 'ok'
+  return 'slow'
+}
+/** Dot color + neutral label per health band. Accent lives on the DOT only (kumo-accent-text-not-aa). */
+export const LATENCY_META: Record<LatencyHealth, { label: string; dot: string }> = {
+  none: { label: 'No recent calls', dot: 'bg-kumo-inactive' },
+  fast: { label: 'Fast', dot: 'bg-kumo-success' },
+  ok: { label: 'Nominal', dot: 'bg-kumo-inactive' },
+  slow: { label: 'Slow', dot: 'bg-kumo-warning' },
+}
+
+/** Format a latency in ms: 0 → "—" (no calls) · <1000 → "820ms" · ≥1000 → "1.2s". Pure. */
+export function fmtLatency(ms: number): string {
+  if (ms <= 0) return '—'
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`
 }
 
 /** Count servers by transport (per-transport filter counts). Pure. */
@@ -102,11 +127,39 @@ export function fmtCount(n: number): string {
 }
 
 export const SAMPLE_SERVERS: McpServer[] = [
-  { id: 'mcp1', name: 'ProjectSites MCP', transport: 'http', status: 'connected', tier: 1, endpoint: 'mcp.projectsites.dev', tools: 14, resources: 6, prompts: 3, calls24h: 4200, enabled: true },
-  { id: 'mcp2', name: 'GitHub MCP', transport: 'stdio', status: 'connected', tier: 4, endpoint: 'stdio: github-mcp', tools: 9, resources: 2, prompts: 0, calls24h: 1800, enabled: true },
-  { id: 'mcp3', name: 'Cloudflare MCP', transport: 'http', status: 'connected', tier: 3, endpoint: 'api.cloudflare.com/mcp', tools: 11, resources: 4, prompts: 1, calls24h: 2600, enabled: true },
-  { id: 'mcp4', name: 'Resend MCP', transport: 'stdio', status: 'connected', tier: 2, endpoint: 'stdio: resend-mcp', tools: 6, resources: 0, prompts: 2, calls24h: 540, enabled: true },
-  { id: 'mcp5', name: 'PostHog MCP', transport: 'sse', status: 'degraded', tier: 2, endpoint: 'mcp.posthog.com/sse', tools: 8, resources: 3, prompts: 0, calls24h: 920, enabled: true },
-  { id: 'mcp6', name: 'Stripe MCP', transport: 'http', status: 'connected', tier: 2, endpoint: 'mcp.stripe.com', tools: 7, resources: 1, prompts: 1, calls24h: 310, enabled: true },
-  { id: 'mcp7', name: 'Neon MCP', transport: 'sse', status: 'disconnected', tier: 2, endpoint: 'mcp.neon.tech/sse', tools: 5, resources: 2, prompts: 0, calls24h: 0, enabled: false },
+  {
+    id: 'mcp1', name: 'ProjectSites MCP', transport: 'http', status: 'connected', tier: 1, endpoint: 'mcp.projectsites.dev',
+    tools: 14, resources: 6, prompts: 3, calls24h: 4200, latencyP50: 38, latencyP95: 210, enabled: true,
+    toolNames: ['create_site', 'list_sites', 'get_site', 'deploy_site', 'delete_site', 'list_templates', 'apply_template', 'set_dns', 'get_analytics', 'list_forms', 'get_form_submissions', 'purge_cache', 'set_redirect', 'get_build_logs'],
+  },
+  {
+    id: 'mcp2', name: 'GitHub MCP', transport: 'stdio', status: 'connected', tier: 4, endpoint: 'stdio: github-mcp',
+    tools: 9, resources: 2, prompts: 0, calls24h: 1800, latencyP50: 52, latencyP95: 280, enabled: true,
+    toolNames: ['create_issue', 'list_issues', 'create_pr', 'get_pr', 'merge_pr', 'search_code', 'get_file', 'list_commits', 'create_branch'],
+  },
+  {
+    id: 'mcp3', name: 'Cloudflare MCP', transport: 'http', status: 'connected', tier: 3, endpoint: 'api.cloudflare.com/mcp',
+    tools: 11, resources: 4, prompts: 1, calls24h: 2600, latencyP50: 44, latencyP95: 190, enabled: true,
+    toolNames: ['list_workers', 'deploy_worker', 'tail_logs', 'list_kv', 'get_kv', 'put_kv', 'list_r2', 'list_d1', 'query_d1', 'purge_cache', 'get_analytics'],
+  },
+  {
+    id: 'mcp4', name: 'Resend MCP', transport: 'stdio', status: 'connected', tier: 2, endpoint: 'stdio: resend-mcp',
+    tools: 6, resources: 0, prompts: 2, calls24h: 540, latencyP50: 61, latencyP95: 240, enabled: true,
+    toolNames: ['send_email', 'send_batch', 'get_email', 'list_domains', 'verify_domain', 'create_contact'],
+  },
+  {
+    id: 'mcp5', name: 'PostHog MCP', transport: 'sse', status: 'degraded', tier: 2, endpoint: 'mcp.posthog.com/sse',
+    tools: 8, resources: 3, prompts: 0, calls24h: 920, latencyP50: 180, latencyP95: 820, enabled: true,
+    toolNames: ['capture_event', 'query_insights', 'list_dashboards', 'get_feature_flag', 'create_annotation', 'list_experiments', 'get_funnel', 'query_sql'],
+  },
+  {
+    id: 'mcp6', name: 'Stripe MCP', transport: 'http', status: 'connected', tier: 2, endpoint: 'mcp.stripe.com',
+    tools: 7, resources: 1, prompts: 1, calls24h: 310, latencyP50: 70, latencyP95: 320, enabled: true,
+    toolNames: ['create_payment', 'list_charges', 'create_customer', 'get_customer', 'create_subscription', 'list_invoices', 'refund_charge'],
+  },
+  {
+    id: 'mcp7', name: 'Neon MCP', transport: 'sse', status: 'disconnected', tier: 2, endpoint: 'mcp.neon.tech/sse',
+    tools: 5, resources: 2, prompts: 0, calls24h: 0, latencyP50: 0, latencyP95: 0, enabled: false,
+    toolNames: ['run_sql', 'list_projects', 'create_branch', 'get_connection_string', 'list_tables'],
+  },
 ]

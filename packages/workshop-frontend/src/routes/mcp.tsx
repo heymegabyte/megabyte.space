@@ -1,9 +1,10 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { ArrowRight, MagnifyingGlass, Plug, Plugs, Wrench } from '@phosphor-icons/react'
+import { ArrowRight, CaretDown, MagnifyingGlass, Plug, Plugs, Wrench } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
+  LATENCY_META,
   SAMPLE_SERVERS,
   STATUS_META,
   TRANSPORTS,
@@ -14,6 +15,8 @@ import {
   connectedCount,
   filterServers,
   fmtCount,
+  fmtLatency,
+  latencyHealth,
   totalCalls24h,
   totalTools,
   transportCounts,
@@ -156,28 +159,47 @@ function McpPage() {
 }
 
 function ServerCard({ server, onToggle }: { server: McpServer; onToggle: (id: string) => void }) {
+  const [expanded, setExpanded] = useState(false)
   const tp = TRANSPORT_META[server.transport]
   const st = STATUS_META[server.status]
+  const health = latencyHealth(server.latencyP95)
+  const lat = LATENCY_META[health]
+  const panelId = `mcp-tools-${server.id}`
   return (
     <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
-        <span className="text-[13px] font-semibold text-kumo-strong">{server.name}</span>
-        <span className="inline-flex items-center gap-1 rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium text-kumo-subtle">
-          <span className={`h-1.5 w-1.5 rounded-full ${tp.dot}`} />
-          {tp.label}
-        </span>
-        <span
-          className="inline-flex items-center rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-kumo-subtle"
-          title={`Tool-preference ladder tier ${server.tier}`}
+      <div className="flex items-start gap-2">
+        {/* Expand trigger — accessible name = the server name + meta (no aria-label masking) */}
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          className="press -m-1 flex flex-1 cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring"
         >
-          T{server.tier}
-        </span>
-        <span className="text-[12px] text-kumo-subtle">{st.label}</span>
+          <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
+          <span className="text-[13px] font-semibold text-kumo-strong">{server.name}</span>
+          <span className="inline-flex items-center gap-1 rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium text-kumo-subtle">
+            <span className={`h-1.5 w-1.5 rounded-full ${tp.dot}`} />
+            {tp.label}
+          </span>
+          <span
+            className="inline-flex items-center rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-kumo-subtle"
+            title={`Tool-preference ladder tier ${server.tier}`}
+          >
+            T{server.tier}
+          </span>
+          <span className="text-[12px] text-kumo-subtle">{st.label}</span>
+          <CaretDown
+            size={13}
+            weight="bold"
+            aria-hidden
+            className={`ml-0.5 text-kumo-inactive transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+          />
+        </button>
         <button
           type="button"
           onClick={() => onToggle(server.id)}
-          className="press ml-auto inline-flex shrink-0 cursor-pointer items-center rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+          className="press inline-flex shrink-0 cursor-pointer items-center rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
         >
           {server.enabled ? 'Disable' : 'Enable'}
         </button>
@@ -186,6 +208,36 @@ function ServerCard({ server, onToggle }: { server: McpServer; onToggle: (id: st
       <p className="mt-1.5 tabular-nums text-[11px] text-kumo-inactive">
         {server.tools} tools · {server.resources} resources · {server.prompts} prompts · {fmtCount(server.calls24h)} calls / 24h{server.enabled ? '' : ' · disabled'}
       </p>
+
+      {expanded && (
+        <div id={panelId} className="mt-3 flex flex-col gap-3 border-t border-kumo-line pt-3">
+          {/* Last-call latency — graphical health DOT only (labels neutral, AA both themes) */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${lat.dot}`} />
+            <span className="text-[11px] font-medium text-kumo-subtle">Latency</span>
+            <span className="tabular-nums text-[11px] text-kumo-default">
+              {server.latencyP95 > 0 ? `p50 ${fmtLatency(server.latencyP50)} · p95 ${fmtLatency(server.latencyP95)}` : 'no recent calls'}
+            </span>
+            <span className="rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium text-kumo-subtle">{lat.label}</span>
+          </div>
+          {/* Exposed tool NAMES — what an agent can actually call through this server */}
+          <div>
+            <p className="text-[11px] font-medium text-kumo-subtle">
+              Exposed tools <span className="tabular-nums text-kumo-inactive">· {server.toolNames.length}</span>
+            </p>
+            <ul className="mt-1.5 flex flex-wrap gap-1">
+              {server.toolNames.map((t) => (
+                <li
+                  key={t}
+                  className="rounded border border-kumo-line bg-kumo-tint px-1.5 py-0.5 font-mono text-[10px] leading-none text-kumo-subtle"
+                >
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </article>
   )
 }

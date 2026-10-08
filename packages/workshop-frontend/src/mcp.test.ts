@@ -7,6 +7,8 @@ import {
   connectedCount,
   filterServers,
   fmtCount,
+  fmtLatency,
+  latencyHealth,
   statusCounts,
   totalCalls24h,
   totalTools,
@@ -27,9 +29,12 @@ const mk = (over: Partial<McpServer>): McpServer => ({
   tier: 2,
   endpoint: 'mcp.test',
   tools: 3,
+  toolNames: ['a', 'b', 'c'],
   resources: 1,
   prompts: 0,
   calls24h: 100,
+  latencyP50: 40,
+  latencyP95: 200,
   enabled: true,
   ...over,
 })
@@ -113,5 +118,58 @@ describe('fmtCount', () => {
     expect(fmtCount(540)).toBe('540')
     expect(fmtCount(4200)).toBe('4.2k')
     expect(fmtCount(10370)).toBe('10.4k')
+  })
+})
+
+describe('fmtLatency', () => {
+  it('renders an em-dash for zero (no recent calls)', () => {
+    expect(fmtLatency(0)).toBe('—')
+  })
+  it('renders sub-second latency in ms', () => {
+    expect(fmtLatency(38)).toBe('38ms')
+    expect(fmtLatency(820)).toBe('820ms')
+    expect(fmtLatency(999)).toBe('999ms')
+  })
+  it('renders second+ latency compactly', () => {
+    expect(fmtLatency(1000)).toBe('1.0s')
+    expect(fmtLatency(1200)).toBe('1.2s')
+    expect(fmtLatency(2450)).toBe('2.5s')
+  })
+})
+
+describe('latencyHealth', () => {
+  it('reports no data for a server with no recent calls (p95 0)', () => {
+    expect(latencyHealth(0)).toBe('none')
+  })
+  it('classifies fast (< 300ms p95)', () => {
+    expect(latencyHealth(120)).toBe('fast')
+    expect(latencyHealth(299)).toBe('fast')
+  })
+  it('classifies ok (300–599ms p95)', () => {
+    expect(latencyHealth(300)).toBe('ok')
+    expect(latencyHealth(599)).toBe('ok')
+  })
+  it('classifies slow (≥ 600ms p95 — a degraded server)', () => {
+    expect(latencyHealth(600)).toBe('slow')
+    expect(latencyHealth(820)).toBe('slow')
+  })
+})
+
+describe('demo honesty — exposed tool names never drift from the count', () => {
+  it('every sample server lists exactly `tools` tool names', () => {
+    for (const s of SAMPLE_SERVERS) {
+      expect(s.toolNames).toHaveLength(s.tools)
+    }
+  })
+  it('every connected server exposes at least one named tool (the expand row never lies-empty)', () => {
+    for (const s of SAMPLE_SERVERS.filter((x) => x.status === 'connected')) {
+      expect(s.toolNames.length).toBeGreaterThan(0)
+    }
+  })
+  it('a disconnected server with no recent calls reports no latency data', () => {
+    const neon = SAMPLE_SERVERS.find((s) => s.id === 'mcp7')!
+    expect(neon.status).toBe('disconnected')
+    expect(latencyHealth(neon.latencyP95)).toBe('none')
+    expect(fmtLatency(neon.latencyP50)).toBe('—')
   })
 })

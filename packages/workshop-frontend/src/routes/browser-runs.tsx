@@ -140,7 +140,7 @@ function renderEl(el: FrameElement, highlighted: boolean, kind: StepKind, reduce
       )
     case 'badge':
       return (
-        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${el.error ? 'bg-kumo-danger/15 text-kumo-danger' : 'bg-kumo-brand/15 text-kumo-brand'}`}>
+        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-kumo-strong ${el.error ? 'bg-kumo-danger/15' : 'bg-kumo-brand/15'}`}>
           {el.label}
         </span>
       )
@@ -166,7 +166,7 @@ function AgentBrowserFrame({
           <Browser size={11} weight="regular" className="shrink-0 text-kumo-brand" />
           <span className="truncate">{scene.url}</span>
         </span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${live ? 'bg-kumo-brand/15 text-kumo-brand' : 'bg-kumo-fill text-kumo-inactive'}`}>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${live ? 'bg-kumo-brand/15 text-kumo-strong' : 'bg-kumo-fill text-kumo-inactive'}`}>
           {live ? (
             <span className="inline-flex items-center gap-1">
               <span className={`h-1.5 w-1.5 rounded-full bg-kumo-brand ${reduce ? '' : 'animate-pulse'}`} />
@@ -483,7 +483,7 @@ function BrowserRunsPage() {
                         {step.label}
                       </span>
                       {current ? (
-                        <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide text-kumo-brand">Viewing</span>
+                        <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide text-kumo-strong">Viewing</span>
                       ) : step.status === 'active' ? (
                         <span className="shrink-0 text-[9px] font-medium uppercase tracking-wide text-kumo-subtle">Now</span>
                       ) : null}

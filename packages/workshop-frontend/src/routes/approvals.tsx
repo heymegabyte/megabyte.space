@@ -242,7 +242,7 @@ function ApprovalsPage() {
             <button
               type="button"
               onClick={() => navigate({ to: '/pulse' })}
-              className="cursor-pointer font-medium text-kumo-brand underline-offset-2 hover:underline"
+              className="cursor-pointer font-medium text-kumo-default underline-offset-2 hover:underline"
             >
               raise one from Pulse →
             </button>

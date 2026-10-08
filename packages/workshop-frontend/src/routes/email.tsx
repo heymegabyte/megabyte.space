@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, EnvelopeSimple, MagnifyingGlass, Terminal, Tray } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
+import { accentBorder } from '../surfaceAccent'
 import {
   STATUSES,
   STATUS_META,
@@ -134,7 +135,7 @@ function EmailPage() {
             {visible.map((s) => {
               const meta = STATUS_META[s.status]
               return (
-                <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                <li key={s.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 ${accentBorder(meta.accent)} px-4 py-3`}>
                   <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] text-kumo-default">{s.subject}</span>

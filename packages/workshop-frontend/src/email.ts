@@ -10,14 +10,20 @@
  * SES send-statistics + event-feedback API) is a later slice.
  */
 
+import type { RowAccent } from './surfaceAccent'
+
 export type EmailStatus = 'delivered' | 'bounced' | 'complained' | 'pending'
 
-// Accent on the DOT (graphical); labels render in neutral text (AA both themes).
-export const STATUS_META: Record<EmailStatus, { label: string; dot: string; rank: number }> = {
-  delivered: { label: 'Delivered', dot: 'bg-kumo-success', rank: 0 },
-  pending: { label: 'Pending', dot: 'bg-kumo-inactive', rank: 1 },
-  complained: { label: 'Complained', dot: 'bg-kumo-warning', rank: 2 },
-  bounced: { label: 'Bounced', dot: 'bg-kumo-danger', rank: 3 },
+// Accent on the DOT (graphical) + a per-status row LEFT-BORDER (the shared surfaceAccent used across the
+// six Operate surfaces) — both GRAPHICAL, never colored text, so AA holds in BOTH themes (small colored
+// text fails light-mode contrast, see memory kumo-accent-text-not-aa-in-light). delivered = quiet (a
+// success never competes for attention — no row border), pending = muted (in-flight), complained =
+// warning (a spam complaint is a deliverability risk), bounced = danger (a hard delivery failure).
+export const STATUS_META: Record<EmailStatus, { label: string; dot: string; rank: number; accent: RowAccent }> = {
+  delivered: { label: 'Delivered', dot: 'bg-kumo-success', rank: 0, accent: 'none' },
+  pending: { label: 'Pending', dot: 'bg-kumo-inactive', rank: 1, accent: 'muted' },
+  complained: { label: 'Complained', dot: 'bg-kumo-warning', rank: 2, accent: 'warning' },
+  bounced: { label: 'Bounced', dot: 'bg-kumo-danger', rank: 3, accent: 'danger' },
 }
 
 export const STATUSES: EmailStatus[] = ['delivered', 'pending', 'complained', 'bounced']

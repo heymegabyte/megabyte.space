@@ -95,4 +95,13 @@ describe('metadata', () => {
     const c = statusCounts(SAMPLE_SENDS)
     for (const s of STATUSES) expect(c[s]).toBeGreaterThan(0)
   })
+  it('maps each status to a row accent (bounced→danger, complained→warning, pending→muted, delivered→quiet)', () => {
+    // Deliverability attention mirrors the dot semantics + the six Operate surfaces (fire-246): a hard
+    // failure screams (danger), a spam complaint warns (deliverability risk), an in-flight send is mild
+    // (muted), and a delivered send stays quiet (no border — success never competes for attention).
+    expect(STATUS_META.bounced.accent).toBe('danger')
+    expect(STATUS_META.complained.accent).toBe('warning')
+    expect(STATUS_META.pending.accent).toBe('muted')
+    expect(STATUS_META.delivered.accent).toBe('none')
+  })
 })

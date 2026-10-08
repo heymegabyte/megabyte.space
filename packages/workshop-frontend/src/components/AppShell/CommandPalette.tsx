@@ -33,6 +33,7 @@ import {
   GraduationCap,
   GridFour,
   HardDrives,
+  Images,
   Kanban,
   Key,
   Lightning,
@@ -610,6 +611,13 @@ export default function CommandPalette({
         hint: 'Who + what is active right now',
         icon: <Broadcast size={15} />,
         run: () => navigate({ to: '/presence' }),
+      },
+      {
+        id: 'nav-images',
+        label: 'Images',
+        hint: 'Cloudflare Images · store + deliver variants',
+        icon: <Images size={15} />,
+        run: () => navigate({ to: '/images' }),
       },
       {
         id: 'nav-analytics-engine',

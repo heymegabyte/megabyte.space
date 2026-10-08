@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, Sparkle, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, Wallet, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Images, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, Sparkle, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, Wallet, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -51,6 +51,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Queues', blurb: 'Async work your gadgets enqueue, with dead-letter.', icon: Queue, status: 'preview', to: '/queues' },
   { name: 'Secrets', blurb: 'Encrypted env vars — masked, scoped + rotatable.', icon: Key, status: 'preview', to: '/secrets' },
   { name: 'Storage', blurb: 'D1 · KV · R2 your gadgets provision, with usage.', icon: HardDrives, status: 'preview', to: '/storage' },
+  { name: 'Images', blurb: 'Cloudflare Images — store once, deliver resized variants from the edge.', icon: Images, status: 'preview', to: '/images' },
   { name: 'Hyperdrive', blurb: 'External Postgres/MySQL — edge connection pool + query cache.', icon: Lightning, status: 'preview', to: '/hyperdrive' },
   { name: 'Compute', blurb: 'The Workers runtime — invocations, CPU + errors.', icon: Cpu, status: 'preview', to: '/compute' },
   { name: 'Sandboxes', blurb: 'Isolated code execution (T3) — generated code, CPU/mem metered.', icon: Code, status: 'preview', to: '/sandboxes' },

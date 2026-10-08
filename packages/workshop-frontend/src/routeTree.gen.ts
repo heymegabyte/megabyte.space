@@ -42,6 +42,7 @@ import { Route as GadgetsRouteImport } from './routes/gadgets'
 import { Route as GatekeepersRouteImport } from './routes/gatekeepers'
 import { Route as GoalsRouteImport } from './routes/goals'
 import { Route as HyperdriveRouteImport } from './routes/hyperdrive'
+import { Route as ImagesRouteImport } from './routes/images'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as KnowledgeRouteImport } from './routes/knowledge'
 import { Route as LogsRouteImport } from './routes/logs'
@@ -242,6 +243,11 @@ const GoalsRoute = GoalsRouteImport.update({
 const HyperdriveRoute = HyperdriveRouteImport.update({
   id: '/hyperdrive',
   path: '/hyperdrive',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImagesRoute = ImagesRouteImport.update({
+  id: '/images',
+  path: '/images',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InboxRoute = InboxRouteImport.update({
@@ -459,6 +465,7 @@ export interface FileRoutesByFullPath {
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
   '/hyperdrive': typeof HyperdriveRoute
+  '/images': typeof ImagesRoute
   '/inbox': typeof InboxRoute
   '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
@@ -530,6 +537,7 @@ export interface FileRoutesByTo {
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
   '/hyperdrive': typeof HyperdriveRoute
+  '/images': typeof ImagesRoute
   '/inbox': typeof InboxRoute
   '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
@@ -602,6 +610,7 @@ export interface FileRoutesById {
   '/gatekeepers': typeof GatekeepersRoute
   '/goals': typeof GoalsRoute
   '/hyperdrive': typeof HyperdriveRoute
+  '/images': typeof ImagesRoute
   '/inbox': typeof InboxRoute
   '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
@@ -675,6 +684,7 @@ export interface FileRouteTypes {
     | '/gatekeepers'
     | '/goals'
     | '/hyperdrive'
+    | '/images'
     | '/inbox'
     | '/knowledge'
     | '/logs'
@@ -746,6 +756,7 @@ export interface FileRouteTypes {
     | '/gatekeepers'
     | '/goals'
     | '/hyperdrive'
+    | '/images'
     | '/inbox'
     | '/knowledge'
     | '/logs'
@@ -817,6 +828,7 @@ export interface FileRouteTypes {
     | '/gatekeepers'
     | '/goals'
     | '/hyperdrive'
+    | '/images'
     | '/inbox'
     | '/knowledge'
     | '/logs'
@@ -889,6 +901,7 @@ export interface RootRouteChildren {
   GatekeepersRoute: typeof GatekeepersRoute
   GoalsRoute: typeof GoalsRoute
   HyperdriveRoute: typeof HyperdriveRoute
+  ImagesRoute: typeof ImagesRoute
   InboxRoute: typeof InboxRoute
   KnowledgeRoute: typeof KnowledgeRoute
   LogsRoute: typeof LogsRoute
@@ -1158,6 +1171,13 @@ declare module '@tanstack/react-router' {
       path: '/hyperdrive'
       fullPath: '/hyperdrive'
       preLoaderRoute: typeof HyperdriveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/images': {
+      id: '/images'
+      path: '/images'
+      fullPath: '/images'
+      preLoaderRoute: typeof ImagesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inbox': {
@@ -1449,6 +1469,7 @@ const rootRouteChildren: RootRouteChildren = {
   GatekeepersRoute: GatekeepersRoute,
   GoalsRoute: GoalsRoute,
   HyperdriveRoute: HyperdriveRoute,
+  ImagesRoute: ImagesRoute,
   InboxRoute: InboxRoute,
   KnowledgeRoute: KnowledgeRoute,
   LogsRoute: LogsRoute,

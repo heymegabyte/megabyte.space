@@ -33,6 +33,7 @@ import {
   HardDrives,
   Hexagon,
   House,
+  Images,
   Kanban,
   Key,
   Lightning,
@@ -386,6 +387,12 @@ export default function Sidebar({
               to="/storage"
               label="Storage"
               icon={<HardDrives size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/images"
+              label="Images"
+              icon={<Images size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

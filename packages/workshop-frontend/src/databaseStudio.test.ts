@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   SAMPLE_TABLES,
   buildColumns,
+  buildSchemaGraph,
   findRelatedRow,
   formatCell,
   isNumericType,
@@ -13,6 +14,7 @@ import {
   sampleSql,
   searchText,
   tableStats,
+  type DbTable,
 } from './databaseStudio'
 
 /**
@@ -171,5 +173,81 @@ describe('databaseStudio row-detail + foreign-key drill-through', () => {
         }
       }
     }
+  })
+})
+
+describe('databaseStudio schema graph (buildSchemaGraph)', () => {
+  const g = buildSchemaGraph(SAMPLE_TABLES)
+
+  it('builds one node per table, each carrying its label, row count, and column count', () => {
+    expect(g.nodes).toHaveLength(SAMPLE_TABLES.length)
+    const gadgets = g.nodes.find((n) => n.table === 'gadgets')!
+    expect(gadgets.label).toBe('Gadgets')
+    expect(gadgets.rows).toBe(1284)
+    expect(gadgets.columnCount).toBe(6)
+    expect(gadgets.pkColumns).toEqual(['id'])
+  })
+
+  it('derives exactly one directed edge for the single FK (action_log.gadget_id → gadgets.id)', () => {
+    expect(g.edges).toHaveLength(1)
+    const [e] = g.edges
+    expect(e).toMatchObject({
+      from: 'action_log',
+      to: 'gadgets',
+      fromColumn: 'gadget_id',
+      toColumn: 'id',
+      label: 'gadget_id → id',
+    })
+    // The edge id is stable + unique (safe as a React key).
+    expect(e.id).toBe('action_log.gadget_id->gadgets.id')
+  })
+
+  it('lays referenced "root" tables (no outgoing FK) in column 0 and referencing tables one column deeper', () => {
+    const col = (name: string) => g.nodes.find((n) => n.table === name)!.col
+    expect(col('gadgets')).toBe(0) // referenced by action_log, references nothing → root
+    expect(col('visitor_events')).toBe(0) // isolated → root column
+    expect(col('action_log')).toBe(1) // references gadgets → one hop deeper
+  })
+
+  it('counts incoming references (refCount) and outgoing FKs (fkCount) per node', () => {
+    const node = (name: string) => g.nodes.find((n) => n.table === name)!
+    expect(node('gadgets').refCount).toBe(1) // action_log points here
+    expect(node('gadgets').fkCount).toBe(0)
+    expect(node('action_log').fkCount).toBe(1)
+    expect(node('action_log').refCount).toBe(0)
+    expect(node('visitor_events').refCount).toBe(0)
+    expect(node('visitor_events').fkCount).toBe(0)
+  })
+
+  it('reports grid dimensions + assigns deterministic rows within a column (input order)', () => {
+    expect(g.colCount).toBe(2)
+    expect(g.rowCount).toBe(2) // column 0 holds gadgets + visitor_events
+    expect(g.nodes.find((n) => n.table === 'gadgets')!.row).toBe(0)
+    expect(g.nodes.find((n) => n.table === 'visitor_events')!.row).toBe(1)
+    // Rebuilding yields the identical layout — no Date/random, fully deterministic.
+    expect(buildSchemaGraph(SAMPLE_TABLES)).toEqual(g)
+  })
+
+  it('is cycle-safe: a mutually-referential schema places every node at a finite column without hanging', () => {
+    const cyclic: DbTable[] = [
+      { name: 'a', label: 'A', rows: 1, columns: [{ name: 'id', type: 'TEXT', pk: true }, { name: 'b_id', type: 'TEXT', fk: 'b.id' }], sample: [] },
+      { name: 'b', label: 'B', rows: 1, columns: [{ name: 'id', type: 'TEXT', pk: true }, { name: 'a_id', type: 'TEXT', fk: 'a.id' }], sample: [] },
+    ]
+    const cg = buildSchemaGraph(cyclic)
+    expect(cg.nodes).toHaveLength(2)
+    expect(cg.edges).toHaveLength(2)
+    for (const n of cg.nodes) expect(Number.isFinite(n.col)).toBe(true)
+  })
+
+  it('tolerates an FK to a table outside the schema: the edge is recorded but it does not deepen the layout', () => {
+    const dangling: DbTable[] = [
+      { name: 'x', label: 'X', rows: 1, columns: [{ name: 'id', type: 'TEXT', pk: true }, { name: 'ghost_id', type: 'TEXT', fk: 'ghost.id' }], sample: [] },
+    ]
+    const dg = buildSchemaGraph(dangling)
+    expect(dg.nodes).toHaveLength(1)
+    expect(dg.nodes[0].col).toBe(0) // unknown target ignored for depth → x stays a root
+    expect(dg.nodes[0].fkCount).toBe(1) // the FK column still counts
+    expect(dg.edges).toHaveLength(1) // edge preserved (honest); the renderer skips edges with a missing endpoint
+    expect(dg.edges[0].to).toBe('ghost')
   })
 })

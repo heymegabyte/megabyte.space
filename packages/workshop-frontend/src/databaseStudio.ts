@@ -237,3 +237,125 @@ export function rowDetailFields(table: DbTable, row: DbRow): RowField[] {
     fk: parseFk(column.fk),
   }))
 }
+
+// ── Schema graph (the relational / ER map) ───────────────────────────────────────────────────────
+// The /database "Schema map" view: the whole database drawn as a graph — each table a node, each
+// foreign key a directed edge to the table it references. Referenced "root" tables (nothing they
+// point at) sit in column 0; a table is laid one column deeper than the deepest table it references
+// (longest-FK-chain depth, cycle-safe) so the diagram reads left→right from roots to dependents.
+// Pure + deterministic (no Date/DOM/random) so the layout is unit-proven; the route maps the
+// col/row grid to SVG pixels.
+
+/** A table node in the schema graph + its grid position (col = FK depth, row = stable lane within the column). */
+export type SchemaGraphNode = {
+  table: string
+  label: string
+  rows: number
+  columnCount: number
+  pkColumns: string[]
+  /** Outgoing foreign keys (columns on THIS table that reference another). */
+  fkCount: number
+  /** Incoming references (foreign keys on OTHER tables that point AT this table). */
+  refCount: number
+  col: number
+  row: number
+}
+
+/** A directed foreign-key edge: the referencing table.column → the referenced table.column. */
+export type SchemaGraphEdge = {
+  id: string
+  from: string
+  to: string
+  fromColumn: string
+  toColumn: string
+  label: string
+}
+
+/** The schema graph + the grid dimensions the renderer needs to size its viewBox. */
+export type SchemaGraph = {
+  nodes: SchemaGraphNode[]
+  edges: SchemaGraphEdge[]
+  colCount: number
+  rowCount: number
+}
+
+/**
+ * Derive the relational graph (tables as nodes, foreign keys as directed edges) from a schema.
+ * Column = the longest outgoing-FK chain from a table (roots at 0, dependents deeper); cycle-safe
+ * (a re-entered table counts as a root) and tolerant of FKs pointing outside the schema (the edge
+ * is kept for honesty but doesn't deepen the layout — the renderer skips edges with a missing end).
+ */
+export function buildSchemaGraph(tables: DbTable[]): SchemaGraph {
+  const byName = new Map(tables.map((t) => [t.name, t]))
+
+  // One edge per parseable FK column.
+  const edges: SchemaGraphEdge[] = []
+  for (const t of tables) {
+    for (const col of t.columns) {
+      const fk = parseFk(col.fk)
+      if (!fk) continue
+      edges.push({
+        id: `${t.name}.${col.name}->${fk.table}.${fk.column}`,
+        from: t.name,
+        to: fk.table,
+        fromColumn: col.name,
+        toColumn: fk.column,
+        label: `${col.name} → ${fk.column}`,
+      })
+    }
+  }
+
+  // Outgoing targets (for depth) + incoming reference counts.
+  const outTargets = new Map<string, string[]>()
+  const refCount = new Map<string, number>()
+  for (const t of tables) {
+    outTargets.set(t.name, [])
+    refCount.set(t.name, 0)
+  }
+  for (const e of edges) {
+    outTargets.get(e.from)?.push(e.to)
+    if (byName.has(e.to)) refCount.set(e.to, (refCount.get(e.to) ?? 0) + 1)
+  }
+
+  // Column = longest chain of in-schema outgoing FKs (memoized, cycle-guarded).
+  const depthMemo = new Map<string, number>()
+  const depthOf = (name: string, stack: Set<string>): number => {
+    const cached = depthMemo.get(name)
+    if (cached !== undefined) return cached
+    if (stack.has(name)) return 0 // cycle → treat the re-entered table as a root
+    const targets = (outTargets.get(name) ?? []).filter((tgt) => byName.has(tgt))
+    if (targets.length === 0) {
+      depthMemo.set(name, 0)
+      return 0
+    }
+    stack.add(name)
+    let best = 0
+    for (const tgt of targets) best = Math.max(best, 1 + depthOf(tgt, stack))
+    stack.delete(name)
+    depthMemo.set(name, best)
+    return best
+  }
+
+  // Assign col; stack rows within each col in input order (deterministic lanes).
+  const laneCursor = new Map<number, number>()
+  const nodes: SchemaGraphNode[] = tables.map((t) => {
+    const col = depthOf(t.name, new Set())
+    const row = laneCursor.get(col) ?? 0
+    laneCursor.set(col, row + 1)
+    return {
+      table: t.name,
+      label: t.label,
+      rows: t.rows,
+      columnCount: t.columns.length,
+      pkColumns: t.columns.filter((c) => c.pk).map((c) => c.name),
+      fkCount: t.columns.filter((c) => parseFk(c.fk)).length,
+      refCount: refCount.get(t.name) ?? 0,
+      col,
+      row,
+    }
+  })
+
+  const colCount = nodes.reduce((m, n) => Math.max(m, n.col + 1), 1)
+  const rowCount = Array.from(laneCursor.values()).reduce((m, v) => Math.max(m, v), 1)
+  return { nodes, edges, colCount, rowCount }
+}

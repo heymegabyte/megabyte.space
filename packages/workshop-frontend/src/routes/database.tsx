@@ -9,6 +9,7 @@ import {
   Rows,
   Table as TableIcon,
   Terminal,
+  TreeStructure,
   type Icon,
 } from '@phosphor-icons/react'
 import DataTable, { type DataTableColumn } from '../components/DataTable'
@@ -16,6 +17,7 @@ import { useDocumentTitle } from '../useDocumentTitle'
 import {
   SAMPLE_TABLES,
   buildColumns,
+  buildSchemaGraph,
   resolveFk,
   rowDetailFields,
   rowPkValue,
@@ -26,6 +28,7 @@ import {
   type DbRow,
   type DbTable,
   type FkTarget,
+  type SchemaGraph,
 } from '../databaseStudio'
 
 /**
@@ -72,6 +75,7 @@ function DatabaseStudioPage() {
   )
   const columns = useMemo<DataTableColumn<DbRow>[]>(() => buildColumns(table), [table])
   const stats = useMemo(() => tableStats(SAMPLE_TABLES), [])
+  const graph = useMemo(() => buildSchemaGraph(SAMPLE_TABLES), [])
 
   // Row-click detail: the row the user activated + which table it belongs to (drill-through can
   // cross tables, so we carry the table name, not just the row). `null` = closed. We stash the
@@ -148,6 +152,9 @@ function DatabaseStudioPage() {
           )
         })}
       </ul>
+
+      {/* Schema map — the relational graph (tables + their foreign keys), the "big picture" above the per-table detail */}
+      <SchemaMap graph={graph} activeName={activeName} onSelect={setActiveName} />
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[232px_minmax(0,1fr)]">
         {/* Schema browser — table list */}
@@ -266,6 +273,184 @@ function DatabaseStudioPage() {
 
       <RowDetailDialog selected={selected} onClose={closeDetail} onDrill={drillTo} />
     </div>
+  )
+}
+
+// Schema-map SVG layout constants (grid col/row from buildSchemaGraph → pixels).
+const GRAPH_NODE_W = 184
+const GRAPH_NODE_H = 78
+const GRAPH_COL_GAP = 112
+const GRAPH_ROW_GAP = 30
+const GRAPH_PAD = 20
+
+/**
+ * Schema map — the whole database as a relational graph: each table a node, each foreign key a
+ * cyan directed edge to the table it references (`action_log.gadget_id → gadgets.id`). It turns the
+ * schema into the Notion/Airtable "linked tables" overview — a glance shows which tables connect and
+ * which stand alone. Clicking a node selects that table (driving the schema + rows panels below), so
+ * the map doubles as a visual table picker. Layout (col = FK depth, row = lane) comes from the pure,
+ * unit-proven `buildSchemaGraph`; this component only maps that grid to SVG pixels + draws the curves.
+ * Keyboard-operable (each node is a role=button, Enter/Space selects) + AA-contrast on both themes.
+ */
+function SchemaMap({
+  graph,
+  activeName,
+  onSelect,
+}: {
+  graph: SchemaGraph
+  activeName: string
+  onSelect: (table: string) => void
+}) {
+  const width = graph.colCount * GRAPH_NODE_W + (graph.colCount - 1) * GRAPH_COL_GAP + GRAPH_PAD * 2
+  const height = graph.rowCount * GRAPH_NODE_H + (graph.rowCount - 1) * GRAPH_ROW_GAP + GRAPH_PAD * 2
+  const nodeX = (col: number) => GRAPH_PAD + col * (GRAPH_NODE_W + GRAPH_COL_GAP)
+  const nodeY = (row: number) => GRAPH_PAD + row * (GRAPH_NODE_H + GRAPH_ROW_GAP)
+  const byName = new Map(graph.nodes.map((n) => [n.table, n]))
+
+  return (
+    <section aria-label="Schema map" className="mt-5 rounded-2xl border border-kumo-line bg-kumo-base p-4">
+      <h2 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-[-0.1px] text-kumo-default">
+        <TreeStructure size={14} weight="regular" className="text-kumo-brand" />
+        Schema map
+        <span className="font-normal text-kumo-subtle">
+          · {graph.nodes.length} tables · {graph.edges.length} relationship{graph.edges.length === 1 ? '' : 's'}
+        </span>
+      </h2>
+      <p className="mt-1 px-0.5 text-[11px] leading-[15px] text-kumo-inactive">
+        Every table and the foreign keys that connect them — click a table to inspect its schema + rows below.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          width={width}
+          height={height}
+          role="img"
+          aria-label={`Relationship diagram of ${graph.nodes.length} tables and ${graph.edges.length} foreign keys`}
+          className="mx-auto h-auto max-w-full"
+        >
+          <defs>
+            <marker
+              id="db-fk-arrow"
+              viewBox="0 0 10 10"
+              refX="8.5"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M1 1 L9 5 L1 9" fill="none" stroke="#00E5FF" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </marker>
+          </defs>
+
+          {/* Foreign-key edges (behind the nodes) */}
+          {graph.edges.map((e) => {
+            const from = byName.get(e.from)
+            const to = byName.get(e.to)
+            if (!from || !to) return null // dangling FK — kept in the data for honesty, not drawn
+            const fromCx = nodeX(from.col) + GRAPH_NODE_W / 2
+            const toCx = nodeX(to.col) + GRAPH_NODE_W / 2
+            const fromIsRight = fromCx >= toCx
+            const sx = fromIsRight ? nodeX(from.col) : nodeX(from.col) + GRAPH_NODE_W
+            const sy = nodeY(from.row) + GRAPH_NODE_H / 2
+            const ex = fromIsRight ? nodeX(to.col) + GRAPH_NODE_W : nodeX(to.col)
+            const ey = nodeY(to.row) + GRAPH_NODE_H / 2
+            const dx = Math.max(36, Math.abs(sx - ex) / 2)
+            const c1x = fromIsRight ? sx - dx : sx + dx
+            const c2x = fromIsRight ? ex + dx : ex - dx
+            const mx = (sx + ex) / 2
+            const my = (sy + ey) / 2
+            const chipW = e.label.length * 6.1 + 16
+            return (
+              <g key={e.id}>
+                <path
+                  d={`M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ey}, ${ex} ${ey}`}
+                  fill="none"
+                  stroke="#00E5FF"
+                  strokeWidth="1.5"
+                  strokeOpacity="0.55"
+                  markerEnd="url(#db-fk-arrow)"
+                />
+                <g transform={`translate(${mx}, ${my})`}>
+                  <rect
+                    x={-chipW / 2}
+                    y={-9}
+                    width={chipW}
+                    height={18}
+                    rx={9}
+                    className="fill-kumo-base stroke-kumo-line"
+                    strokeWidth={1}
+                  />
+                  <text x={0} y={0} dominantBaseline="central" textAnchor="middle" className="fill-kumo-subtle font-mono text-[10px]">
+                    {e.label}
+                  </text>
+                </g>
+              </g>
+            )
+          })}
+
+          {/* Table nodes */}
+          {graph.nodes.map((n) => {
+            const x = nodeX(n.col)
+            const y = nodeY(n.row)
+            const active = n.table === activeName
+            return (
+              <g
+                key={n.table}
+                role="button"
+                tabIndex={0}
+                aria-pressed={active}
+                aria-label={`Inspect ${n.table} — ${n.rows.toLocaleString('en-US')} rows, ${n.columnCount} columns${n.refCount > 0 ? `, referenced by ${n.refCount}` : ''}`}
+                onClick={() => onSelect(n.table)}
+                onKeyDown={(ev) => {
+                  if (ev.key === 'Enter' || ev.key === ' ') {
+                    ev.preventDefault()
+                    onSelect(n.table)
+                  }
+                }}
+                className="group cursor-pointer outline-none"
+              >
+                <rect
+                  x={x}
+                  y={y}
+                  width={GRAPH_NODE_W}
+                  height={GRAPH_NODE_H}
+                  rx={14}
+                  strokeWidth={active ? 2 : 1}
+                  className={
+                    active
+                      ? 'fill-kumo-brand/10 stroke-kumo-brand'
+                      : 'fill-kumo-fill/40 stroke-kumo-line transition-colors group-hover:fill-kumo-fill group-focus-visible:stroke-kumo-brand'
+                  }
+                />
+                <text x={x + 16} y={y + 27} className={`font-mono text-[13px] font-semibold ${active ? 'fill-kumo-brand' : 'fill-kumo-strong'}`}>
+                  {n.table}
+                </text>
+                <text x={x + 16} y={y + 46} className="fill-kumo-subtle text-[11px]">
+                  {n.rows.toLocaleString('en-US')} rows · {n.columnCount} cols
+                </text>
+                <text x={x + 16} y={y + 64} className="fill-kumo-inactive font-mono text-[10px]">
+                  PK {n.pkColumns.join(', ') || '—'}
+                </text>
+                {n.refCount > 0 && (
+                  <g aria-hidden>
+                    <circle cx={x + GRAPH_NODE_W - 17} cy={y + 18} r={9} className="fill-kumo-brand/15" />
+                    <text
+                      x={x + GRAPH_NODE_W - 17}
+                      y={y + 18}
+                      dominantBaseline="central"
+                      textAnchor="middle"
+                      className="fill-kumo-brand text-[10px] font-semibold"
+                    >
+                      {n.refCount}
+                    </text>
+                  </g>
+                )}
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+    </section>
   )
 }
 

@@ -273,6 +273,12 @@ export default function Sidebar({
               collapsed={collapsed}
             />
             <SidebarItem
+              to="/search"
+              label="Search"
+              icon={<MagnifyingGlass size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
               to="/browser-runs"
               label="Browser Runs"
               icon={<Browser size={14} weight="regular" />}

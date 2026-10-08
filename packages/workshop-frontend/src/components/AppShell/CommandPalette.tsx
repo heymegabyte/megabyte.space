@@ -383,6 +383,13 @@ export default function CommandPalette({
         run: () => navigate({ to: '/social' }),
       },
       {
+        id: 'nav-search',
+        label: 'Search',
+        hint: 'Universal content search',
+        icon: <MagnifyingGlass size={15} />,
+        run: () => navigate({ to: '/search' }),
+      },
+      {
         id: 'nav-browser-runs',
         label: 'Browser Runs',
         hint: 'Agentic browser sessions',

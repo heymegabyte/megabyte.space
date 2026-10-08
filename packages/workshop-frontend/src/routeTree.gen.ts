@@ -59,6 +59,7 @@ import { Route as RealtimeRouteImport } from './routes/realtime'
 import { Route as ReleasesRouteImport } from './routes/releases'
 import { Route as ResearchRouteImport } from './routes/research'
 import { Route as SandboxesRouteImport } from './routes/sandboxes'
+import { Route as SearchRouteImport } from './routes/search'
 import { Route as SecretsRouteImport } from './routes/secrets'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
@@ -326,6 +327,11 @@ const SandboxesRoute = SandboxesRouteImport.update({
   path: '/sandboxes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SecretsRoute = SecretsRouteImport.update({
   id: '/secrets',
   path: '/secrets',
@@ -458,6 +464,7 @@ export interface FileRoutesByFullPath {
   '/releases': typeof ReleasesRoute
   '/research': typeof ResearchRoute
   '/sandboxes': typeof SandboxesRoute
+  '/search': typeof SearchRoute
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
@@ -526,6 +533,7 @@ export interface FileRoutesByTo {
   '/releases': typeof ReleasesRoute
   '/research': typeof ResearchRoute
   '/sandboxes': typeof SandboxesRoute
+  '/search': typeof SearchRoute
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
@@ -595,6 +603,7 @@ export interface FileRoutesById {
   '/releases': typeof ReleasesRoute
   '/research': typeof ResearchRoute
   '/sandboxes': typeof SandboxesRoute
+  '/search': typeof SearchRoute
   '/secrets': typeof SecretsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
@@ -665,6 +674,7 @@ export interface FileRouteTypes {
     | '/releases'
     | '/research'
     | '/sandboxes'
+    | '/search'
     | '/secrets'
     | '/signin'
     | '/signup'
@@ -733,6 +743,7 @@ export interface FileRouteTypes {
     | '/releases'
     | '/research'
     | '/sandboxes'
+    | '/search'
     | '/secrets'
     | '/signin'
     | '/signup'
@@ -801,6 +812,7 @@ export interface FileRouteTypes {
     | '/releases'
     | '/research'
     | '/sandboxes'
+    | '/search'
     | '/secrets'
     | '/signin'
     | '/signup'
@@ -870,6 +882,7 @@ export interface RootRouteChildren {
   ReleasesRoute: typeof ReleasesRoute
   ResearchRoute: typeof ResearchRoute
   SandboxesRoute: typeof SandboxesRoute
+  SearchRoute: typeof SearchRoute
   SecretsRoute: typeof SecretsRoute
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
@@ -1240,6 +1253,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SandboxesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/secrets': {
       id: '/secrets'
       path: '/secrets'
@@ -1406,6 +1426,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReleasesRoute: ReleasesRoute,
   ResearchRoute: ResearchRoute,
   SandboxesRoute: SandboxesRoute,
+  SearchRoute: SearchRoute,
   SecretsRoute: SecretsRoute,
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,

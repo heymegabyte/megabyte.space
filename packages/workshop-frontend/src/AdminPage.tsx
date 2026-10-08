@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, Wallet, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -41,6 +41,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Booking', blurb: 'Appointments agents book + qualify, week view.', icon: CalendarCheck, status: 'preview', to: '/booking' },
   { name: 'Browser Runs', blurb: 'Agents drive a real browser, with HITL pauses.', icon: Browser, status: 'preview', to: '/browser-runs' },
   { name: 'Billing', blurb: 'Live usage + per-gadget cost + AI Gateway balance.', icon: Receipt, status: 'preview', to: '/billing' },
+  { name: 'Budgets', blurb: 'Spend caps + alerts per agent, workspace + gadget.', icon: Wallet, status: 'preview', to: '/budgets' },
   { name: 'Audit', blurb: 'a11y · SEO · perf · best-practices scores + findings.', icon: SealCheck, status: 'preview', to: '/audit' },
   { name: 'Experiments', blurb: 'A/B variants, conversion lift + ship the winner.', icon: Flask, status: 'preview', to: '/experiments' },
   { name: 'Database', blurb: 'Browse the D1 schema, grids + query shape.', icon: Database, status: 'preview', to: '/database' },

@@ -44,6 +44,7 @@ import {
   Plus,
   Queue,
   Receipt,
+  Wallet,
   RocketLaunch,
   SealCheck,
   Shapes,
@@ -448,6 +449,13 @@ export default function CommandPalette({
         hint: 'Usage & costs',
         icon: <Receipt size={15} />,
         run: () => navigate({ to: '/billing' }),
+      },
+      {
+        id: 'nav-budgets',
+        label: 'Budgets',
+        hint: 'Spend caps + alerts',
+        icon: <Wallet size={15} />,
+        run: () => navigate({ to: '/budgets' }),
       },
       {
         id: 'nav-audit',

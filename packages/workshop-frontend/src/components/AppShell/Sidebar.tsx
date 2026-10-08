@@ -42,6 +42,7 @@ import {
   Plugs,
   Queue,
   Receipt,
+  Wallet,
   RocketLaunch,
   SealCheck,
   Shapes,
@@ -343,6 +344,12 @@ export default function Sidebar({
               to="/billing"
               label="Billing"
               icon={<Receipt size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/budgets"
+              label="Budgets"
+              icon={<Wallet size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

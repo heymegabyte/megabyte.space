@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
 import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, Wallet, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
+import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, Sparkle, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, Wallet, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
 import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
@@ -61,6 +61,7 @@ const PLATFORM_FEATURES: { name: string; blurb: string; icon: Icon; status: Feat
   { name: 'Workflows', blurb: 'Durable multi-step automation with retries.', icon: FlowArrow, status: 'preview', to: '/workflows' },
   { name: 'AI Gateway', blurb: 'Caching, rate-limits + cost across AI providers.', icon: Gauge, status: 'preview', to: '/ai-gateway' },
   { name: 'Vectorize', blurb: 'Vector search indexes for RAG + embeddings.', icon: ShareNetwork, status: 'preview', to: '/vectorize' },
+  { name: 'AI Search', blurb: 'Managed RAG — ask your content, get cited answers.', icon: Sparkle, status: 'preview', to: '/autorag' },
   { name: 'Durable Objects', blurb: 'Stateful per-entity objects, SQLite-backed.', icon: Shapes, status: 'preview', to: '/durable-objects' },
   { name: 'Realtime', blurb: 'WebRTC SFU — live audio/video rooms, voice agents + screen share.', icon: VideoCamera, status: 'preview', to: '/realtime' },
   { name: 'Email', blurb: 'SES deliverability — bounces, complaints, reputation.', icon: EnvelopeSimple, status: 'preview', to: '/email' },

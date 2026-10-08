@@ -455,6 +455,12 @@ export default function Sidebar({
               collapsed={collapsed}
             />
             <SidebarItem
+              to="/autorag"
+              label="AI Search"
+              icon={<Sparkle size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
               to="/durable-objects"
               label="Durable Objects"
               icon={<Shapes size={14} weight="regular" />}

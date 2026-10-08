@@ -549,6 +549,13 @@ export default function CommandPalette({
         run: () => navigate({ to: '/vectorize' }),
       },
       {
+        id: 'nav-autorag',
+        label: 'AI Search',
+        hint: 'Managed RAG · ask → cited answer',
+        icon: <Sparkle size={15} />,
+        run: () => navigate({ to: '/autorag' }),
+      },
+      {
         id: 'nav-durable-objects',
         label: 'Durable Objects',
         hint: 'Stateful coordination objects',

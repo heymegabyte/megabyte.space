@@ -20,6 +20,7 @@ import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as ArtifactsRouteImport } from './routes/artifacts'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as AutomationsRouteImport } from './routes/automations'
+import { Route as AutoragRouteImport } from './routes/autorag'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as BlueprintsRouteImport } from './routes/blueprints'
 import { Route as BookingRouteImport } from './routes/booking'
@@ -131,6 +132,11 @@ const AuditRoute = AuditRouteImport.update({
 const AutomationsRoute = AutomationsRouteImport.update({
   id: '/automations',
   path: '/automations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AutoragRoute = AutoragRouteImport.update({
+  id: '/autorag',
+  path: '/autorag',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BillingRoute = BillingRouteImport.update({
@@ -431,6 +437,7 @@ export interface FileRoutesByFullPath {
   '/artifacts': typeof ArtifactsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
+  '/autorag': typeof AutoragRoute
   '/billing': typeof BillingRoute
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
@@ -501,6 +508,7 @@ export interface FileRoutesByTo {
   '/artifacts': typeof ArtifactsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
+  '/autorag': typeof AutoragRoute
   '/billing': typeof BillingRoute
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
@@ -572,6 +580,7 @@ export interface FileRoutesById {
   '/artifacts': typeof ArtifactsRoute
   '/audit': typeof AuditRoute
   '/automations': typeof AutomationsRoute
+  '/autorag': typeof AutoragRoute
   '/billing': typeof BillingRoute
   '/blueprints': typeof BlueprintsRoute
   '/booking': typeof BookingRoute
@@ -644,6 +653,7 @@ export interface FileRouteTypes {
     | '/artifacts'
     | '/audit'
     | '/automations'
+    | '/autorag'
     | '/billing'
     | '/blueprints'
     | '/booking'
@@ -714,6 +724,7 @@ export interface FileRouteTypes {
     | '/artifacts'
     | '/audit'
     | '/automations'
+    | '/autorag'
     | '/billing'
     | '/blueprints'
     | '/booking'
@@ -784,6 +795,7 @@ export interface FileRouteTypes {
     | '/artifacts'
     | '/audit'
     | '/automations'
+    | '/autorag'
     | '/billing'
     | '/blueprints'
     | '/booking'
@@ -855,6 +867,7 @@ export interface RootRouteChildren {
   ArtifactsRoute: typeof ArtifactsRoute
   AuditRoute: typeof AuditRoute
   AutomationsRoute: typeof AutomationsRoute
+  AutoragRoute: typeof AutoragRoute
   BillingRoute: typeof BillingRoute
   BlueprintsRoute: typeof BlueprintsRoute
   BookingRoute: typeof BookingRoute
@@ -991,6 +1004,13 @@ declare module '@tanstack/react-router' {
       path: '/automations'
       fullPath: '/automations'
       preLoaderRoute: typeof AutomationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/autorag': {
+      id: '/autorag'
+      path: '/autorag'
+      fullPath: '/autorag'
+      preLoaderRoute: typeof AutoragRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/billing': {
@@ -1407,6 +1427,7 @@ const rootRouteChildren: RootRouteChildren = {
   ArtifactsRoute: ArtifactsRoute,
   AuditRoute: AuditRoute,
   AutomationsRoute: AutomationsRoute,
+  AutoragRoute: AutoragRoute,
   BillingRoute: BillingRoute,
   BlueprintsRoute: BlueprintsRoute,
   BookingRoute: BookingRoute,

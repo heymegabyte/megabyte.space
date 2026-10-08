@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { AddressBook, ArrowRight, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, CalendarDots, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, CurrencyDollar, Cpu, Cube, Database, EnvelopeSimple, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Images, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, SealCheck, Shapes, ShareNetwork, ShieldCheck, Sparkle, Stack, StackSimple, Target, Terminal, Tray, UsersThree, VideoCamera, Wrench, Wallet, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from '../AuthContext'
+import { FilterPill } from './SurfaceFilterPill'
 
 /**
  * The Editor right-pane "Resources" tab — a glanceable grid of everything a workspace's gadget can
@@ -102,6 +103,25 @@ export default function ResourcesPanel({ height }: { height: number | string }) 
     return () => { cancelled = true }
   }, [authenticatedApi])
 
+  // As the launchpad grew past ~55 cards, a single long grid got hard to scan. A status filter +
+  // free-text search make all of it navigable (os.editor-resources 9->9.5). Pure filter; default
+  // 'all' + empty query shows everything (the ≥50-card verifier contract holds on the default view).
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<ResourceStatus | 'all'>('all')
+  const counts = useMemo(() => {
+    const c: Record<ResourceStatus, number> = { live: 0, preview: 0, soon: 0 }
+    for (const r of RESOURCES) c[r.status]++
+    return c
+  }, [])
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return RESOURCES.filter((r) => {
+      if (statusFilter !== 'all' && r.status !== statusFilter) return false
+      if (!q) return true
+      return `${r.name} ${r.blurb} ${r.detail}`.toLowerCase().includes(q)
+    })
+  }, [query, statusFilter])
+
   return (
     <div style={{ height }} className="overflow-auto px-5 py-6">
       <header className="mb-5">
@@ -110,8 +130,30 @@ export default function ResourcesPanel({ height }: { height: number | string }) 
           Everything this workspace’s gadget can draw on — what’s live today and what’s coming.
         </p>
       </header>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter resources by status">
+          <FilterPill label="All" count={RESOURCES.length} active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
+          {(['live', 'preview', 'soon'] as ResourceStatus[]).map((s) => (
+            <FilterPill key={s} label={STATUS_CHIP[s].label} count={counts[s]} active={statusFilter === s} onClick={() => setStatusFilter(s)} />
+          ))}
+        </div>
+        <div className="relative ml-auto min-w-[150px] flex-1 sm:max-w-[220px]">
+          <MagnifyingGlass size={14} weight="bold" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-kumo-inactive" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search resources…"
+            aria-label="Search resources"
+            className="w-full rounded-lg border border-kumo-line bg-kumo-base py-1.5 pl-8 pr-3 text-[12px] text-kumo-default outline-none placeholder:text-kumo-inactive focus-visible:ring-2 focus-visible:ring-kumo-ring"
+          />
+        </div>
+      </div>
       <ul data-testid="resources-grid" className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {RESOURCES.map((r) => {
+        {visible.length === 0 && (
+          <li className="col-span-full rounded-xl border border-dashed border-kumo-line px-4 py-10 text-center text-[12px] text-kumo-subtle">No resources match “{query}”.</li>
+        )}
+        {visible.map((r) => {
           const ResourceIcon = r.icon
           const chip = STATUS_CHIP[r.status]
           // Models + Connections show LIVE counts once loaded; the rest stay demo detail.

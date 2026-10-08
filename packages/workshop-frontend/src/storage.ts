@@ -128,3 +128,102 @@ export const SAMPLE_STORAGE: StorageResource[] = [
   { id: 'st6', name: 'invoice-pdfs', type: 'r2', sizeBytes: 611_000_000, items: 3_204, gadget: 'Billing', region: 'auto', usagePercent: 27, created: '5w ago' },
   { id: 'st7', name: 'booking-db', type: 'd1', sizeBytes: 7_900_000, items: 61_002, gadget: 'Booking Agent', region: 'WEUR', usagePercent: 9, created: '2w ago' },
 ]
+
+// ── R2 object browser — the bucket → objects drill-in ──────────────────────
+// An R2 store (unlike D1, which links to the Database Studio) opens an OBJECT browser in its detail:
+// list the keys inside the bucket (name · kind · size · modified), click one for its metadata + a
+// copyable r2:// URI. DEMO-HONEST: SAMPLE objects (clearly labeled); the live R2 LIST/GET bridge is a
+// later slice. Derivation is pure + unit-proven (storage.test.ts) per the pure-logic-unit-test lesson.
+
+/** A single object in an R2 bucket (the browse-objects drill-in). Sample until the live R2 list bridge. */
+export type R2Object = {
+  key: string
+  sizeBytes: number
+  modified: string // relative, e.g. "2h ago"
+  contentType: string // MIME
+}
+
+/** A coarse object class — drives the row icon-dot + whether the detail dialog can show a visual preview. */
+export type ObjectKind = 'image' | 'video' | 'audio' | 'pdf' | 'archive' | 'data' | 'text' | 'binary'
+
+// Accent on the DOT (graphical); the kind label renders in neutral text (AA both themes — small colored
+// text fails light-mode contrast, see memory kumo-accent-text-not-aa-in-light).
+export const OBJECT_KIND_META: Record<ObjectKind, { label: string; dot: string }> = {
+  image: { label: 'Image', dot: 'bg-kumo-brand' },
+  video: { label: 'Video', dot: 'bg-kumo-success' },
+  audio: { label: 'Audio', dot: 'bg-kumo-success' },
+  pdf: { label: 'PDF', dot: 'bg-kumo-warning' },
+  archive: { label: 'Archive', dot: 'bg-kumo-inactive' },
+  data: { label: 'Data', dot: 'bg-kumo-brand' },
+  text: { label: 'Text', dot: 'bg-kumo-inactive' },
+  binary: { label: 'Binary', dot: 'bg-kumo-inactive' },
+}
+
+/** Classify a MIME type into a coarse kind (icon + preview affordance). Pure + total — unknown → binary. */
+export function objectKind(contentType: string): ObjectKind {
+  const t = contentType.toLowerCase()
+  if (t.startsWith('image/')) return 'image'
+  if (t.startsWith('video/')) return 'video'
+  if (t.startsWith('audio/')) return 'audio'
+  if (t === 'application/pdf') return 'pdf'
+  if (t.includes('zip') || t.includes('tar') || t.includes('gzip') || t.includes('7z') || t.includes('x-rar')) return 'archive'
+  if (t.includes('json') || t.includes('csv') || t.includes('parquet') || t.includes('ndjson')) return 'data'
+  if (t.startsWith('text/')) return 'text'
+  return 'binary'
+}
+
+/** Only images render a visual preview in the detail dialog (honest — we never fake bytes for other types). */
+export function canPreview(contentType: string): boolean {
+  return objectKind(contentType) === 'image'
+}
+
+/** The S3-compatible URI for an object (`r2://<bucket>/<key>`) — copyable; real + useful even on sample data. */
+export function r2Uri(bucketName: string, key: string): string {
+  return `r2://${bucketName}/${key}`
+}
+
+/** Case-insensitive substring filter over the object key (prefix-style browse). Order preserved. Pure. */
+export function filterObjects(objects: R2Object[], query: string): R2Object[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return objects
+  return objects.filter((o) => o.key.toLowerCase().includes(q))
+}
+
+export type ObjectsSummary = { count: number; totalBytes: number; kinds: number }
+
+/** Summarize a bucket's objects for the browser header (count + total size + distinct kinds). Pure. */
+export function summarizeObjects(objects: R2Object[]): ObjectsSummary {
+  const kinds = new Set(objects.map((o) => objectKind(o.contentType)))
+  return { count: objects.length, totalBytes: objects.reduce((n, o) => n + o.sizeBytes, 0), kinds: kinds.size }
+}
+
+/**
+ * Sample objects per R2 bucket, keyed by the SAMPLE_STORAGE r2 store id. Every r2 store has a non-empty
+ * set (storage.test.ts enforces this — a browsed bucket is never lying-empty). Honest sample until the
+ * live R2 LIST bridge.
+ */
+export const SAMPLE_R2_OBJECTS: Record<string, R2Object[]> = {
+  st5: [
+    // media-uploads (Media Orchestrator)
+    { key: 'heroes/landing-nebula@2x.webp', sizeBytes: 842_000, modified: '2h ago', contentType: 'image/webp' },
+    { key: 'heroes/og-card-1200x630.png', sizeBytes: 318_400, modified: '2h ago', contentType: 'image/png' },
+    { key: 'promos/launch-teaser.mp4', sizeBytes: 48_200_000, modified: '1d ago', contentType: 'video/mp4' },
+    { key: 'avatars/u_8842.jpg', sizeBytes: 94_100, modified: '3d ago', contentType: 'image/jpeg' },
+    { key: 'podcasts/ep-07-mixdown.mp3', sizeBytes: 22_800_000, modified: '5d ago', contentType: 'audio/mpeg' },
+    { key: 'exports/media-manifest.json', sizeBytes: 12_400, modified: '6d ago', contentType: 'application/json' },
+    { key: 'backups/2026-09-assets.tar.gz', sizeBytes: 1_940_000_000, modified: '1w ago', contentType: 'application/gzip' },
+  ],
+  st6: [
+    // invoice-pdfs (Billing)
+    { key: 'invoices/2026/10/INV-10422.pdf', sizeBytes: 186_000, modified: '4h ago', contentType: 'application/pdf' },
+    { key: 'invoices/2026/10/INV-10421.pdf', sizeBytes: 172_900, modified: '6h ago', contentType: 'application/pdf' },
+    { key: 'invoices/2026/09/INV-10388.pdf', sizeBytes: 203_500, modified: '1w ago', contentType: 'application/pdf' },
+    { key: 'receipts/stripe-payout-sep.csv', sizeBytes: 44_200, modified: '1w ago', contentType: 'text/csv' },
+    { key: 'statements/2026-Q3-summary.pdf', sizeBytes: 512_300, modified: '2w ago', contentType: 'application/pdf' },
+  ],
+}
+
+/** The objects for a bucket (by store id) — `[]` for a non-r2 / unknown id (total, never throws). Pure. */
+export function objectsForBucket(bucketId: string): R2Object[] {
+  return SAMPLE_R2_OBJECTS[bucketId] ?? []
+}

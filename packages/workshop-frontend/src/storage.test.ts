@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import {
   SAMPLE_STORAGE,
+  SAMPLE_R2_OBJECTS,
+  OBJECT_KIND_META,
   TYPES,
   TYPE_META,
   type StorageResource,
   NEAR_LIMIT_PERCENT,
+  canPreview,
+  filterObjects,
   filterStorage,
   formatBytes,
   nearLimitCount,
+  objectKind,
+  objectsForBucket,
+  r2Uri,
   storageAccent,
+  summarizeObjects,
   summarizeStorageOwners,
   totalSize,
   typeCounts,
@@ -167,5 +175,101 @@ describe('summarizeStorageOwners (DEPTH — the live "your workspaces provisioni
     expect(s.state).toBe('running')
     expect(s.headline).toBe('2 workspaces provisioning storage')
     expect(s.sub).toBe('Your workspaces, each with durable data')
+  })
+})
+
+describe('objectKind (R2 object browser — MIME → coarse kind for icon + preview affordance)', () => {
+  it('classifies the common media/data MIME families', () => {
+    expect(objectKind('image/webp')).toBe('image')
+    expect(objectKind('image/png')).toBe('image')
+    expect(objectKind('video/mp4')).toBe('video')
+    expect(objectKind('audio/mpeg')).toBe('audio')
+    expect(objectKind('application/pdf')).toBe('pdf')
+    expect(objectKind('application/gzip')).toBe('archive')
+    expect(objectKind('application/zip')).toBe('archive')
+    expect(objectKind('application/json')).toBe('data')
+    expect(objectKind('text/csv')).toBe('data') // csv is tabular data, not prose
+    expect(objectKind('text/plain')).toBe('text')
+  })
+  it('is total — an unknown type falls back to binary (never throws)', () => {
+    expect(objectKind('application/octet-stream')).toBe('binary')
+    expect(objectKind('')).toBe('binary')
+    expect(objectKind('WeIrD/Case')).toBe('binary')
+  })
+  it('is case-insensitive', () => {
+    expect(objectKind('IMAGE/PNG')).toBe('image')
+    expect(objectKind('Application/PDF')).toBe('pdf')
+  })
+  it('every kind objectKind can return has a bg-kumo dot + label in OBJECT_KIND_META', () => {
+    const kinds = ['image/png', 'video/mp4', 'audio/mpeg', 'application/pdf', 'application/zip', 'application/json', 'text/plain', 'application/octet-stream'].map(objectKind)
+    for (const k of kinds) {
+      expect(OBJECT_KIND_META[k].dot).toMatch(/^bg-kumo-/)
+      expect(OBJECT_KIND_META[k].label.length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('canPreview (only images render a visual preview — honest, no faked bytes)', () => {
+  it('images preview; everything else is metadata-only', () => {
+    expect(canPreview('image/webp')).toBe(true)
+    expect(canPreview('image/jpeg')).toBe(true)
+    expect(canPreview('application/pdf')).toBe(false)
+    expect(canPreview('video/mp4')).toBe(false)
+    expect(canPreview('text/csv')).toBe(false)
+  })
+})
+
+describe('r2Uri (copyable S3-style URI — real + useful even on sample data)', () => {
+  it('composes r2://<bucket>/<key>', () => {
+    expect(r2Uri('media-uploads', 'heroes/og-card.png')).toBe('r2://media-uploads/heroes/og-card.png')
+  })
+})
+
+describe('filterObjects (case-insensitive substring over the object key — prefix-style browse)', () => {
+  const objs = objectsForBucket('st5') // media-uploads
+  it('empty query returns everything, order preserved', () => {
+    expect(filterObjects(objs, '')).toHaveLength(objs.length)
+    expect(filterObjects(objs, '  ')).toHaveLength(objs.length)
+  })
+  it('narrows by key substring, case-insensitively', () => {
+    expect(filterObjects(objs, 'HEROES').every((o) => o.key.includes('heroes'))).toBe(true)
+    expect(filterObjects(objs, 'heroes').length).toBeGreaterThan(0)
+  })
+  it('no match → empty (never throws)', () => {
+    expect(filterObjects(objs, 'does-not-exist-zzz')).toHaveLength(0)
+  })
+})
+
+describe('objectsForBucket + SAMPLE_R2_OBJECTS (the drill-in data — keyed to the r2 sample stores)', () => {
+  it('every r2 store in SAMPLE_STORAGE has a non-empty sample object set (never a lying-empty bucket)', () => {
+    const r2Stores = SAMPLE_STORAGE.filter((s) => s.type === 'r2')
+    expect(r2Stores.length).toBeGreaterThan(0)
+    for (const s of r2Stores) {
+      expect(objectsForBucket(s.id).length).toBeGreaterThan(0)
+    }
+  })
+  it('a non-r2 / unknown bucket id returns [] (total, never throws)', () => {
+    expect(objectsForBucket('st1')).toEqual([]) // a D1 store
+    expect(objectsForBucket('nope')).toEqual([])
+  })
+  it('only r2 stores have sampled objects (every SAMPLE_R2_OBJECTS key is an r2 store)', () => {
+    const r2Ids = new Set(SAMPLE_STORAGE.filter((s) => s.type === 'r2').map((s) => s.id))
+    for (const id of Object.keys(SAMPLE_R2_OBJECTS)) expect(r2Ids.has(id)).toBe(true)
+  })
+})
+
+describe('summarizeObjects (the object-browser header: count + total size + distinct kinds)', () => {
+  it('counts objects, sums bytes, and counts distinct kinds', () => {
+    const s = summarizeObjects([
+      { key: 'a.png', sizeBytes: 100, modified: 't', contentType: 'image/png' },
+      { key: 'b.jpg', sizeBytes: 200, modified: 't', contentType: 'image/jpeg' },
+      { key: 'c.mp4', sizeBytes: 300, modified: 't', contentType: 'video/mp4' },
+    ])
+    expect(s.count).toBe(3)
+    expect(s.totalBytes).toBe(600)
+    expect(s.kinds).toBe(2) // image + video
+  })
+  it('empty bucket → zeros (never NaN)', () => {
+    expect(summarizeObjects([])).toEqual({ count: 0, totalBytes: 0, kinds: 0 })
   })
 })

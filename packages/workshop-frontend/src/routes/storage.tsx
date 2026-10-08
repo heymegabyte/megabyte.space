@@ -1,24 +1,63 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Database, HardDrives, MagnifyingGlass } from '@phosphor-icons/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Archive,
+  ArrowRight,
+  Check,
+  Code,
+  Copy,
+  Database,
+  File as FileIcon,
+  FilePdf,
+  FileText,
+  FilmSlate,
+  FolderOpen,
+  HardDrives,
+  Image as ImageIcon,
+  MagnifyingGlass,
+  MusicNotes,
+} from '@phosphor-icons/react'
+import { Dialog } from '@cloudflare/kumo'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import { useAuthenticatedApi } from '../AuthContext'
 import {
+  OBJECT_KIND_META,
   SAMPLE_STORAGE,
   TYPES,
   TYPE_META,
   type GadgetLike,
+  type ObjectKind,
+  type R2Object,
+  type StorageResource,
   type StorageType,
+  canPreview,
+  filterObjects,
   filterStorage,
   formatBytes,
   nearLimitCount,
+  objectKind,
+  objectsForBucket,
+  r2Uri,
   storageAccent,
+  summarizeObjects,
   summarizeStorageOwners,
   totalSize,
   typeCounts,
 } from '../storage'
 import { accentBorder } from '../surfaceAccent'
+
+/** Per-kind icon for an R2 object (graphical; the kind label is neutral text — AA both themes). */
+const KIND_ICON: Record<ObjectKind, typeof FileIcon> = {
+  image: ImageIcon,
+  video: FilmSlate,
+  audio: MusicNotes,
+  pdf: FilePdf,
+  archive: Archive,
+  data: Code,
+  text: FileText,
+  binary: FileIcon,
+}
 
 /**
  * Storage — the durable data your gadgets provision (the ResourcesPanel "Storage" card): D1 databases,
@@ -243,8 +282,201 @@ function StoragePage() {
               {selected.items.toLocaleString()} {sMeta.itemLabel} · {formatBytes(selected.sizeBytes)} stored in {selected.region}.
             </p>
           </div>
+
+          {/* R2 → object browser (an R2 store opens its objects; D1 instead links to the schema above). */}
+          {selected.type === 'r2' && <R2ObjectBrowser key={selected.id} bucket={selected} />}
         </aside>
       </div>
     </div>
+  )
+}
+
+/**
+ * The R2 object browser — the drill-in an R2 store opens in its detail (a D1 store links to the Database
+ * Studio instead). Lists the bucket's objects (key · kind · size · modified) with a key filter; clicking
+ * an object opens its metadata dialog (copyable key + r2:// URI). Remounted per bucket (key={bucket.id})
+ * so the filter + open object reset when you switch stores. DEMO-HONEST: SAMPLE objects, clearly labeled.
+ */
+function R2ObjectBrowser({ bucket }: { bucket: StorageResource }) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState<R2Object | null>(null)
+  const all = useMemo(() => objectsForBucket(bucket.id), [bucket.id])
+  const visible = useMemo(() => filterObjects(all, query), [all, query])
+  const summary = useMemo(() => summarizeObjects(all), [all])
+
+  return (
+    <div className="border-t border-kumo-line pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <FolderOpen size={14} weight="bold" className="text-kumo-brand" />
+          <h3 className="text-[13px] font-semibold text-kumo-strong">Objects</h3>
+          <span className="rounded-full border border-kumo-line bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium text-kumo-subtle">Preview · sample</span>
+        </div>
+        <p className="text-[11px] tabular-nums text-kumo-subtle">
+          {summary.count} objects · {formatBytes(summary.totalBytes)} · {summary.kinds} kinds
+        </p>
+      </div>
+
+      <div className="relative mt-3">
+        <MagnifyingGlass size={13} weight="bold" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-kumo-inactive" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Filter by key…"
+          aria-label={`Filter objects in ${bucket.name}`}
+          className="w-full rounded-lg border border-kumo-line bg-kumo-base py-1.5 pl-8 pr-3 text-[12px] text-kumo-default outline-none placeholder:text-kumo-inactive focus-visible:ring-2 focus-visible:ring-kumo-ring"
+        />
+      </div>
+
+      <ul className="mt-3 flex flex-col gap-1" aria-label={`Objects in ${bucket.name}`}>
+        {visible.length === 0 ? (
+          <li className="rounded-lg border border-dashed border-kumo-line px-3 py-6 text-center text-[12px] text-kumo-subtle">
+            No objects match “{query}”.
+          </li>
+        ) : (
+          visible.map((o) => {
+            const kind = objectKind(o.contentType)
+            const meta = OBJECT_KIND_META[kind]
+            const Icon = KIND_ICON[kind]
+            return (
+              <li key={o.key}>
+                <button
+                  type="button"
+                  onClick={() => setOpen(o)}
+                  aria-label={`Object: ${o.key}`}
+                  className="group flex w-full items-center gap-3 rounded-lg border border-kumo-line/60 px-3 py-2 text-left outline-none transition-colors hover:bg-kumo-fill/60 focus-visible:ring-2 focus-visible:ring-kumo-ring"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-kumo-tint">
+                    <Icon size={14} weight="bold" className="text-kumo-brand" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-[12px] text-kumo-default">{o.key}</span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-kumo-inactive">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden />
+                      {meta.label} · {formatBytes(o.sizeBytes)} · {o.modified}
+                    </span>
+                  </span>
+                  <ArrowRight size={12} weight="bold" className="shrink-0 text-kumo-inactive opacity-0 transition-opacity group-hover:opacity-100" />
+                </button>
+              </li>
+            )
+          })
+        )}
+      </ul>
+
+      <ObjectDetailDialog bucket={bucket} object={open} onClose={() => setOpen(null)} />
+    </div>
+  )
+}
+
+/**
+ * The object-detail overlay — a Kumo `Dialog` (portal, focus-trapped, Esc/backdrop-closable) showing an
+ * object's metadata (bucket · content-type · size · modified · kind · storage class), a kind glyph tile
+ * (an honest "image preview · sample object" caption for images; "no inline preview" otherwise — we never
+ * fake bytes), and two copy actions: the object key and the S3-style `r2://` URI (both real + useful even
+ * on sample data), each with a transient cyan confirmation.
+ */
+function ObjectDetailDialog({ bucket, object, onClose }: { bucket: StorageResource; object: R2Object | null; onClose: () => void }) {
+  const [copied, setCopied] = useState<'key' | 'uri' | null>(null)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    setCopied(null)
+    return () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+    }
+  }, [object])
+
+  const copy = useCallback(async (what: 'key' | 'uri', text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(what)
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+      copyTimer.current = setTimeout(() => setCopied(null), 1800)
+    } catch {
+      // Clipboard can be unavailable (insecure context / denied) — fail quietly; the value stays visible.
+    }
+  }, [])
+
+  const kind = object ? objectKind(object.contentType) : 'binary'
+  const meta = OBJECT_KIND_META[kind]
+  const Icon = KIND_ICON[kind]
+  const uri = object ? r2Uri(bucket.name, object.key) : ''
+  const fields = object
+    ? [
+        { label: 'Bucket', value: bucket.name, mono: true },
+        { label: 'Content-Type', value: object.contentType, mono: true },
+        { label: 'Size', value: formatBytes(object.sizeBytes), mono: false },
+        { label: 'Modified', value: object.modified, mono: false },
+        { label: 'Kind', value: meta.label, mono: false },
+        { label: 'Storage class', value: 'Standard', mono: false },
+      ]
+    : []
+
+  return (
+    <Dialog.Root
+      open={object !== null}
+      onOpenChange={(o) => {
+        if (!o) onClose()
+      }}
+    >
+      <Dialog className="p-6" size="lg">
+        {object && (
+          <div className="flex min-w-0 flex-col gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-kumo-tint px-2 py-0.5 text-[12px] font-medium text-kumo-default">
+                <Icon size={12} weight="fill" className="text-kumo-brand" />
+                {meta.label}
+              </span>
+              <Dialog.Title className="mt-2 break-all font-mono text-[15px] font-semibold tracking-tight text-kumo-strong">
+                {object.key.split('/').pop()}
+              </Dialog.Title>
+              <Dialog.Description className="mt-0.5 break-all font-mono text-[11px] text-kumo-inactive">
+                {object.key}
+              </Dialog.Description>
+            </div>
+
+            <div className="flex items-center justify-center rounded-xl border border-kumo-line bg-gradient-to-br from-kumo-brand/10 via-kumo-base to-kumo-base py-8">
+              <div className="flex flex-col items-center gap-2 text-center">
+                <Icon size={34} weight="light" className="text-kumo-brand" />
+                <p className="text-[11px] text-kumo-inactive">
+                  {canPreview(object.contentType) ? 'Image preview · sample object (no bytes fetched)' : 'No inline preview for this type'}
+                </p>
+              </div>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+              {fields.map((f) => (
+                <div key={f.label} className="min-w-0">
+                  <dt className="text-[11px] font-medium text-kumo-subtle">{f.label}</dt>
+                  <dd className={`mt-0.5 truncate text-[12px] text-kumo-default ${f.mono ? 'font-mono' : ''}`}>{f.value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="flex flex-wrap gap-2 border-t border-kumo-line pt-3">
+              <button
+                type="button"
+                onClick={() => copy('key', object.key)}
+                className={`press inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${copied === 'key' ? 'bg-kumo-brand/15 text-kumo-brand' : 'bg-kumo-tint text-kumo-default hover:bg-kumo-line'}`}
+              >
+                {copied === 'key' ? <Check size={13} weight="bold" /> : <Copy size={13} weight="bold" />}
+                <span className="min-w-[8ch] text-left">{copied === 'key' ? 'Copied!' : 'Copy key'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => copy('uri', uri)}
+                className={`press inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${copied === 'uri' ? 'bg-kumo-brand/15 text-kumo-brand' : 'bg-kumo-tint text-kumo-default hover:bg-kumo-line'}`}
+              >
+                {copied === 'uri' ? <Check size={13} weight="bold" /> : <Copy size={13} weight="bold" />}
+                <span className="min-w-[11ch] text-left">{copied === 'uri' ? 'Copied!' : 'Copy r2:// URI'}</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-kumo-inactive">Sample object — the live R2 GET/download bridge is a later slice.</p>
+          </div>
+        )}
+      </Dialog>
+    </Dialog.Root>
   )
 }

@@ -128,6 +128,77 @@ export function deliveryUrl(accountHash: string, imageId: string, variant: strin
   return `https://imagedelivery.net/${accountHash}/${imageId}/${variant}`
 }
 
+/**
+ * URL-based (flexible-variant) transform options — Cloudflare Images' signature capability: instead of a
+ * pre-defined named variant, compose the resize/convert recipe straight into the delivery path
+ * (`imagedelivery.net/<hash>/<id>/width=800,fit=cover,quality=80,format=auto`) and CF transforms on the
+ * fly. `fit` reuses the same union as a named variant; `format:'auto'` lets CF pick the best output
+ * format per request. The playground on the detail view runs entirely through the pure helpers below.
+ */
+export type TransformFit = ImageVariant['fit']
+export type TransformFormat = 'auto' | 'webp' | 'avif' | 'png' | 'jpeg'
+
+export type TransformOptions = {
+  width?: number | null
+  height?: number | null
+  fit?: TransformFit
+  quality?: number | null
+  format?: TransformFormat
+}
+
+export const TRANSFORM_FITS: TransformFit[] = ['scale-down', 'contain', 'cover', 'crop', 'pad']
+export const TRANSFORM_FORMATS: TransformFormat[] = ['auto', 'webp', 'avif', 'png', 'jpeg']
+
+/** The playground's starting point — mirrors the "public" named variant (lightly sized, auto format). */
+export const DEFAULT_TRANSFORM: TransformOptions = { width: 800, height: null, fit: 'scale-down', quality: 80, format: 'auto' }
+
+/** Clamp a quality value into Cloudflare's valid 1..100 range (rounded). Pure + total. */
+export function clampQuality(q: number): number {
+  return Math.max(1, Math.min(100, Math.round(q)))
+}
+
+/**
+ * Serialize transform options into the Cloudflare Images flexible-variant path segment, using CF's
+ * DOCUMENTED full-name parameters in a stable order: `width,height,fit,quality,format`. Only SET +
+ * positive dimensions/quality are emitted (a null height preserves aspect ratio); `format:'auto'` is a
+ * real CF token so it's always emitted when present. Returns '' when nothing is set. Pure + deterministic.
+ */
+export function transformParams(opts: TransformOptions): string {
+  const parts: string[] = []
+  if (opts.width && opts.width > 0) parts.push(`width=${Math.round(opts.width)}`)
+  if (opts.height && opts.height > 0) parts.push(`height=${Math.round(opts.height)}`)
+  if (opts.fit) parts.push(`fit=${opts.fit}`)
+  if (opts.quality && opts.quality > 0) parts.push(`quality=${clampQuality(opts.quality)}`)
+  if (opts.format) parts.push(`format=${opts.format}`)
+  return parts.join(',')
+}
+
+/**
+ * The flexible-variant delivery URL for live URL-based transforms:
+ * `https://imagedelivery.net/<hash>/<id>/width=800,fit=cover,quality=80,format=auto`. When no options are
+ * set it falls back to the `public` named variant (a valid, deliverable URL — never a dangling slash).
+ * Pure — real + useful even on sample data (the exact shape CF serves), so the copy action is meaningful.
+ */
+export function transformUrl(accountHash: string, imageId: string, opts: TransformOptions): string {
+  const params = transformParams(opts)
+  return `https://imagedelivery.net/${accountHash}/${imageId}/${params || 'public'}`
+}
+
+/** A compact human summary of the active transform (playground readout + aria). Pure. */
+export function describeTransform(opts: TransformOptions): string {
+  const hasW = !!(opts.width && opts.width > 0)
+  const hasH = !!(opts.height && opts.height > 0)
+  const dim = hasW && hasH
+    ? `${Math.round(opts.width as number)}×${Math.round(opts.height as number)}`
+    : hasW
+      ? `${Math.round(opts.width as number)}w`
+      : hasH
+        ? `${Math.round(opts.height as number)}h`
+        : 'original size'
+  const fmt = opts.format && opts.format !== 'auto' ? opts.format.toUpperCase() : 'auto format'
+  return `${dim} · ${opts.fit ?? 'scale-down'} · ${fmt}`
+}
+
 /** A minimal gadget shape — only what the live DEPTH band reads (from listGadgets). */
 export type GadgetLike = { title: string }
 

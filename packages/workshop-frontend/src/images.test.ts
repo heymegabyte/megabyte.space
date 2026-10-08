@@ -2,20 +2,27 @@ import { describe, expect, it } from 'vitest'
 import {
   ACCOUNT_HASH,
   CF_VARIANTS,
+  DEFAULT_TRANSFORM,
   FORMATS,
   FORMAT_META,
   NEAR_LIMIT_PERCENT,
   SAMPLE_IMAGES,
+  TRANSFORM_FITS,
+  TRANSFORM_FORMATS,
   type CfImage,
   type ImageFormat,
   aspectRatio,
+  clampQuality,
   deliveryUrl,
+  describeTransform,
   filterImages,
   formatBytes,
   formatCounts,
   signedCount,
   summarizeImageOwners,
   totalSize,
+  transformParams,
+  transformUrl,
 } from './images'
 
 /**
@@ -201,5 +208,58 @@ describe('SAMPLE_IMAGES (the gallery data)', () => {
   })
   it('the near-limit threshold is the shared SSOT (80%)', () => {
     expect(NEAR_LIMIT_PERCENT).toBe(80)
+  })
+})
+
+describe('transformParams + transformUrl (URL-based flexible-variant transforms — the playground)', () => {
+  it('serializes set options in a stable width,height,fit,quality,format order', () => {
+    expect(transformParams({ width: 800, height: 600, fit: 'cover', quality: 80, format: 'webp' })).toBe(
+      'width=800,height=600,fit=cover,quality=80,format=webp',
+    )
+  })
+  it('omits unset / non-positive dimensions (height:null preserves aspect)', () => {
+    expect(transformParams({ width: 400, height: null, fit: 'scale-down' })).toBe('width=400,fit=scale-down')
+    expect(transformParams({ width: 0, height: -10, fit: 'cover' })).toBe('fit=cover')
+  })
+  it('emits format=auto explicitly (a real CF token — auto/responsive format)', () => {
+    expect(transformParams({ format: 'auto' })).toBe('format=auto')
+  })
+  it('rounds fractional dimensions, clamps quality to 1..100, drops non-positive quality', () => {
+    expect(transformParams({ width: 399.6, quality: 250 })).toBe('width=400,quality=100')
+    expect(transformParams({ quality: 0 })).toBe('')
+    expect(clampQuality(-5)).toBe(1)
+    expect(clampQuality(1000)).toBe(100)
+    expect(clampQuality(74.6)).toBe(75)
+  })
+  it('returns "" for an all-empty option set', () => {
+    expect(transformParams({})).toBe('')
+  })
+  it('composes the imagedelivery.net flexible-variant URL (CF documented width=,fit=,quality=,format= form)', () => {
+    expect(transformUrl('kQ8h2Lf0DEMOhashZ9', 'a1f3e7c9', { width: 800, fit: 'cover', quality: 80, format: 'auto' })).toBe(
+      'https://imagedelivery.net/kQ8h2Lf0DEMOhashZ9/a1f3e7c9/width=800,fit=cover,quality=80,format=auto',
+    )
+  })
+  it('falls back to the public named variant when no options are set (a valid URL, never a trailing slash)', () => {
+    expect(transformUrl(ACCOUNT_HASH, 'b2048d61', {})).toBe(`https://imagedelivery.net/${ACCOUNT_HASH}/b2048d61/public`)
+  })
+})
+
+describe('DEFAULT_TRANSFORM + describeTransform + option sets', () => {
+  it('the default is a sane, deliverable starting point', () => {
+    expect(transformUrl(ACCOUNT_HASH, 'x', DEFAULT_TRANSFORM)).toBe(
+      `https://imagedelivery.net/${ACCOUNT_HASH}/x/width=800,fit=scale-down,quality=80,format=auto`,
+    )
+  })
+  it('summarizes both-dimensions, single-dimension + original size', () => {
+    expect(describeTransform({ width: 800, height: 600, fit: 'cover', format: 'webp' })).toBe('800×600 · cover · WEBP')
+    expect(describeTransform({ width: 400, fit: 'scale-down', format: 'auto' })).toBe('400w · scale-down · auto format')
+    expect(describeTransform({ fit: 'pad' })).toBe('original size · pad · auto format')
+  })
+  it('TRANSFORM_FITS align with the named-variant fit union; formats are non-empty + include auto', () => {
+    const fits = new Set(['scale-down', 'contain', 'cover', 'crop', 'pad'])
+    for (const f of TRANSFORM_FITS) expect(fits.has(f)).toBe(true)
+    expect(TRANSFORM_FITS).toHaveLength(5)
+    for (const f of TRANSFORM_FORMATS) expect(f.length).toBeGreaterThan(0)
+    expect(TRANSFORM_FORMATS).toContain('auto')
   })
 })

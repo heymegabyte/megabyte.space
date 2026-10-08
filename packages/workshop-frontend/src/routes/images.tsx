@@ -8,6 +8,7 @@ import {
   FrameCorners,
   Images as ImagesIcon,
   Lock,
+  MagicWand,
   MagnifyingGlass,
 } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
@@ -16,20 +17,26 @@ import { useAuthenticatedApi } from '../AuthContext'
 import {
   ACCOUNT_HASH,
   CF_VARIANTS,
+  DEFAULT_TRANSFORM,
   FORMATS,
   FORMAT_META,
   SAMPLE_IMAGES,
+  TRANSFORM_FITS,
+  TRANSFORM_FORMATS,
   type CfImage,
   type GadgetLike,
   type ImageFormat,
+  type TransformOptions,
   aspectRatio,
   deliveryUrl,
+  describeTransform,
   filterImages,
   formatBytes,
   formatCounts,
   signedCount,
   summarizeImageOwners,
   totalSize,
+  transformUrl,
 } from '../images'
 
 /**
@@ -227,6 +234,14 @@ function ImageDetail({ image }: { image: CfImage }) {
   const [copied, setCopied] = useState<string | null>(null)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Transform playground — Cloudflare Images' signature URL-based (flexible-variant) transforms. Resets
+  // to the default per selected image (ImageDetail remounts via key={selected.id}). Pure composition
+  // through transformUrl/describeTransform (unit-proven); the live URL is the real CF delivery shape.
+  const [tx, setTx] = useState<TransformOptions>(DEFAULT_TRANSFORM)
+  const setTxField = (patch: Partial<TransformOptions>) => setTx((p) => ({ ...p, ...patch }))
+  const txUrl = transformUrl(ACCOUNT_HASH, image.id, tx)
+  const txCopied = copied === '__transform__'
+
   useEffect(() => {
     setCopied(null)
     return () => {
@@ -327,6 +342,124 @@ function ImageDetail({ image }: { image: CfImage }) {
         </p>
         <p className="mt-1 text-[11px] text-kumo-inactive">Sample image — the live Cloudflare Images upload + delivery bridge is a later slice.</p>
       </div>
+
+      {/* Transform playground — Cloudflare Images' signature URL-based (flexible-variant) transforms:
+          compose width/height/fit/quality/format straight into the delivery path and CF resizes +
+          converts on the fly (no pre-made variant needed). Real CF URL shape (useful even on sample
+          data). AA-safe: accents on borders/dots, every label + value in neutral high-contrast text. */}
+      <div className="border-t border-kumo-line pt-3">
+        <div className="flex items-center gap-1.5">
+          <MagicWand size={14} weight="bold" className="text-kumo-brand" />
+          <h3 className="text-[13px] font-semibold text-kumo-strong">Transform on delivery</h3>
+          <span className="rounded-full border border-kumo-line bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium text-kumo-subtle">URL-based</span>
+        </div>
+        <p className="mt-1.5 text-[11px] leading-[15px] text-kumo-inactive">
+          No pre-made variant needed — Cloudflare Images resizes + converts on the fly straight from the delivery URL.
+        </p>
+
+        {/* Width + Height (blank = auto / preserve aspect) */}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-kumo-subtle">Width</span>
+            <input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              value={tx.width ?? ''}
+              onChange={(e) => setTxField({ width: e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0) })}
+              placeholder="auto"
+              aria-label="Transform width in pixels"
+              className="w-full rounded-lg border border-kumo-line bg-kumo-base px-2.5 py-1.5 text-[12px] tabular-nums text-kumo-default outline-none placeholder:text-kumo-inactive focus-visible:ring-2 focus-visible:ring-kumo-ring"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-kumo-subtle">Height</span>
+            <input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              value={tx.height ?? ''}
+              onChange={(e) => setTxField({ height: e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0) })}
+              placeholder="auto"
+              aria-label="Transform height in pixels"
+              className="w-full rounded-lg border border-kumo-line bg-kumo-base px-2.5 py-1.5 text-[12px] tabular-nums text-kumo-default outline-none placeholder:text-kumo-inactive focus-visible:ring-2 focus-visible:ring-kumo-ring"
+            />
+          </label>
+        </div>
+
+        {/* Fit */}
+        <div className="mt-3">
+          <p className="mb-1.5 text-[11px] font-medium text-kumo-subtle">Fit</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Fit mode">
+            {TRANSFORM_FITS.map((f) => (
+              <TxToggle key={f} label={f} active={tx.fit === f} onClick={() => setTxField({ fit: f })} />
+            ))}
+          </div>
+        </div>
+
+        {/* Quality */}
+        <div className="mt-3">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-[11px] font-medium text-kumo-subtle">Quality</span>
+            <span className="rounded border border-kumo-line bg-kumo-tint px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-kumo-strong">{tx.quality ?? 80}</span>
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={100}
+            value={tx.quality ?? 80}
+            onChange={(e) => setTxField({ quality: Number(e.target.value) })}
+            aria-label="Transform quality, 1 to 100"
+            className="w-full cursor-pointer accent-kumo-brand"
+          />
+        </div>
+
+        {/* Format */}
+        <div className="mt-3">
+          <p className="mb-1.5 text-[11px] font-medium text-kumo-subtle">Format</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Output format">
+            {TRANSFORM_FORMATS.map((f) => (
+              <TxToggle key={f} label={f === 'auto' ? 'auto' : f.toUpperCase()} active={tx.format === f} onClick={() => setTxField({ format: f })} />
+            ))}
+          </div>
+        </div>
+
+        {/* Live flexible-variant URL + copy */}
+        <div className="mt-3 rounded-lg border border-kumo-brand/30 bg-kumo-brand/5 p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-kumo-strong">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-kumo-brand" aria-hidden />
+              <span className="truncate">{describeTransform(tx)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => copy('__transform__', txUrl)}
+              aria-label="Copy the transform delivery URL"
+              className={`press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${txCopied ? 'bg-kumo-brand/15 text-kumo-brand' : 'bg-kumo-tint text-kumo-default hover:bg-kumo-line'}`}
+            >
+              {txCopied ? <Check size={12} weight="bold" /> : <Copy size={12} weight="bold" />}
+              <span className="min-w-[5ch] text-left">{txCopied ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
+          <p data-testid="transform-url" className="mt-2 break-all font-mono text-[11px] leading-[16px] text-kumo-default">{txUrl}</p>
+        </div>
+      </div>
     </aside>
+  )
+}
+
+/** A compact single-select toggle pill for the transform playground (fit / format). AA-safe: the active
+ *  state is a brand border + tint fill with NEUTRAL strong text (never small colored text — see memory
+ *  kumo-accent-text-not-aa-in-light); keyboard-operable with a focus ring + aria-pressed. */
+function TxToggle({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`press cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${active ? 'border-kumo-brand bg-kumo-brand/10 text-kumo-strong' : 'border-kumo-line bg-kumo-base text-kumo-subtle hover:bg-kumo-tint'}`}
+    >
+      {label}
+    </button>
   )
 }

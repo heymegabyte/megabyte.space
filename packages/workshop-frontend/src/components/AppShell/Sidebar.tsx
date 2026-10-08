@@ -402,6 +402,12 @@ export default function Sidebar({
               collapsed={collapsed}
             />
             <SidebarItem
+              to="/turnstile"
+              label="Turnstile"
+              icon={<ShieldCheck size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
               to="/hyperdrive"
               label="Hyperdrive"
               icon={<Lightning size={14} weight="regular" />}

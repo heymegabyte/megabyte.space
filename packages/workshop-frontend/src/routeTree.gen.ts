@@ -73,6 +73,7 @@ import { Route as StorageRouteImport } from './routes/storage'
 import { Route as StreamRouteImport } from './routes/stream'
 import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as ToolsRouteImport } from './routes/tools'
+import { Route as TurnstileRouteImport } from './routes/turnstile'
 import { Route as VectorizeRouteImport } from './routes/vectorize'
 import { Route as WorkflowsRouteImport } from './routes/workflows'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
@@ -401,6 +402,11 @@ const ToolsRoute = ToolsRouteImport.update({
   path: '/tools',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TurnstileRoute = TurnstileRouteImport.update({
+  id: '/turnstile',
+  path: '/turnstile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VectorizeRoute = VectorizeRouteImport.update({
   id: '/vectorize',
   path: '/vectorize',
@@ -502,6 +508,7 @@ export interface FileRoutesByFullPath {
   '/stream': typeof StreamRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
+  '/turnstile': typeof TurnstileRoute
   '/vectorize': typeof VectorizeRoute
   '/workflows': typeof WorkflowsRoute
   '/workspaces': typeof WorkspacesRoute
@@ -575,6 +582,7 @@ export interface FileRoutesByTo {
   '/stream': typeof StreamRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
+  '/turnstile': typeof TurnstileRoute
   '/vectorize': typeof VectorizeRoute
   '/workflows': typeof WorkflowsRoute
   '/workspaces': typeof WorkspacesRoute
@@ -649,6 +657,7 @@ export interface FileRoutesById {
   '/stream': typeof StreamRoute
   '/tasks': typeof TasksRoute
   '/tools': typeof ToolsRoute
+  '/turnstile': typeof TurnstileRoute
   '/vectorize': typeof VectorizeRoute
   '/workflows': typeof WorkflowsRoute
   '/workspaces': typeof WorkspacesRoute
@@ -724,6 +733,7 @@ export interface FileRouteTypes {
     | '/stream'
     | '/tasks'
     | '/tools'
+    | '/turnstile'
     | '/vectorize'
     | '/workflows'
     | '/workspaces'
@@ -797,6 +807,7 @@ export interface FileRouteTypes {
     | '/stream'
     | '/tasks'
     | '/tools'
+    | '/turnstile'
     | '/vectorize'
     | '/workflows'
     | '/workspaces'
@@ -870,6 +881,7 @@ export interface FileRouteTypes {
     | '/stream'
     | '/tasks'
     | '/tools'
+    | '/turnstile'
     | '/vectorize'
     | '/workflows'
     | '/workspaces'
@@ -944,6 +956,7 @@ export interface RootRouteChildren {
   StreamRoute: typeof StreamRoute
   TasksRoute: typeof TasksRoute
   ToolsRoute: typeof ToolsRoute
+  TurnstileRoute: typeof TurnstileRoute
   VectorizeRoute: typeof VectorizeRoute
   WorkflowsRoute: typeof WorkflowsRoute
   WorkspacesRoute: typeof WorkspacesRoute
@@ -1403,6 +1416,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ToolsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/turnstile': {
+      id: '/turnstile'
+      path: '/turnstile'
+      fullPath: '/turnstile'
+      preLoaderRoute: typeof TurnstileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/vectorize': {
       id: '/vectorize'
       path: '/vectorize'
@@ -1520,6 +1540,7 @@ const rootRouteChildren: RootRouteChildren = {
   StreamRoute: StreamRoute,
   TasksRoute: TasksRoute,
   ToolsRoute: ToolsRoute,
+  TurnstileRoute: TurnstileRoute,
   VectorizeRoute: VectorizeRoute,
   WorkflowsRoute: WorkflowsRoute,
   WorkspacesRoute: WorkspacesRoute,

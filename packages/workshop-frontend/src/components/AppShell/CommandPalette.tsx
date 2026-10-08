@@ -627,6 +627,13 @@ export default function CommandPalette({
         run: () => navigate({ to: '/stream' }),
       },
       {
+        id: 'nav-turnstile',
+        label: 'Turnstile',
+        hint: 'Cloudflare Turnstile · bot-protection widgets',
+        icon: <ShieldCheck size={15} />,
+        run: () => navigate({ to: '/turnstile' }),
+      },
+      {
         id: 'nav-analytics-engine',
         label: 'Analytics Engine',
         hint: 'Raw CF telemetry · datasets + SQL',

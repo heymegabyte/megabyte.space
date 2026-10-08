@@ -38,6 +38,7 @@ import {
   Lightning,
   ListChecks,
   MagnifyingGlass,
+  Megaphone,
   Plugs,
   Queue,
   Receipt,
@@ -263,6 +264,12 @@ export default function Sidebar({
               to="/booking"
               label="Booking"
               icon={<CalendarCheck size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/social"
+              label="Social"
+              icon={<Megaphone size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

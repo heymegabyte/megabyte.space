@@ -38,6 +38,7 @@ import {
   Lightning,
   ListChecks,
   MagnifyingGlass,
+  Megaphone,
   Plugs,
   PlugsConnected,
   Plus,
@@ -373,6 +374,13 @@ export default function CommandPalette({
         hint: 'Appointments',
         icon: <CalendarCheck size={15} />,
         run: () => navigate({ to: '/booking' }),
+      },
+      {
+        id: 'nav-social',
+        label: 'Social',
+        hint: 'Post queue + scheduler',
+        icon: <Megaphone size={15} />,
+        run: () => navigate({ to: '/social' }),
       },
       {
         id: 'nav-browser-runs',

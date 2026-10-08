@@ -15,6 +15,27 @@ vi.mock('./errorReporting', () => ({
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+// Node 22+ defines a native experimental `globalThis.localStorage` that stays `undefined` unless
+// `--localstorage-file` is passed, and it shadows jsdom's `window.localStorage` — so the bare
+// `localStorage` reads/writes below (and inside the `useAuth` hook under test) throw
+// `Cannot read properties of undefined`. Install a minimal in-memory Storage so the
+// jsdom-environment suite exercises the real token-persistence paths. The suite's `afterEach`
+// already calls `localStorage.clear()`, so state never leaks between tests.
+{
+  const store = new Map<string, string>()
+  const storage: Storage = {
+    get length() {
+      return store.size
+    },
+    key: index => [...store.keys()][index] ?? null,
+    getItem: key => (store.has(key) ? store.get(key)! : null),
+    setItem: (key, value) => void store.set(key, String(value)),
+    removeItem: key => void store.delete(key),
+    clear: () => store.clear(),
+  }
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage })
+}
+
 const person: AiChatAuthorInfo = { type: 'user', id: 'person@example.com', name: 'Person' }
 
 /** A public API whose authenticated stub resolves `whoami` to `author`, or rejects without one. */
@@ -70,6 +91,7 @@ describe('useAuth error reporting identity', () => {
     containers.length = 0
     localStorage.clear()
     vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
 
@@ -114,6 +136,14 @@ describe('useAuth error reporting identity', () => {
 
   it('names the user when CF Access authenticates without a token', async () => {
     vi.stubEnv('VITE_CF_ACCESS_MODE', 'true')
+    // BA-4b (fire-59): in CF Access mode the hook first probes the Better Auth rail
+    // (`/api/auth/get-session`) and only authenticates when a session answers — so the anonymous
+    // preview never fires an authed RPC. Stand in a signed-in session so `authenticateFromCfAccess()`
+    // runs; without this the hook settles to the preview shell and never names anyone.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: async () => ({ user: { email: 'person@example.com' } }) })),
+    )
     vi.resetModules()
     // Both imports must come from the reset registry, or the assertion would watch a mock instance
     // that the freshly imported hook never calls.
@@ -121,6 +151,11 @@ describe('useAuth error reporting identity', () => {
     const { useAuth: cfAccessUseAuth } = await import('./useAuth')
 
     await mount(stubPublicApi(person), cfAccessUseAuth)
+    // The session probe → authenticate → whoami chain spans several async hops past mount's render;
+    // a macrotask flush drains them so the identity is reported before the assertion.
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0))
+    })
 
     expect(setId).toHaveBeenCalledExactlyOnceWith('person@example.com')
   })

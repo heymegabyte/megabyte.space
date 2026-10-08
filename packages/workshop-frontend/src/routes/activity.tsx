@@ -2,6 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { Check, Eye, Lightning, ListChecks, ShieldCheck, X, type Icon } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { accentBorder } from '../surfaceAccent'
+import { activityAccent, type EntryState } from '../activityAccent'
 
 /**
  * Activity & Approvals — the autonomous engine made OBSERVABLE: every action an agent wants to take
@@ -22,7 +24,6 @@ export const Route = createFileRoute('/activity')({
 })
 
 type EntryType = 'action' | 'observation' | 'bindHook'
-type EntryState = 'pending' | 'approved' | 'rejected' | 'observed' | 'enabled'
 
 // Mirrors Activity.tsx activityStatus() so the global feed reads identically to the per-gadget one.
 const STATUS: Record<EntryState, { label: string; dot: string; text: string }> = {
@@ -88,7 +89,7 @@ function ActivityPage() {
   const waitingCount = useMemo(() => PENDING.filter((e) => !decisions[e.id]).length, [decisions])
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-4xl flex-col overflow-y-auto px-6 pb-12 sm:px-10">
+    <div role="region" aria-label="Activity and approvals" className="mx-auto flex h-full w-full max-w-4xl flex-col overflow-y-auto px-6 pb-12 sm:px-10">
       <header className="flex flex-wrap items-start justify-between gap-3 px-1 pb-5 pt-10">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-kumo-default">Activity</h1>
@@ -127,7 +128,7 @@ function ActivityPage() {
               const decided = decisions[e.id]
               const status = STATUS[decided ?? 'pending']
               return (
-                <li key={e.id} className="border-b border-kumo-line/70 px-5 py-3.5 last:border-b-0">
+                <li key={e.id} className={`border-b border-l-2 border-kumo-line/70 px-5 py-3.5 last:border-b-0 ${accentBorder(activityAccent(decided ?? 'pending'))}`}>
                   <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
                     <div className="min-w-[12rem] flex-1">
                       <h3 className="text-[13px] font-medium leading-[18px] tracking-[-0.25px] text-kumo-default">{e.title}</h3>
@@ -187,7 +188,7 @@ function ActivityPage() {
                 const EntryIcon = TYPE_ICON[e.type]
                 const status = STATUS[e.state]
                 return (
-                  <li key={e.id} className="flex items-center gap-3 border-t border-kumo-line/60 px-5 py-2.5">
+                  <li key={e.id} className={`flex items-center gap-3 border-t border-l-2 border-kumo-line/60 px-5 py-2.5 ${accentBorder(activityAccent(e.state))}`}>
                     <span className="w-14 shrink-0 text-[11.5px] tabular-nums text-kumo-inactive">{e.time}</span>
                     <EntryIcon size={14} weight="bold" className="shrink-0 text-kumo-inactive" />
                     <span className="flex min-w-0 flex-1 items-center gap-2">

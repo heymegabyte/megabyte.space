@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { MagnifyingGlass, Wallet, Plus } from '@phosphor-icons/react'
+import { MagnifyingGlass, Wallet, Plus, Timer } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import { accentBorder } from '../surfaceAccent'
@@ -11,6 +11,7 @@ import {
   SAMPLE_BUDGETS,
   type Budget,
   type BudgetScope,
+  type BudgetStatus,
   filterBudgets,
   scopeCounts,
   statusOf,
@@ -21,7 +22,47 @@ import {
   overCount,
   formatUsd,
   makeBudget,
+  spendTrajectory,
+  projectedCapHit,
 } from '../budgets'
+
+// Sparkline stroke color by status — the trajectory echoes the utilization bar's band so a glance at
+// either reads the same risk. SVG uses currentColor; these set it. (Graphical, AA-exempt.)
+const SPARK_COLOR: Record<BudgetStatus, string> = {
+  under: 'text-kumo-success',
+  near: 'text-kumo-warning',
+  over: 'text-kumo-danger',
+}
+
+// A compact MTD spend-trajectory sparkline: the cumulative burn curve (seeded, deterministic) rising
+// toward a faint dashed CAP reference line. When a budget is over cap, the curve crosses above the
+// line — the "headed over" signal the flat utilization bar can't convey. Decorative (the exact
+// numbers live in the row text), so aria-hidden.
+function TrajectorySparkline({ budget, status }: { budget: Budget; status: BudgetStatus }) {
+  const pts = spendTrajectory(budget)
+  const w = 72
+  const h = 24
+  const max = Math.max(budget.cap, budget.spent, 1)
+  const stepX = pts.length > 1 ? w / (pts.length - 1) : w
+  const y = (v: number) => h - (Math.min(v, max) / max) * (h - 3) - 1.5
+  const line = pts.map((v, i) => `${(i * stepX).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  const capY = y(budget.cap).toFixed(1)
+  return (
+    <svg
+      data-testid="budget-sparkline"
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className={`hidden shrink-0 sm:block ${SPARK_COLOR[status]}`}
+    >
+      <line x1="0" y1={capY} x2={w} y2={capY} stroke="currentColor" strokeWidth="0.75" strokeDasharray="2 2" opacity="0.35" />
+      <polygon points={`0,${h} ${line} ${w},${h}`} fill="currentColor" opacity="0.1" />
+      <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  )
+}
 
 /**
  * Budgets — cost GOVERNANCE for an autonomous business: the spend caps, alert thresholds, and
@@ -49,6 +90,16 @@ function BudgetsPage() {
   const [draftCap, setDraftCap] = useState('')
   const [draftScope, setDraftScope] = useState<BudgetScope>('account')
   const [budgets, setBudgets] = useState<Budget[]>(SAMPLE_BUDGETS)
+
+  // Today's position in the month drives the run-rate cap projection. Captured once on mount (a
+  // filter/search re-render must not shift the projected dates); the pure helper does the math.
+  const [{ dayOfMonth, daysInMonth }] = useState(() => {
+    const now = new Date()
+    return {
+      dayOfMonth: now.getDate(),
+      daysInMonth: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(),
+    }
+  })
 
   const counts = useMemo(() => scopeCounts(budgets), [budgets])
   const visible = useMemo(() => filterBudgets(budgets, scope, query), [budgets, scope, query])
@@ -209,6 +260,15 @@ function BudgetsPage() {
               const meta = STATUS_META[st]
               const pct = Math.round(utilization(bud) * 100)
               const barWidth = Math.min(100, pct)
+              const proj = projectedCapHit(bud, dayOfMonth, daysInMonth)
+              const projDot =
+                proj.status === 'over'
+                  ? STATUS_META.over.dot
+                  : proj.status === 'within'
+                    ? STATUS_META.near.dot
+                    : proj.status === 'beyond'
+                      ? STATUS_META.under.dot
+                      : ''
               return (
                 <li key={bud.id} className={`border-l-2 px-4 py-3.5 transition-colors hover:bg-kumo-fill/50 ${accentBorder(meta.accent)}`}>
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -223,6 +283,7 @@ function BudgetsPage() {
                     </span>
                   </div>
                   <div className="mt-2.5 flex items-center gap-3">
+                    <TrajectorySparkline budget={bud} status={st} />
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-kumo-tint" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${bud.name} utilization`}>
                       <div className={`h-full rounded-full ${meta.bar}`} style={{ width: `${barWidth}%` }} />
                     </div>
@@ -236,6 +297,13 @@ function BudgetsPage() {
                     <span>alert {Math.round(bud.alertAt * 100)}%</span>
                     <span>·</span>
                     <span>{bud.period}</span>
+                    {/* Run-rate cap projection — the forward-looking readout. Neutral text (AA-safe);
+                        urgency lives on the graphical dot. Anchors the row's right edge as an ETA-to-cap. */}
+                    <span className="ml-auto inline-flex items-center gap-1 font-medium text-kumo-subtle" data-testid="cap-projection" title="Projected at the current run rate">
+                      <Timer size={12} weight="bold" className="text-kumo-inactive" aria-hidden="true" />
+                      {projDot && <span className={`h-1 w-1 shrink-0 rounded-full ${projDot}`} aria-hidden="true" />}
+                      {proj.label}
+                    </span>
                   </div>
                 </li>
               )

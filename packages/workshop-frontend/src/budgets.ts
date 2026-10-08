@@ -143,6 +143,91 @@ export function makeBudget(name: string, scope: BudgetScope, cap: number, period
   }
 }
 
+// ─── Forward-looking governance (fire-275): the sparkline trajectory + the run-rate cap projection ───
+// The utilization bar shows where a budget IS; these show where it's HEADED — the proactive guardrail
+// (a budget at 46% today can still be on a trajectory to blow its cap mid-month). Both are pure +
+// deterministic (seeded, no Math.random) so the sample sparkline never jitters and is unit-testable.
+
+/** Points in a budget's MTD spend sparkline (≈ two weeks of a month). */
+export const TRAJECTORY_POINTS = 12
+
+/**
+ * A tiny deterministic 0..1 sequence seeded by a string (FNV-1a hash → mulberry32). Stable across
+ * renders, non-cryptographic — just enough to shape a believable, non-straight burn curve. Pure.
+ */
+function seededFloats(seed: string, n: number): number[] {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  let a = h >>> 0
+  const out: number[] = []
+  for (let i = 0; i < n; i++) {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    out.push(((t ^ (t >>> 14)) >>> 0) / 4294967296)
+  }
+  return out
+}
+
+/**
+ * A deterministic daily CUMULATIVE spend trajectory of `points` values for a budget's sparkline — a
+ * monotonic non-decreasing month-to-date burn curve that ENDS exactly at budget.spent, seeded by the
+ * budget id (stable + unit-testable). Per-day increments vary (a believable curve, not a straight
+ * line); a zero-spend budget is a flat zero line. Pure.
+ */
+export function spendTrajectory(b: Budget, points = TRAJECTORY_POINTS): number[] {
+  if (points <= 0) return []
+  if (b.spent <= 0) return new Array(points).fill(0)
+  const weights = seededFloats(b.id, points).map((f) => 0.3 + f) // every day burns something positive
+  const sum = weights.reduce((s, w) => s + w, 0)
+  const out: number[] = []
+  let cum = 0
+  for (let i = 0; i < points; i++) {
+    cum += (weights[i] / sum) * b.spent
+    out.push(i === points - 1 ? b.spent : cum) // pin the final point to exactly spent
+  }
+  return out
+}
+
+export type CapProjectionStatus = 'idle' | 'over' | 'within' | 'beyond'
+export type CapProjection = {
+  status: CapProjectionStatus
+  /** Day-of-month the run rate hits the cap, set only when status === 'within'. */
+  projectedDay: number | null
+  /** Neutral-text readout for the row (AA-safe — urgency lives on a graphical dot, never the words). */
+  label: string
+}
+
+/** "Oct 2026" + 18 → "Oct 18"; falls back to "day N" when the period has no leading month token. */
+function monthDayLabel(period: string, day: number): string {
+  const month = period.trim().split(/\s+/)[0]
+  return month ? `${month} ${day}` : `day ${day}`
+}
+
+/**
+ * A RUN-RATE projection of when a budget hits its cap given the current day of the month — the
+ * forward-looking guardrail the utilization bar can't show. Model: dailyRate = spent / dayOfMonth,
+ * projectedDay = dayOfMonth + ceil(remaining / dailyRate). Statuses: 'over' (already at/over cap),
+ * 'idle' (no cap set or no spend yet — nothing to project), 'within' (run rate hits the cap on/before
+ * the last day → projectedDay set), 'beyond' (run rate stays under the cap all period). `dayOfMonth`/
+ * `daysInMonth` are passed in (the route supplies the real date) so this stays pure + unit-testable.
+ */
+export function projectedCapHit(b: Budget, dayOfMonth: number, daysInMonth: number): CapProjection {
+  if (b.cap <= 0) return { status: 'idle', projectedDay: null, label: 'No cap set' }
+  if (b.spent >= b.cap) return { status: 'over', projectedDay: null, label: 'Over cap' }
+  if (b.spent <= 0 || dayOfMonth <= 0) return { status: 'idle', projectedDay: null, label: 'No spend yet' }
+  const dailyRate = b.spent / dayOfMonth
+  const daysToCap = Math.ceil(remaining(b) / dailyRate)
+  const projectedDay = dayOfMonth + daysToCap
+  if (projectedDay <= daysInMonth) {
+    return { status: 'within', projectedDay, label: `Projected cap · ${monthDayLabel(b.period, projectedDay)}` }
+  }
+  return { status: 'beyond', projectedDay: null, label: 'On track · under cap' }
+}
+
 // A representative set across every scope + all three statuses (1 over, 2 near, 4 under) so the stat
 // strip, the status filter, and the row accents all have something to show. MTD spend chosen to land
 // each budget in its band given its alertAt (see budgets.test.ts for the exact boundary assertions).

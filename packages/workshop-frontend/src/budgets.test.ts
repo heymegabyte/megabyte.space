@@ -16,6 +16,9 @@ import {
   filterBudgets,
   formatUsd,
   makeBudget,
+  spendTrajectory,
+  projectedCapHit,
+  TRAJECTORY_POINTS,
 } from './budgets'
 
 const b = (over: Partial<Budget> = {}): Budget => ({
@@ -147,5 +150,58 @@ describe('makeBudget — the composer builder (bounded)', () => {
   })
   it('derives a stable, slugged id from scope + name + cap', () => {
     expect(makeBudget('Growth Workspace!', 'workspace', 1000, 'Oct 2026').id).toBe('b_workspace_growth-workspace_1000')
+  })
+})
+
+describe('spendTrajectory — the per-budget MTD burn sparkline series', () => {
+  it('ends EXACTLY at spent and is monotonic non-decreasing', () => {
+    const t = spendTrajectory(b({ id: 'x', cap: 200, spent: 173 }))
+    expect(t).toHaveLength(TRAJECTORY_POINTS)
+    expect(t[t.length - 1]).toBeCloseTo(173)
+    for (let i = 1; i < t.length; i++) expect(t[i]).toBeGreaterThanOrEqual(t[i - 1])
+  })
+  it('is deterministic — same id + spent → identical series (no Math.random jitter)', () => {
+    expect(spendTrajectory(b({ id: 'same', spent: 100 }))).toEqual(spendTrajectory(b({ id: 'same', spent: 100 })))
+  })
+  it('a different id yields a different curve shape but the same endpoint', () => {
+    const a = spendTrajectory(b({ id: 'aaa', spent: 100 }))
+    const c = spendTrajectory(b({ id: 'zzz', spent: 100 }))
+    expect(a).not.toEqual(c)
+    expect(a[a.length - 1]).toBeCloseTo(c[c.length - 1])
+  })
+  it('a zero-spend budget is a flat zero line', () => {
+    expect(spendTrajectory(b({ spent: 0 }))).toEqual(new Array(TRAJECTORY_POINTS).fill(0))
+  })
+})
+
+describe('projectedCapHit — the run-rate cap projection (forward-looking guardrail)', () => {
+  it('reports over when already at/over the cap', () => {
+    expect(projectedCapHit(b({ cap: 100, spent: 100 }), 8, 31).status).toBe('over')
+    expect(projectedCapHit(b({ cap: 100, spent: 142 }), 8, 31).label).toBe('Over cap')
+  })
+  it('projects a WITHIN-period cap day for a fast burn', () => {
+    // $80 at day 8 → $10/day → remaining $20 → 2 more days → day 10
+    const p = projectedCapHit(b({ cap: 100, spent: 80, period: 'Oct 2026' }), 8, 31)
+    expect(p.status).toBe('within')
+    expect(p.projectedDay).toBe(10)
+    expect(p.label).toBe('Projected cap · Oct 10')
+  })
+  it('flags a budget UNDER today but trending over the cap this month (the insight the util bar can\'t show)', () => {
+    const eng = SAMPLE_BUDGETS.find((x) => x.id === 'b_eng_ws')!
+    expect(statusOf(eng)).toBe('under') // 46% utilization now…
+    const p = projectedCapHit(eng, 8, 31)
+    expect(p.status).toBe('within') // …but the run rate blows the cap before month end
+    expect(p.projectedDay).toBeGreaterThan(8)
+    expect(p.projectedDay).toBeLessThanOrEqual(31)
+  })
+  it('reports beyond when the run rate stays under the cap all period', () => {
+    // $12 at day 8 → $1.5/day → cap $50 never reached in 31 days
+    const p = projectedCapHit(b({ cap: 50, spent: 12 }), 8, 31)
+    expect(p.status).toBe('beyond')
+    expect(p.label).toBe('On track · under cap')
+  })
+  it('is idle with no spend or no cap (nothing to project)', () => {
+    expect(projectedCapHit(b({ cap: 100, spent: 0 }), 8, 31).status).toBe('idle')
+    expect(projectedCapHit(b({ cap: 0, spent: 50 }), 8, 31).status).toBe('idle')
   })
 })

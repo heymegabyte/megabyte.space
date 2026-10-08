@@ -9,7 +9,13 @@ import {
   TYPE_META,
   type ResultType,
   type HighlightSegment,
+  type SearchResult,
+  type SearchTo,
   MAX_QUERY_LENGTH,
+  countMatches,
+  groupByType,
+  relevancePercent,
+  scoreResult,
   searchResults,
   splitHighlight,
   tokenize,
@@ -54,17 +60,90 @@ function Highlighted({ segments }: { segments: HighlightSegment[] }) {
   )
 }
 
+// One hit row — shared by the flat "Ranked" view and the "Grouped" view. With an active query it carries
+// a relevance chip (a mini bar + a % relative to the top hit, via pure `relevancePercent`) and an honest
+// "N matches" count (pure `countMatches`). The chip's bar is the only colored element (graphical → AA-exempt);
+// every bit of text stays a neutral token, per kumo-accent-text-not-aa-in-light.
+function ResultRow({
+  r,
+  terms,
+  topScore,
+  onOpen,
+}: {
+  r: SearchResult
+  terms: string[]
+  topScore: number
+  onOpen: (to: SearchTo) => void
+}) {
+  const tm = TYPE_META[r.type]
+  const searching = terms.length > 0
+  const pct = searching ? relevancePercent(scoreResult(r, terms), topScore) : 0
+  const matches = searching ? countMatches(r, terms) : 0
+  return (
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3">
+      <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-tint px-2 py-0.5 text-[11px] font-medium text-kumo-default">
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tm.dot}`} />
+        {tm.label}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-medium leading-[18px] text-kumo-strong">
+          <Highlighted segments={splitHighlight(r.title, terms)} />
+        </span>
+        <span className="mt-0.5 block text-[12px] leading-[17px] text-kumo-subtle">
+          <Highlighted segments={splitHighlight(r.snippet, terms)} />
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-kumo-inactive">
+          <span>{r.source}</span>
+          <span aria-hidden>·</span>
+          <span>{r.updated}</span>
+          {searching && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums">
+                {matches} match{matches === 1 ? '' : 'es'}
+              </span>
+            </>
+          )}
+        </span>
+      </span>
+      <div className="mt-0.5 flex shrink-0 flex-col items-end gap-1.5">
+        {searching && (
+          <span className="inline-flex items-center gap-1.5" title={`Relevance ${pct}%`}>
+            <span className="h-1 w-12 overflow-hidden rounded-full bg-kumo-line" aria-hidden>
+              <span className="block h-full rounded-full bg-kumo-brand" style={{ width: `${pct}%` }} />
+            </span>
+            <span className="tabular-nums text-[11px] font-medium text-kumo-subtle">{pct}%</span>
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => onOpen(tm.to)}
+          className="press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-kumo-line px-2.5 py-1 text-[11px] font-semibold text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+          aria-label={`Open ${r.title} in ${tm.label}`}
+        >
+          Open
+          <ArrowRight size={11} weight="bold" className="text-kumo-brand" />
+        </button>
+      </div>
+    </li>
+  )
+}
+
 function SearchPage() {
   useDocumentTitle('Search')
   const navigate = useNavigate()
   const [results] = useState(() => SAMPLE_RESULTS)
   const [type, setType] = useState<ResultType | 'all'>('all')
   const [query, setQuery] = useState('')
+  const [view, setView] = useState<'ranked' | 'grouped'>('ranked')
 
   const terms = useMemo(() => tokenize(query), [query])
   const counts = useMemo(() => typeCounts(results), [results])
   const visible = useMemo(() => searchResults(results, type, query), [results, type, query])
   const top = useMemo(() => topMatch(results, type, query), [results, type, query])
+  // The top hit's raw score anchors every relevance chip (top = 100%). Only meaningful with a query.
+  const topScore = useMemo(() => (terms.length && visible.length ? scoreResult(visible[0], terms) : 0), [visible, terms])
+  const groups = useMemo(() => groupByType(visible), [visible])
   const searching = query.trim() !== '' || type !== 'all'
 
   const headline: { label: string; value: string }[] = [
@@ -143,8 +222,32 @@ function SearchPage() {
         ))}
       </div>
 
+      {/* View toggle — flat relevance ranking ↔ grouped by content type */}
+      {visible.length > 0 && (
+        <div className="mt-4 flex items-center justify-between gap-3 px-1">
+          <p className="text-[11px] font-medium text-kumo-inactive">
+            {searching ? `${visible.length} result${visible.length === 1 ? '' : 's'}` : `${visible.length} recent`}
+          </p>
+          <div className="inline-flex items-center gap-0.5 rounded-lg border border-kumo-line bg-kumo-base p-0.5" role="group" aria-label="Result view">
+            {(['ranked', 'grouped'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setView(v)}
+                aria-pressed={view === v}
+                className={`press cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium capitalize outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${
+                  view === v ? 'bg-kumo-tint text-kumo-strong' : 'text-kumo-subtle hover:text-kumo-default'
+                }`}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Results */}
-      <section aria-label="Search results" className="mt-4 overflow-hidden rounded-2xl border border-kumo-line bg-kumo-base">
+      <section aria-label="Search results" className="mt-2 overflow-hidden rounded-2xl border border-kumo-line bg-kumo-base">
         {visible.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
             <MagnifyingGlass size={26} weight="light" className="text-kumo-inactive" />
@@ -157,41 +260,31 @@ function SearchPage() {
               Clear search
             </button>
           </div>
-        ) : (
-          <ul className="divide-y divide-kumo-line/60">
-            {visible.map((r) => {
-              const tm = TYPE_META[r.type]
+        ) : view === 'grouped' ? (
+          <div className="divide-y divide-kumo-line/60">
+            {groups.map((g) => {
+              const gm = TYPE_META[g.type]
               return (
-                <li key={r.id} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3">
-                  <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-tint px-2 py-0.5 text-[11px] font-medium text-kumo-default">
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tm.dot}`} />
-                    {tm.label}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-medium leading-[18px] text-kumo-strong">
-                      <Highlighted segments={splitHighlight(r.title, terms)} />
-                    </span>
-                    <span className="mt-0.5 block text-[12px] leading-[17px] text-kumo-subtle">
-                      <Highlighted segments={splitHighlight(r.snippet, terms)} />
-                    </span>
-                    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-kumo-inactive">
-                      <span>{r.source}</span>
-                      <span aria-hidden>·</span>
-                      <span>{r.updated}</span>
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => navigate({ to: tm.to })}
-                    className="press mt-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-kumo-line px-2.5 py-1 text-[11px] font-semibold text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
-                    aria-label={`Open ${r.title} in ${tm.label}`}
-                  >
-                    Open
-                    <ArrowRight size={11} weight="bold" className="text-kumo-brand" />
-                  </button>
-                </li>
+                <div key={g.type} data-testid="result-group">
+                  <div className="flex items-center gap-2 bg-kumo-tint/40 px-4 py-2">
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${gm.dot}`} />
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-kumo-subtle">{gm.label}</span>
+                    <span className="tabular-nums text-[11px] font-medium text-kumo-inactive">{g.results.length}</span>
+                  </div>
+                  <ul className="divide-y divide-kumo-line/60">
+                    {g.results.map((r) => (
+                      <ResultRow key={r.id} r={r} terms={terms} topScore={topScore} onOpen={(to) => navigate({ to })} />
+                    ))}
+                  </ul>
+                </div>
               )
             })}
+          </div>
+        ) : (
+          <ul className="divide-y divide-kumo-line/60">
+            {visible.map((r) => (
+              <ResultRow key={r.id} r={r} terms={terms} topScore={topScore} onOpen={(to) => navigate({ to })} />
+            ))}
           </ul>
         )}
       </section>

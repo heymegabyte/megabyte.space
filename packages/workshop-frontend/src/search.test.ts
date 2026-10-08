@@ -6,6 +6,9 @@ import {
   SAMPLE_RESULTS,
   TYPE_META,
   type SearchResult,
+  countMatches,
+  groupByType,
+  relevancePercent,
   scoreResult,
   searchResults,
   splitHighlight,
@@ -152,5 +155,68 @@ describe('metadata', () => {
   it('SAMPLE_RESULTS covers every type', () => {
     const present = new Set(SAMPLE_RESULTS.map((r) => r.type))
     for (const t of RESULT_TYPES) expect(present.has(t)).toBe(true)
+  })
+})
+
+describe('countMatches', () => {
+  it('counts total UN-weighted term occurrences across title + snippet + source', () => {
+    const r = mk('post', 'launch launch', 'a launch here', -60, 'Launches')
+    // "launch": title 2 + snippet 1 + source 1 = 4 (unweighted, unlike scoreResult)
+    expect(countMatches(r, ['launch'])).toBe(4)
+  })
+  it('sums across multiple terms', () => {
+    const r = mk('customer', 'Acme Corp', 'enterprise', -60, 'Customers')
+    expect(countMatches(r, ['acme', 'corp'])).toBe(2)
+  })
+  it('is 0 for no terms and 0 for no hits', () => {
+    expect(countMatches(mk('post', 'anything'), [])).toBe(0)
+    expect(countMatches(mk('post', 'anything'), ['zzz'])).toBe(0)
+  })
+})
+
+describe('relevancePercent', () => {
+  it('top score → 100%', () => {
+    expect(relevancePercent(12, 12)).toBe(100)
+  })
+  it('scales linearly beneath the top hit', () => {
+    expect(relevancePercent(6, 12)).toBe(50)
+    expect(relevancePercent(3, 12)).toBe(25)
+  })
+  it('non-positive top or score → 0', () => {
+    expect(relevancePercent(0, 0)).toBe(0)
+    expect(relevancePercent(0, 10)).toBe(0)
+    expect(relevancePercent(5, 0)).toBe(0)
+  })
+  it('clamps to [0,100]', () => {
+    expect(relevancePercent(20, 10)).toBe(100)
+    expect(relevancePercent(-5, 10)).toBe(0)
+  })
+})
+
+describe('groupByType', () => {
+  const ranked = [
+    mk('customer', 'Acme Corporation'),
+    mk('form', 'Acme demo'),
+    mk('customer', 'Acme two'),
+    mk('task', 'Review Acme'),
+  ]
+  it('groups preserving the incoming (ranked) order within each group', () => {
+    const groups = groupByType(ranked)
+    const customer = groups.find((g) => g.type === 'customer')
+    expect(customer?.results.map((r) => r.title)).toEqual(['Acme Corporation', 'Acme two'])
+  })
+  it('orders groups by first appearance in the flat list (top-hit group leads)', () => {
+    expect(groupByType(ranked).map((g) => g.type)).toEqual(['customer', 'form', 'task'])
+  })
+  it('omits empty-type groups, keeps every row, never mutates input', () => {
+    const copy = [...ranked]
+    const groups = groupByType(ranked)
+    expect(groups.every((g) => g.results.length > 0)).toBe(true)
+    expect(groups.some((g) => g.type === 'post')).toBe(false)
+    expect(groups.reduce((n, g) => n + g.results.length, 0)).toBe(ranked.length)
+    expect(ranked).toEqual(copy)
+  })
+  it('empty input → empty', () => {
+    expect(groupByType([])).toEqual([])
   })
 })

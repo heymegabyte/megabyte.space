@@ -147,6 +147,51 @@ export function splitHighlight(text: string, terms: string[]): HighlightSegment[
   return out
 }
 
+/**
+ * Total UN-weighted occurrences of every term across a result's title + snippet + source — the honest
+ * "N matches" count shown on each hit. Distinct from `scoreResult` (which weights title hits ×3 for
+ * ranking); this is the plain hit count a reader expects behind a highlight. Pure.
+ */
+export function countMatches(r: SearchResult, terms: string[]): number {
+  if (terms.length === 0) return 0
+  const haystack = `${r.title} ${r.snippet} ${r.source}`.toLowerCase()
+  let n = 0
+  for (const t of terms) n += occurrences(haystack, t)
+  return n
+}
+
+/**
+ * Normalize a relevance score to 0-100 relative to the top hit's score, so the #1 result reads 100% and
+ * the rest scale beneath it (the per-result relevance chip + bar). Clamped to [0,100]; a non-positive
+ * top or score → 0. Pure.
+ */
+export function relevancePercent(score: number, topScore: number): number {
+  if (topScore <= 0 || score <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((score / topScore) * 100)))
+}
+
+export type ResultGroup = { type: ResultType; results: SearchResult[] }
+
+/**
+ * Group an already-ranked result list by content type for the "Grouped" view. Within-group order is the
+ * incoming (ranked) order; groups are ordered by their FIRST appearance in the flat list, so the group
+ * holding the top hit leads. Empty-type groups are omitted. Pure; non-mutating.
+ */
+export function groupByType(results: SearchResult[]): ResultGroup[] {
+  const order: ResultType[] = []
+  const byType = new Map<ResultType, SearchResult[]>()
+  for (const r of results) {
+    let bucket = byType.get(r.type)
+    if (!bucket) {
+      bucket = []
+      byType.set(r.type, bucket)
+      order.push(r.type)
+    }
+    bucket.push(r)
+  }
+  return order.map((type) => ({ type, results: byType.get(type)! }))
+}
+
 export const SAMPLE_RESULTS: SearchResult[] = [
   { id: 'r1', type: 'customer', title: 'Acme Corporation', snippet: 'Enterprise plan · 42 seats · renewed last week · primary contact Dana Okoye', source: 'Customers', updated: '2h ago', updatedMs: -120 },
   { id: 'r2', type: 'customer', title: 'Starlight Dental', snippet: 'Booked 40% more appointments after an agent took the phones', source: 'Customers', updated: 'Yesterday', updatedMs: -1440 },

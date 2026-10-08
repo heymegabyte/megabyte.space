@@ -18,7 +18,9 @@ import {
   Users,
   type Icon,
 } from '@phosphor-icons/react'
+import { useState } from 'react'
 import { useDocumentTitle } from '../useDocumentTitle'
+import { axisTicks, axisTop, barHeightPct, tickOffsetPct, type VisitorPoint } from '../analytics'
 
 /**
  * Analytics — the OS's observability surface (the "PostHog telemetry → action" North-Star
@@ -44,13 +46,18 @@ const STATS: Stat[] = [
 ]
 
 // 14-day visitor trend — deterministic sample series so the chart is stable across snapshots.
-const SERIES: { day: string; v: number }[] = [
+const SERIES: VisitorPoint[] = [
   { day: 'M', v: 640 }, { day: 'T', v: 720 }, { day: 'W', v: 690 }, { day: 'T', v: 810 },
   { day: 'F', v: 940 }, { day: 'S', v: 560 }, { day: 'S', v: 480 }, { day: 'M', v: 870 },
   { day: 'T', v: 960 }, { day: 'W', v: 1020 }, { day: 'T', v: 1180 }, { day: 'F', v: 1240 },
   { day: 'S', v: 760 }, { day: 'S', v: 690 },
 ]
 const SERIES_MAX = Math.max(...SERIES.map((d) => d.v))
+// Nice y-axis scale (e.g. 1240 → [0,500,1000,1500]) so bars read against a labelled reference instead
+// of floating; TICKS + AXIS_TOP are derived once at module scope (pure, unit-proven in analytics.test.ts).
+const TICKS = axisTicks(SERIES_MAX)
+const AXIS_TOP = axisTop(TICKS)
+const formatTick = (t: number) => (t >= 1000 ? `${t / 1000}k` : String(t))
 
 const TOP_PAGES: { path: string; views: number; pct: number }[] = [
   { path: '/', views: 9820, pct: 100 },
@@ -94,10 +101,12 @@ const FUNNEL: { step: string; count: number }[] = [
 
 function AnalyticsPage() {
   useDocumentTitle('Analytics')
+  // Which visitor bar is hovered/focused — drives the floating tooltip + the bar highlight. null = none.
+  const [hover, setHover] = useState<number | null>(null)
   return (
-    // tabIndex={0}: this scroll region has no focusable children (all static cards/charts), so without
-    // it keyboard users can't scroll the dashboard (axe scrollable-region-focusable). /activity doesn't
-    // need this — its Approve/Reject buttons already make its scroll region keyboard-reachable.
+    // tabIndex={0}: keeps the scroll region keyboard-reachable (axe scrollable-region-focusable). The
+    // chart bars below are now focusable buttons, but the region tabIndex is retained belt-and-suspenders
+    // so the mostly-static cards above/below the chart still scroll under keyboard control.
     <div tabIndex={0} aria-label="Analytics dashboard" className="mx-auto flex h-full w-full max-w-5xl flex-col overflow-y-auto px-6 pb-12 outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring sm:px-10">
       <header className="flex flex-wrap items-start justify-between gap-3 px-1 pb-5 pt-10">
         <div>
@@ -162,26 +171,83 @@ function AnalyticsPage() {
           <h2 className="text-[13px] font-semibold tracking-[-0.1px] text-kumo-strong">Visitors</h2>
           <span className="text-[11px] font-medium text-kumo-inactive">last 14 days</span>
         </div>
-        <div className="mt-5" role="img" aria-label="Daily visitors over the last 14 days (sample data)">
-          {/* Bars are DIRECT children of the fixed-height flex so `height:%` has a definite basis
-              (a bar nested in an auto-height column collapses to 0). Labels ride a separate row that
-              shares the same flex-1 columns so each label stays centered under its bar. */}
-          <div className="flex h-40 items-end gap-1.5">
-            {SERIES.map((d, i) => (
+        <div className="mt-5">
+          <div className="flex gap-2">
+            {/* y-axis label gutter — each label absolutely positioned on its gridline (shares tickOffsetPct) */}
+            <div className="relative h-40 w-9 shrink-0" aria-hidden>
+              {TICKS.map((t) => (
+                <span
+                  key={t}
+                  className="absolute right-0 -translate-y-1/2 text-[9px] leading-none tabular-nums text-kumo-inactive"
+                  style={{ top: `${tickOffsetPct(t, AXIS_TOP)}%` }}
+                >
+                  {formatTick(t)}
+                </span>
+              ))}
+            </div>
+            {/* plot — gridlines behind (pointer-events-none), focusable bars in front */}
+            <div className="relative min-w-0 flex-1">
+              <div className="pointer-events-none absolute inset-0" aria-hidden>
+                {TICKS.map((t) => (
+                  <div
+                    key={t}
+                    className="absolute inset-x-0 border-t border-kumo-line/60"
+                    style={{ top: `${tickOffsetPct(t, AXIS_TOP)}%` }}
+                  />
+                ))}
+              </div>
+              {/* Bars are DIRECT children of the fixed-height flex so `height:%` has a definite basis (a
+                  bar nested in an auto-height column collapses to 0). Each rides AXIS_TOP — the SAME basis
+                  as the gridlines — so a bar's top reads directly against the labelled scale. Each bar is a
+                  focusable button; hover/focus brightens it + reveals a value tooltip anchored above its top. */}
               <div
-                key={i}
-                className="min-w-0 flex-1 rounded-t-md bg-gradient-to-t from-kumo-brand/40 to-kumo-brand transition-[height] duration-500"
-                style={{ height: `${Math.max(4, Math.round((d.v / SERIES_MAX) * 100))}%` }}
-                title={`${d.v.toLocaleString()} visitors`}
-              />
-            ))}
+                className="relative flex h-40 items-end gap-1.5"
+                role="group"
+                aria-label="Daily visitors over the last 14 days (sample data)"
+              >
+                {SERIES.map((d, i) => {
+                  const active = hover === i
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`group relative min-w-0 flex-1 rounded-t-md bg-gradient-to-t outline-none transition-[height,filter] duration-500 focus-visible:ring-2 focus-visible:ring-kumo-ring ${
+                        active ? 'from-kumo-brand/60 to-kumo-brand brightness-110' : 'from-kumo-brand/40 to-kumo-brand/90'
+                      }`}
+                      style={{ height: `${barHeightPct(d.v, AXIS_TOP)}%` }}
+                      onMouseEnter={() => setHover(i)}
+                      onMouseLeave={() => setHover((h) => (h === i ? null : h))}
+                      onFocus={() => setHover(i)}
+                      onBlur={() => setHover((h) => (h === i ? null : h))}
+                      aria-label={`${d.v.toLocaleString()} visitors on day ${i + 1}`}
+                    >
+                      {active && (
+                        <span
+                          className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-kumo-line bg-kumo-base px-2.5 py-1.5 text-center shadow-lg shadow-black/30"
+                          aria-hidden
+                        >
+                          <span className="block text-[13px] font-semibold leading-none tabular-nums text-kumo-strong">
+                            {d.v.toLocaleString()}
+                          </span>
+                          <span className="mt-0.5 block text-[10px] leading-none text-kumo-subtle">visitors</span>
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           </div>
-          <div className="mt-1.5 flex gap-1.5">
-            {SERIES.map((d, i) => (
-              <span key={i} className="min-w-0 flex-1 text-center text-[9px] leading-none text-kumo-inactive">
-                {d.day}
-              </span>
-            ))}
+          {/* day labels — offset by the gutter width so each stays centered under its bar */}
+          <div className="mt-1.5 flex gap-2">
+            <div className="w-9 shrink-0" aria-hidden />
+            <div className="flex min-w-0 flex-1 gap-1.5">
+              {SERIES.map((d, i) => (
+                <span key={i} className="min-w-0 flex-1 text-center text-[9px] leading-none text-kumo-inactive">
+                  {d.day}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </section>

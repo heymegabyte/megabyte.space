@@ -124,6 +124,50 @@ export function relevancePct(score: number): number {
   return Math.round(Math.max(0, Math.min(1, score)) * 100)
 }
 
+// ── Stat-card micro-viz derivations (fire-268) — fill the sparse stat cards with honest, graphical-only
+// breakdowns of the SAME index set. All pure + non-mutating; the colored meaning lives in the bars/dots
+// (AA-exempt graphics) while card captions stay neutral text (memory kumo-accent-text-not-aa-in-light).
+
+/** Count indexes per source KIND — the Sources stat-card breakdown. Pure. */
+export function sourceKindCounts(indexes: RagIndex[]): Record<RagSourceKind, number> {
+  const counts = { r2: 0, website: 0, d1: 0, knowledge: 0 } as Record<RagSourceKind, number>
+  for (const i of indexes) counts[i.sourceKind]++
+  return counts
+}
+
+/** The source KINDS actually present, in SOURCE_META order — the Sources stat-card legend. Pure. */
+export function presentSourceKinds(indexes: RagIndex[]): RagSourceKind[] {
+  const counts = sourceKindCounts(indexes)
+  return (Object.keys(SOURCE_META) as RagSourceKind[]).filter((k) => counts[k] > 0)
+}
+
+/** Percent of indexes that are query-ready (0–100, 0 when empty — never NaN) — the Ready stat-card ratio bar. Pure. */
+export function readyPct(indexes: RagIndex[]): number {
+  if (indexes.length === 0) return 0
+  return Math.round((readyCount(indexes) / indexes.length) * 100)
+}
+
+/** Status composition as ordered segments (RAG_STATUSES order) with each status's share — the Indexes stat-card bar. Pure. */
+export function statusComposition(indexes: RagIndex[]): { status: RagStatus; count: number; pct: number }[] {
+  const counts = statusCounts(indexes)
+  const total = indexes.length || 1
+  return RAG_STATUSES.map((status) => ({ status, count: counts[status], pct: Math.round((counts[status] / total) * 100) }))
+}
+
+/**
+ * Per-index document share (documents desc, zero-doc indexes dropped), each tagged with its source kind
+ * for a kind-colored distribution bar — the Documents stat-card micro-viz. Pure, non-mutating.
+ */
+export function documentShares(
+  indexes: RagIndex[],
+): { id: string; sourceKind: RagSourceKind; documents: number; pct: number }[] {
+  const total = totalDocuments(indexes) || 1
+  return indexes
+    .filter((i) => i.documents > 0)
+    .sort((a, b) => b.documents - a.documents)
+    .map((i) => ({ id: i.id, sourceKind: i.sourceKind, documents: i.documents, pct: Math.round((i.documents / total) * 100) }))
+}
+
 export const SAMPLE_INDEXES: RagIndex[] = [
   { id: 'rag-docs', name: 'Product docs', sourceKind: 'r2', source: 'r2://megabyte-docs', status: 'ready', documents: 1284, embedModel: '@cf/baai/bge-m3', lastSynced: '12m ago', lastSyncedMs: -12 },
   { id: 'rag-site', name: 'Marketing site', sourceKind: 'website', source: 'https://megabyte.space', status: 'ready', documents: 212, embedModel: '@cf/baai/bge-m3', lastSynced: '1h ago', lastSyncedMs: -60 },

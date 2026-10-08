@@ -4,11 +4,16 @@ import {
   SAMPLE_INDEXES,
   STATUS_META,
   answerFor,
+  documentShares,
   filterIndexes,
+  presentSourceKinds,
   ragAccent,
   readyCount,
+  readyPct,
   relevancePct,
   sortedCitations,
+  sourceKindCounts,
+  statusComposition,
   statusCounts,
   totalDocuments,
   type Citation,
@@ -146,5 +151,68 @@ describe('SAMPLE data integrity', () => {
         expect(c.score).toBeLessThanOrEqual(1)
       }
     }
+  })
+})
+
+// ── fire-268: stat-card micro-viz derivations (the Beautify-10x pass filling the sparse stat cards) ──
+
+describe('sourceKindCounts / presentSourceKinds', () => {
+  it('counts indexes per source kind', () => {
+    expect(sourceKindCounts(fixture)).toEqual({ r2: 1, website: 1, d1: 1, knowledge: 1 })
+  })
+  it('is all-zero for an empty list', () => {
+    expect(sourceKindCounts([])).toEqual({ r2: 0, website: 0, d1: 0, knowledge: 0 })
+  })
+  it('lists only the kinds actually present, in SOURCE_META order', () => {
+    expect(presentSourceKinds(fixture)).toEqual(['r2', 'website', 'd1', 'knowledge'])
+    // drop a kind → it disappears from the legend; order of the rest is preserved
+    expect(presentSourceKinds(fixture.filter((i) => i.sourceKind !== 'website'))).toEqual(['r2', 'd1', 'knowledge'])
+  })
+  it('is empty for an empty list', () => {
+    expect(presentSourceKinds([])).toEqual([])
+  })
+})
+
+describe('readyPct', () => {
+  it('is the ready share as an integer percent', () => {
+    expect(readyPct(fixture)).toBe(50) // 2 of 4 ready
+  })
+  it('is 0 (not NaN) for an empty list', () => {
+    expect(readyPct([])).toBe(0)
+  })
+})
+
+describe('statusComposition', () => {
+  it('returns ordered segments (RAG_STATUSES order) with count + percent share', () => {
+    expect(statusComposition(fixture)).toEqual([
+      { status: 'ready', count: 2, pct: 50 },
+      { status: 'indexing', count: 1, pct: 25 },
+      { status: 'error', count: 1, pct: 25 },
+    ])
+  })
+  it('is all-zero (no divide-by-zero) for an empty list', () => {
+    expect(statusComposition([])).toEqual([
+      { status: 'ready', count: 0, pct: 0 },
+      { status: 'indexing', count: 0, pct: 0 },
+      { status: 'error', count: 0, pct: 0 },
+    ])
+  })
+})
+
+describe('documentShares', () => {
+  it('ranks indexes by document count desc, dropping zero-doc indexes, with source kind + percent', () => {
+    expect(documentShares(fixture)).toEqual([
+      { id: 'a', sourceKind: 'r2', documents: 120, pct: 50 },
+      { id: 'd', sourceKind: 'knowledge', documents: 80, pct: 33 },
+      { id: 'b', sourceKind: 'website', documents: 40, pct: 17 },
+    ])
+  })
+  it('does not mutate its input', () => {
+    const before = fixture.map((i) => i.id)
+    documentShares(fixture)
+    expect(fixture.map((i) => i.id)).toEqual(before)
+  })
+  it('is empty for an empty list', () => {
+    expect(documentShares([])).toEqual([])
   })
 })

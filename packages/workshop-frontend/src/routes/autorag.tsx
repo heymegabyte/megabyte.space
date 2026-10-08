@@ -12,11 +12,15 @@ import {
   STATUS_META,
   SUGGESTED_QUESTIONS,
   answerFor,
+  documentShares,
   filterIndexes,
+  presentSourceKinds,
   ragAccent,
   readyCount,
+  readyPct,
   relevancePct,
   sortedCitations,
+  statusComposition,
   statusCounts,
   totalDocuments,
   type Citation,
@@ -47,13 +51,71 @@ function AutoRagPage() {
   const counts = useMemo(() => statusCounts(indexes), [indexes])
   const visible = useMemo(() => filterIndexes(indexes, status, query), [indexes, status, query])
   const answer = useMemo(() => answerFor(asked, SAMPLE_ANSWERS), [asked])
-  const sourceKinds = useMemo(() => new Set(indexes.map((i) => i.sourceKind)).size, [indexes])
+  // Stat-card micro-viz derivations (fire-268) — honest, graphical-only breakdowns of the same index set.
+  const comp = useMemo(() => statusComposition(indexes), [indexes]) // Indexes: ready/indexing/error bar
+  const shares = useMemo(() => documentShares(indexes), [indexes]) // Documents: kind-colored distribution bar
+  const rpct = useMemo(() => readyPct(indexes), [indexes]) // Ready: query-ready ratio bar
+  const kinds = useMemo(() => presentSourceKinds(indexes), [indexes]) // Sources: kind dot-legend
 
   const headline = [
-    { label: 'Indexes', value: String(indexes.length) },
-    { label: 'Documents', value: totalDocuments(indexes).toLocaleString() },
-    { label: 'Ready', value: String(readyCount(indexes)) },
-    { label: 'Sources', value: String(sourceKinds) },
+    {
+      label: 'Indexes',
+      value: String(indexes.length),
+      footer: (
+        <>
+          <div className="mt-2.5 flex h-1 w-full gap-px overflow-hidden rounded-full bg-kumo-line/60" aria-hidden="true">
+            {comp
+              .filter((s) => s.count > 0)
+              .map((s) => (
+                <span key={s.status} className={`h-full ${STATUS_META[s.status].dot}`} style={{ width: `${s.pct}%` }} />
+              ))}
+          </div>
+          <p className="mt-1.5 text-[10.5px] leading-tight text-kumo-inactive">
+            {counts.ready} ready · {counts.indexing} indexing · {counts.error} error
+          </p>
+        </>
+      ),
+    },
+    {
+      label: 'Documents',
+      value: totalDocuments(indexes).toLocaleString(),
+      footer: (
+        <>
+          <div className="mt-2.5 flex h-1 w-full gap-px overflow-hidden rounded-full bg-kumo-line/60" aria-hidden="true">
+            {shares.map((s) => (
+              <span key={s.id} className={`h-full ${SOURCE_META[s.sourceKind].dot}`} style={{ width: `${s.pct}%` }} />
+            ))}
+          </div>
+          <p className="mt-1.5 text-[10.5px] leading-tight text-kumo-inactive">across {indexes.length} indexes</p>
+        </>
+      ),
+    },
+    {
+      label: 'Ready',
+      value: String(readyCount(indexes)),
+      footer: (
+        <>
+          <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-kumo-line/60" aria-hidden="true">
+            <div className="h-full rounded-full bg-kumo-brand" style={{ width: `${rpct}%` }} />
+          </div>
+          <p className="mt-1.5 text-[10.5px] leading-tight text-kumo-inactive">{rpct}% query-ready</p>
+        </>
+      ),
+    },
+    {
+      label: 'Sources',
+      value: String(kinds.length),
+      footer: (
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          {kinds.map((k) => (
+            <span key={k} className="inline-flex items-center gap-1 text-[10.5px] leading-tight text-kumo-inactive">
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${SOURCE_META[k].dot}`} aria-hidden="true" />
+              {SOURCE_META[k].label}
+            </span>
+          ))}
+        </div>
+      ),
+    },
   ]
 
   const submit = () => {
@@ -221,12 +283,13 @@ function AutoRagPage() {
         )}
       </section>
 
-      {/* Stat strip */}
+      {/* Stat strip — each card carries an honest, graphical-only micro-viz footer (fire-268). */}
       <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {headline.map((s) => (
           <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
             <p className="text-[12px] font-medium tracking-[-0.1px] text-kumo-subtle">{s.label}</p>
             <p className="mt-2 truncate text-[20px] font-semibold leading-none tracking-[-0.6px] tabular-nums text-kumo-strong">{s.value}</p>
+            {s.footer}
           </li>
         ))}
       </ul>

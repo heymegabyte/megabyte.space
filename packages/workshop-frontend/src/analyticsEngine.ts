@@ -69,6 +69,46 @@ export function fmtCount(n: number): string {
   return String(n)
 }
 
+/** Buckets in a dataset's 24h write-volume sparkline (12 × 2-hour buckets over the last day). */
+export const VOLUME_TREND_POINTS = 12
+
+/**
+ * A tiny deterministic 0..1 sequence seeded by a string (FNV-1a hash → mulberry32). Stable across renders,
+ * non-cryptographic — just enough to shape a believable, non-flat volume curve. Pure. (Same primitive as
+ * budgets.spendTrajectory, kept local to avoid a cross-route private import.)
+ */
+function seededFloats(seed: string, n: number): number[] {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  let a = h >>> 0
+  const out: number[] = []
+  for (let i = 0; i < n; i++) {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    out.push(((t ^ (t >>> 14)) >>> 0) / 4294967296)
+  }
+  return out
+}
+
+/**
+ * A deterministic illustrative 24h write-volume series for a dataset's mini sparkline — `points` buckets
+ * (2-hour each) whose mean tracks dataPoints24h/points, seeded by the dataset id so the shape is stable
+ * (never jitters) and unit-testable. Every bucket is a non-negative integer; a zero-volume dataset returns
+ * a flat zero series; points ≤ 0 returns []. Pure — illustrative under the "Preview · sample data" banner
+ * (the live Analytics Engine SQL rollup is a later slice). Per the pure-logic-unit-test lesson.
+ */
+export function datasetVolumeTrend(ds: AnalyticsDataset, points = VOLUME_TREND_POINTS): number[] {
+  if (points <= 0) return []
+  if (ds.dataPoints24h <= 0) return new Array(points).fill(0)
+  const base = ds.dataPoints24h / points
+  // factor ∈ [0.45, 1.55) with mean ≈ 1.0 → the series averages the per-bucket base with believable peaks.
+  return seededFloats(ds.id, points).map((f) => Math.round(base * (0.45 + f * 1.1)))
+}
+
 export const SAMPLE_DATASETS: AnalyticsDataset[] = [
   { id: 'ds1', name: 'http_requests', category: 'http', dataPoints24h: 4_200_000, samplingPct: 10, retentionDays: 90, lastWrite: 'now' },
   { id: 'ds2', name: 'worker_events', category: 'custom', dataPoints24h: 1_800_000, samplingPct: 100, retentionDays: 30, lastWrite: 'now' },

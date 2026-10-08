@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   SAMPLE_DATASETS,
   CATEGORIES,
+  VOLUME_TREND_POINTS,
   type AnalyticsDataset,
   avgSamplingPct,
   categoryCounts,
+  datasetVolumeTrend,
   filterDatasets,
   fmtCount,
   totalDataPoints,
@@ -88,5 +90,44 @@ describe('fmtCount', () => {
     expect(fmtCount(38_000)).toBe('38.0K')
     expect(fmtCount(420)).toBe('420')
     expect(fmtCount(0)).toBe('0')
+  })
+})
+
+describe('datasetVolumeTrend', () => {
+  const positive = mk({ id: 'ds-vol', dataPoints24h: 1_200_000 })
+
+  it('returns exactly `points` buckets (default 12)', () => {
+    expect(datasetVolumeTrend(positive)).toHaveLength(VOLUME_TREND_POINTS)
+    expect(datasetVolumeTrend(positive, 6)).toHaveLength(6)
+  })
+  it('is deterministic — identical input yields the identical series (no Math.random jitter)', () => {
+    expect(datasetVolumeTrend(positive)).toEqual(datasetVolumeTrend(positive))
+  })
+  it('seeds by dataset id — different ids yield different shapes', () => {
+    const a = datasetVolumeTrend(mk({ id: 'ds-a', dataPoints24h: 1_000_000 }))
+    const b = datasetVolumeTrend(mk({ id: 'ds-b', dataPoints24h: 1_000_000 }))
+    expect(a).not.toEqual(b)
+  })
+  it('every bucket is a non-negative integer for a positive dataset', () => {
+    for (const v of datasetVolumeTrend(positive)) {
+      expect(Number.isInteger(v)).toBe(true)
+      expect(v).toBeGreaterThanOrEqual(0)
+    }
+  })
+  it('the series mean tracks dataPoints24h/points (sum within ±60% of the daily total)', () => {
+    const sum = datasetVolumeTrend(positive).reduce((s, v) => s + v, 0)
+    expect(sum).toBeGreaterThan(positive.dataPoints24h * 0.4)
+    expect(sum).toBeLessThan(positive.dataPoints24h * 1.6)
+  })
+  it('is a flat zero series for a zero-volume dataset', () => {
+    expect(datasetVolumeTrend(mk({ id: 'ds-empty', dataPoints24h: 0 }))).toEqual(new Array(VOLUME_TREND_POINTS).fill(0))
+  })
+  it('returns [] for points ≤ 0', () => {
+    expect(datasetVolumeTrend(positive, 0)).toEqual([])
+    expect(datasetVolumeTrend(positive, -3)).toEqual([])
+  })
+  it('shapes a non-flat curve (real peaks/troughs, not a straight line)', () => {
+    const series = datasetVolumeTrend(positive)
+    expect(new Set(series).size).toBeGreaterThan(1)
   })
 })

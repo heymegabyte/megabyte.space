@@ -1,8 +1,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
-import { ArrowRight, ChartBar, ChartScatter, Database, MagnifyingGlass } from '@phosphor-icons/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, Check, ChartBar, ChartScatter, Copy, Database, MagnifyingGlass } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
+import { sparklinePoints } from '../analytics'
 import {
   CACHE_HIT_PCT,
   CATEGORIES,
@@ -14,6 +15,7 @@ import {
   type AnalyticsDataset,
   avgSamplingPct,
   categoryCounts,
+  datasetVolumeTrend,
   filterDatasets,
   fmtCount,
   totalDataPoints,
@@ -39,6 +41,24 @@ function AnalyticsEnginePage() {
   const navigate = useNavigate()
   const [category, setCategory] = useState<DatasetCategory | 'all'>('all')
   const [query, setQuery] = useState('')
+  const [copiedQuery, setCopiedQuery] = useState(false)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current) }, [])
+
+  // Copy the sample SQL to the clipboard with a transient confirm. Fails quietly where the clipboard is
+  // unavailable (insecure context / denied) — the query text stays visible to copy by hand; never throws.
+  const copyQuery = useCallback(async () => {
+    let ok = false
+    try {
+      await navigator.clipboard.writeText(SAMPLE_QUERY)
+      ok = true
+    } catch {
+      /* clipboard blocked — fall through; no console noise */
+    }
+    setCopiedQuery(ok)
+    if (copyTimer.current) clearTimeout(copyTimer.current)
+    if (ok) copyTimer.current = setTimeout(() => setCopiedQuery(false), 1800)
+  }, [])
 
   const counts = useMemo(() => categoryCounts(SAMPLE_DATASETS), [])
   const visible = useMemo(() => filterDatasets(SAMPLE_DATASETS, category, query), [category, query])
@@ -135,7 +155,16 @@ function AnalyticsEnginePage() {
         <div className="flex items-center gap-1.5 border-b border-kumo-line px-4 py-2.5">
           <Database size={13} weight="bold" className="text-kumo-brand" />
           <span className="text-[12px] font-semibold text-kumo-strong">Sample SQL query</span>
-          <span className="text-[11px] text-kumo-inactive">· top routes by estimated traffic (last 24h)</span>
+          <span className="hidden text-[11px] text-kumo-inactive sm:inline">· top routes by estimated traffic (last 24h)</span>
+          <button
+            type="button"
+            onClick={copyQuery}
+            title="Copy the SQL query to the clipboard"
+            className={`press ml-auto inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${copiedQuery ? 'border-kumo-brand/40 bg-kumo-brand/15 text-kumo-brand' : 'border-kumo-line text-kumo-default hover:bg-kumo-tint'}`}
+          >
+            {copiedQuery ? <Check size={12} weight="bold" /> : <Copy size={12} weight="bold" />}
+            <span className="min-w-[7ch] text-left">{copiedQuery ? 'Copied' : 'Copy query'}</span>
+          </button>
         </div>
         <pre className="overflow-x-auto px-4 py-3 font-mono text-[11px] leading-[16px] text-kumo-subtle">{SAMPLE_QUERY}</pre>
         <table className="w-full border-t border-kumo-line text-[12px]">
@@ -171,14 +200,41 @@ function AnalyticsEnginePage() {
 
 function DatasetRow({ ds }: { ds: AnalyticsDataset }) {
   const meta = CATEGORY_META[ds.category]
+  // A deterministic, seeded 24h write-volume series (pure, unit-proven) → a crisp cyan sparkline.
+  const trend = useMemo(() => datasetVolumeTrend(ds), [ds])
+  const spark = sparklinePoints(trend, 56, 18)
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
       <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
       <span className="font-mono text-[13px] font-semibold text-kumo-strong">{ds.name}</span>
       <span className="rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] font-medium text-kumo-subtle">{meta.label}</span>
-      <span className="ml-auto tabular-nums text-[11px] text-kumo-inactive">
-        {fmtCount(ds.dataPoints24h)} pts · {ds.samplingPct}% sampled · {ds.retentionDays}d retention · {ds.lastWrite}
-      </span>
+      <div className="ml-auto flex items-center gap-3">
+        {/* 24h write-volume sparkline — a graphical readout of the dataset's shape; the numeric total beside
+            it is the accessible value, so the svg is decorative (aria-hidden). */}
+        <svg
+          viewBox="0 0 56 18"
+          width={56}
+          height={18}
+          preserveAspectRatio="none"
+          aria-hidden
+          className="ae-spark shrink-0 overflow-visible"
+          shapeRendering="geometricPrecision"
+        >
+          <polygon points={`${spark} 56,18 0,18`} className="fill-kumo-brand/10" />
+          <polyline
+            points={spark}
+            fill="none"
+            className="stroke-kumo-brand"
+            strokeWidth={1.25}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <span className="tabular-nums text-[11px] text-kumo-inactive">
+          {fmtCount(ds.dataPoints24h)} pts · {ds.samplingPct}% sampled · {ds.retentionDays}d retention · {ds.lastWrite}
+        </span>
+      </div>
     </li>
   )
 }

@@ -5,6 +5,7 @@ import {
   axisTop,
   barHeightPct,
   tickOffsetPct,
+  sparklinePoints,
   type VisitorPoint,
 } from './analytics'
 
@@ -101,6 +102,60 @@ describe('tickOffsetPct — a gridline position as % DOWN from the top of the pl
   })
   it('guards a zero top', () => {
     expect(tickOffsetPct(500, 0)).toBe(100)
+  })
+})
+
+describe('sparklinePoints — map a stat-card mini-trend series to an SVG polyline `points` string', () => {
+  const parse = (s: string) => s.split(' ').map((p) => p.split(',').map(Number))
+
+  it('returns empty for an empty / invalid series or a zero box', () => {
+    expect(sparklinePoints([], 100, 24)).toBe('')
+    expect(sparklinePoints([1, 2, 3], 0, 24)).toBe('')
+    expect(sparklinePoints([1, 2, 3], 100, 0)).toBe('')
+    // @ts-expect-error — guards a non-array at the runtime boundary
+    expect(sparklinePoints(null, 100, 24)).toBe('')
+  })
+
+  it('draws a flat midline for a single point (spans the full width)', () => {
+    const pts = parse(sparklinePoints([5], 100, 24))
+    expect(pts).toHaveLength(2)
+    expect(pts[0][0]).toBe(0)
+    expect(pts[1][0]).toBe(100)
+    expect(pts[0][1]).toBe(pts[1][1]) // same y → flat
+    expect(pts[0][1]).toBeCloseTo(12, 1) // the vertical middle of a 24-tall box
+  })
+
+  it('draws a flat midline for an all-equal series (no divide-by-zero on span)', () => {
+    const pts = parse(sparklinePoints([7, 7, 7, 7], 100, 24))
+    expect(pts).toHaveLength(4)
+    const ys = pts.map((p) => p[1])
+    expect(new Set(ys).size).toBe(1) // all identical
+    expect(ys[0]).toBeCloseTo(12, 1) // all at the middle, not clipped to the baseline
+  })
+
+  it('inverts y so a RISING series ends HIGHER (smaller y) than it starts', () => {
+    const pts = parse(sparklinePoints([1, 2, 3, 4, 5, 6, 7], 100, 24))
+    expect(pts).toHaveLength(7)
+    expect(pts[6][1]).toBeLessThan(pts[0][1]) // last point higher on screen
+  })
+
+  it('a FALLING series ends LOWER (larger y) than it starts', () => {
+    const pts = parse(sparklinePoints([7, 6, 5, 4, 3, 2, 1], 100, 24))
+    expect(pts[6][1]).toBeGreaterThan(pts[0][1])
+  })
+
+  it('spaces x evenly from 0 to the full width', () => {
+    const pts = parse(sparklinePoints([1, 2, 3], 100, 24))
+    expect(pts.map((p) => p[0])).toEqual([0, 50, 100])
+  })
+
+  it('keeps every point inside the inset box (never clipped top or bottom)', () => {
+    const inset = 1.5
+    const h = 24
+    for (const [, y] of parse(sparklinePoints([3, 9, 1, 12, 5, 8, 2], 100, h, inset))) {
+      expect(y).toBeGreaterThanOrEqual(inset)
+      expect(y).toBeLessThanOrEqual(h - inset)
+    }
   })
 })
 

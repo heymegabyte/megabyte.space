@@ -20,7 +20,7 @@ import {
 } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useDocumentTitle } from '../useDocumentTitle'
-import { axisTicks, axisTop, barHeightPct, tickOffsetPct, type VisitorPoint } from '../analytics'
+import { axisTicks, axisTop, barHeightPct, sparklinePoints, tickOffsetPct, type VisitorPoint } from '../analytics'
 
 /**
  * Analytics — the OS's observability surface (the "PostHog telemetry → action" North-Star
@@ -37,12 +37,14 @@ export const Route = createFileRoute('/analytics')({
   component: AnalyticsPage,
 })
 
-type Stat = { label: string; value: string; delta: string; up: boolean; icon: Icon; sub: string }
+// `trend` = a 7-point mini series (deterministic sample) powering the per-card sparkline; it RISES or
+// falls in step with `up` so the little chart's direction matches the delta arrow. Session is in seconds.
+type Stat = { label: string; value: string; delta: string; up: boolean; icon: Icon; sub: string; trend: number[] }
 const STATS: Stat[] = [
-  { label: 'Visitors', value: '12,840', delta: '12.4%', up: true, icon: Users, sub: 'unique · last 30 days' },
-  { label: 'Pageviews', value: '38,210', delta: '8.1%', up: true, icon: Eye, sub: '2.98 per visitor' },
-  { label: 'Avg. session', value: '2m 47s', delta: '3.2%', up: true, icon: Timer, sub: 'time on site' },
-  { label: 'Conversion', value: '4.6%', delta: '0.8%', up: false, icon: Target, sub: 'visit → signup' },
+  { label: 'Visitors', value: '12,840', delta: '12.4%', up: true, icon: Users, sub: 'unique · last 30 days', trend: [11180, 11520, 11380, 11810, 12090, 12430, 12840] },
+  { label: 'Pageviews', value: '38,210', delta: '8.1%', up: true, icon: Eye, sub: '2.98 per visitor', trend: [34600, 35500, 35100, 36500, 37050, 37720, 38210] },
+  { label: 'Avg. session', value: '2m 47s', delta: '3.2%', up: true, icon: Timer, sub: 'time on site', trend: [151, 157, 159, 162, 164, 166, 167] },
+  { label: 'Conversion', value: '4.6%', delta: '0.8%', up: false, icon: Target, sub: 'visit → signup', trend: [5.2, 5.0, 4.9, 4.85, 4.75, 4.68, 4.6] },
 ]
 
 // 14-day visitor trend — deterministic sample series so the chart is stable across snapshots.
@@ -126,6 +128,9 @@ function AnalyticsPage() {
         {STATS.map((s) => {
           const StatIcon = s.icon
           const Trend = s.up ? TrendUp : TrendDown
+          // Sparkline geometry (pure, unit-proven): a filled area under a crisp polyline. preserveAspect
+          // 'none' + non-scaling-stroke lets it span the full card width while the stroke stays 1.5px.
+          const spark = sparklinePoints(s.trend, 100, 24)
           return (
             <li key={s.label} className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
               <div className="flex items-center gap-2 text-kumo-subtle">
@@ -146,6 +151,26 @@ function AnalyticsPage() {
                 </span>
                 <span className="truncate text-[11px] leading-4 text-kumo-inactive">{s.sub}</span>
               </div>
+              {/* Per-card mini-trend sparkline — a graphical readout (role=img + aria-label), AA-exempt;
+                  fills the previously-sparse lower region w/ a Coinbase-Pro-density glance. */}
+              <svg
+                viewBox="0 0 100 24"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label={`${s.label} 7-day trend`}
+                className="mt-3 h-6 w-full"
+              >
+                <polygon points={`${spark} 100,24 0,24`} className={s.up ? 'fill-kumo-brand/10' : 'fill-kumo-inactive/10'} />
+                <polyline
+                  points={spark}
+                  fill="none"
+                  strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={s.up ? 'stroke-kumo-brand' : 'stroke-kumo-inactive'}
+                />
+              </svg>
             </li>
           )
         })}

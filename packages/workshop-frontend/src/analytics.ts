@@ -60,3 +60,29 @@ export function tickOffsetPct(tick: number, top: number): number {
   if (!(top > 0)) return 100
   return Math.max(0, Math.min(100, Math.round((1 - tick / top) * 100)))
 }
+
+/**
+ * Map a stat-card mini-trend series to an SVG `<polyline points="…">` string inside a `w`×`h` box, with
+ * y INVERTED (higher value → smaller y, so the line rises as the metric rises). Normalized between the
+ * series' own min/max with a small `inset` so the peak/trough aren't clipped; a flat/single series draws
+ * a centered midline (no divide-by-zero). Pure — the sparkline path math is unit-proven in
+ * analytics.test.ts rather than eyeballed inline (per the pure-logic-unit-test lesson).
+ */
+export function sparklinePoints(values: number[], w: number, h: number, inset = 1.5): string {
+  if (!Array.isArray(values) || values.length === 0 || !(w > 0) || !(h > 0)) return ''
+  const round = (n: number) => Number(n.toFixed(2))
+  const top = inset
+  const bottom = h - inset
+  const mid = round((top + bottom) / 2)
+  if (values.length === 1) return `0,${mid} ${round(w)},${mid}`
+  const min = Math.min(...values)
+  const span = Math.max(...values) - min
+  const stepX = w / (values.length - 1)
+  return values
+    .map((v, i) => {
+      const x = round(i * stepX)
+      const y = span === 0 ? mid : round(bottom - ((v - min) / span) * (bottom - top))
+      return `${x},${y}`
+    })
+    .join(' ')
+}

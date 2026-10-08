@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Dialog } from '@cloudflare/kumo'
 import {
+  ArrowRight,
   Database,
   HardDrives,
   Key,
@@ -14,10 +16,16 @@ import { useDocumentTitle } from '../useDocumentTitle'
 import {
   SAMPLE_TABLES,
   buildColumns,
+  resolveFk,
+  rowDetailFields,
+  rowPkValue,
+  rowTitle,
   sampleSql,
   searchText,
   tableStats,
   type DbRow,
+  type DbTable,
+  type FkTarget,
 } from '../databaseStudio'
 
 /**
@@ -64,6 +72,36 @@ function DatabaseStudioPage() {
   )
   const columns = useMemo<DataTableColumn<DbRow>[]>(() => buildColumns(table), [table])
   const stats = useMemo(() => tableStats(SAMPLE_TABLES), [])
+
+  // Row-click detail: the row the user activated + which table it belongs to (drill-through can
+  // cross tables, so we carry the table name, not just the row). `null` = closed. We stash the
+  // triggering element so focus returns there on close (the Dialog is controlled — no trigger node).
+  const [selected, setSelected] = useState<{ tableName: string; row: DbRow } | null>(null)
+  const lastTriggerRef = useRef<HTMLElement | null>(null)
+
+  const openDetail = useCallback(
+    (row: DbRow) => {
+      lastTriggerRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+      setSelected({ tableName: activeName, row })
+    },
+    [activeName],
+  )
+
+  const closeDetail = useCallback(() => {
+    setSelected(null)
+    // a11y: focus never falls to <body> — return it to the row that opened the detail.
+    lastTriggerRef.current?.focus()
+  }, [])
+
+  // Drill through a foreign key → switch the active table to the target AND open the related row's
+  // detail, keeping the Dialog open and swapping its contents (the Notion "linked-record peek").
+  const drillTo = useCallback((target: FkTarget, value: string | number) => {
+    const resolved = resolveFk(SAMPLE_TABLES, target, value)
+    if (!resolved.relatedTable || !resolved.relatedRow) return
+    setActiveName(resolved.relatedTable.name)
+    setSelected({ tableName: resolved.relatedTable.name, row: resolved.relatedRow })
+  }, [])
 
   const headline: { label: string; value: string; icon: Icon }[] = [
     { label: 'Tables', value: String(stats.tableCount), icon: TableIcon },
@@ -206,6 +244,9 @@ function DatabaseStudioPage() {
               Rows
               <span className="font-normal text-kumo-subtle">· showing {table.sample.length} of {table.rows.toLocaleString('en-US')}</span>
             </h2>
+            <p className="px-1 pb-2 text-[11px] leading-[15px] text-kumo-inactive">
+              Click a row to inspect every field — foreign keys drill through to the related record.
+            </p>
             <DataTable<DbRow>
               columns={columns}
               rows={table.sample}
@@ -216,10 +257,198 @@ function DatabaseStudioPage() {
               searchPlaceholder={`Search ${table.name}…`}
               searchLabel={`Search ${table.name}`}
               initialSort={{ key: table.columns.find((c) => c.name === 'at' || c.name.endsWith('_at'))?.name ?? table.columns[0].name, dir: 'desc' }}
+              onRowClick={openDetail}
+              rowActionLabel={(row) => `Inspect ${rowTitle(table, row)} in ${table.name}`}
             />
           </section>
         </div>
       </div>
+
+      <RowDetailDialog selected={selected} onClose={closeDetail} onDrill={drillTo} />
     </div>
+  )
+}
+
+/**
+ * The row-detail overlay — a Kumo `Dialog` (portal-based, focus-trapped, Esc/backdrop-closable by the
+ * primitive) showing every field of the clicked row in schema order: column name + type + PK/FK badge,
+ * and the display-formatted value. A FOREIGN-KEY value renders as a cyan drill-through chip that, when
+ * the referenced row is present in the sample, shows the related record's title (`gdg_9ad0 → Support
+ * router`) and jumps to it via `onDrill` — the relational "linked records" UX from Notion/Airtable.
+ * When an FK can't be resolved in the preview sample, the relation stays VISIBLE (the `→ table.col`
+ * hint) but non-drillable — honest, never a doomed control. A "Copy row as JSON" button exports the
+ * raw record with a transient cyan confirmation.
+ *
+ * Driven by `selected` ({tableName,row}) — `null` keeps it closed. `onClose` fires on backdrop/Esc/Done.
+ */
+function RowDetailDialog({
+  selected,
+  onClose,
+  onDrill,
+}: {
+  selected: { tableName: string; row: DbRow } | null
+  onClose: () => void
+  onDrill: (target: FkTarget, value: string | number) => void
+}) {
+  const [copied, setCopied] = useState(false)
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Reset the "Copied!" flash whenever a different row opens; clear any pending timer on unmount.
+  useEffect(() => {
+    setCopied(false)
+    return () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+    }
+  }, [selected])
+
+  const table: DbTable | undefined = selected
+    ? SAMPLE_TABLES.find((t) => t.name === selected.tableName)
+    : undefined
+  const fields = useMemo(
+    () => (table && selected ? rowDetailFields(table, selected.row) : []),
+    [table, selected],
+  )
+
+  const copyJson = useCallback(async () => {
+    if (!selected) return
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(selected.row, null, 2))
+      setCopied(true)
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+      copyTimer.current = setTimeout(() => setCopied(false), 1800)
+    } catch {
+      // Clipboard can be unavailable (insecure context / denied) — fail quietly; values stay visible.
+    }
+  }, [selected])
+
+  return (
+    <Dialog.Root
+      open={selected !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <Dialog className="p-6" size="lg">
+        {table && selected ? (
+          <div className="flex min-w-0 flex-col gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-kumo-tint px-2 py-0.5 text-[12px] font-medium text-kumo-default">
+                <TableIcon size={12} weight="fill" className="text-kumo-brand" />
+                {table.name}
+              </span>
+              <Dialog.Title className="mt-2 break-words text-lg font-semibold tracking-tight text-kumo-strong">
+                {rowTitle(table, selected.row)}
+              </Dialog.Title>
+              <Dialog.Description className="mt-0.5 font-mono text-[11px] text-kumo-inactive">
+                {table.name} · {rowPkValue(table, selected.row)}
+              </Dialog.Description>
+            </div>
+
+            <dl className="flex max-h-[52vh] flex-col gap-2.5 overflow-y-auto pr-1">
+              {fields.map((f) => {
+                const resolved = f.fk ? resolveFk(SAMPLE_TABLES, f.fk, f.raw ?? '') : null
+                const drillable = Boolean(resolved?.relatedRow)
+                return (
+                  <div
+                    key={f.column.name}
+                    className="grid grid-cols-[minmax(96px,34%)_minmax(0,1fr)] items-start gap-3 border-b border-kumo-line/60 pb-2.5 last:border-0"
+                  >
+                    <dt className="flex min-w-0 flex-wrap items-center gap-1.5 pt-0.5">
+                      <code className="font-mono text-[12px] text-kumo-default">{f.column.name}</code>
+                      <span className="text-[9px] font-medium uppercase tracking-wide text-kumo-inactive">
+                        {f.column.type}
+                      </span>
+                      {f.column.pk && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-kumo-brand/10 px-1 text-[9px] font-semibold uppercase tracking-wide text-kumo-default">
+                          <Key size={9} weight="fill" className="text-kumo-brand" />
+                          PK
+                        </span>
+                      )}
+                      {f.fk && (
+                        <span className="rounded bg-kumo-fill px-1 text-[9px] font-medium text-kumo-subtle">
+                          FK
+                        </span>
+                      )}
+                    </dt>
+                    <dd className="min-w-0 text-right">
+                      {f.fk && resolved ? (
+                        drillable ? (
+                          <button
+                            type="button"
+                            onClick={() => onDrill(f.fk!, f.raw ?? '')}
+                            className="group inline-flex max-w-full items-center gap-1.5 rounded-lg border border-kumo-brand/40 bg-kumo-brand/10 px-2 py-1 text-[12px] font-medium text-kumo-brand transition-colors hover:bg-kumo-brand/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+                            aria-label={`Open related ${resolved.target.table} record ${resolved.relatedTitle}`}
+                          >
+                            <span className="truncate font-mono">{f.display}</span>
+                            <ArrowRight size={12} weight="bold" className="shrink-0" />
+                            <span className="truncate font-sans text-kumo-default">{resolved.relatedTitle}</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-kumo-line bg-kumo-fill/50 px-2 py-1 text-[12px] text-kumo-subtle">
+                            <span className="truncate font-mono text-kumo-default">{f.display}</span>
+                            <span className="shrink-0 text-[10px] text-kumo-inactive">
+                              → {resolved.target.table}.{resolved.target.column}
+                            </span>
+                          </span>
+                        )
+                      ) : (
+                        <span className="break-words font-mono text-[13px] text-kumo-default">{f.display}</span>
+                      )}
+                    </dd>
+                  </div>
+                )
+              })}
+            </dl>
+
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={copyJson}
+                aria-live="polite"
+                className={[
+                  'inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg px-4 text-[13px] font-semibold tracking-[-0.1px] transition-colors',
+                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-kumo-elevated focus-visible:ring-kumo-brand',
+                  copied ? 'bg-kumo-brand/15 text-kumo-brand' : 'bg-kumo-tint text-kumo-default hover:bg-kumo-line',
+                ].join(' ')}
+              >
+                {copied ? (
+                  <>
+                    <svg aria-hidden width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <path d="M3 8.5l3.2 3.2L13 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span className="min-w-[10ch] text-left">Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <svg aria-hidden width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <rect x="5.25" y="5.25" width="7.5" height="7.5" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+                      <path
+                        d="M3.25 10.75H2.75A1.5 1.5 0 011.25 9.25V2.75A1.5 1.5 0 012.75 1.25H9.25a1.5 1.5 0 011.5 1.5v.5"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <span className="min-w-[10ch] text-left">Copy row as JSON</span>
+                  </>
+                )}
+              </button>
+
+              <Dialog.Close
+                render={(props) => (
+                  <button
+                    {...props}
+                    type="button"
+                    className="inline-flex min-h-[40px] cursor-pointer items-center rounded-lg border border-kumo-line bg-kumo-base px-4 text-[13px] font-medium text-kumo-subtle transition-colors hover:bg-kumo-tint hover:text-kumo-default focus:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+                  >
+                    Done
+                  </button>
+                )}
+              />
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+    </Dialog.Root>
   )
 }

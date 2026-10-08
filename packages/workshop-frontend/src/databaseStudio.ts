@@ -148,3 +148,92 @@ export function tableStats(tables: DbTable[]): { tableCount: number; totalRows: 
     totalRows: tables.reduce((sum, t) => sum + t.rows, 0),
   }
 }
+
+// ── Row detail + foreign-key drill-through ──────────────────────────────────────────────────────
+// The /database row-click detail view: click a row → a Dialog shows every field, and a foreign-key
+// value (e.g. `action_log.gadget_id → gadgets.id`) becomes a drill-through chip that jumps to the
+// referenced row in its table — the relational "linked records" UX from Notion/Airtable. All of the
+// resolution is pure (no DOM/DB) so the demo's correctness is unit-proven, per the
+// "pure-logic unit test beats mutable-account verify" lesson.
+
+/** A parsed foreign-key target — `"gadgets.id"` → `{ table: 'gadgets', column: 'id' }`. */
+export type FkTarget = { table: string; column: string }
+
+/** Parse a column's `fk` descriptor (`"<table>.<column>"`). Returns null for an absent/malformed value. */
+export function parseFk(fk: string | undefined | null): FkTarget | null {
+  if (!fk) return null
+  const dot = fk.indexOf('.')
+  // Require a non-empty table AND column on either side of exactly one separating dot.
+  if (dot <= 0 || dot >= fk.length - 1) return null
+  return { table: fk.slice(0, dot), column: fk.slice(dot + 1) }
+}
+
+/**
+ * Resolve a foreign-key value to the row it references, within the SAMPLE rows of the target table.
+ * Returns the target table + matching row, or null when the target table/row isn't in the sample —
+ * the preview only carries a handful of rows, so a real FK can legitimately miss. The caller keeps
+ * the relation VISIBLE but non-drillable in that case rather than lying that it resolves.
+ */
+export function findRelatedRow(
+  tables: DbTable[],
+  target: FkTarget,
+  value: string | number,
+): { table: DbTable; row: DbRow } | null {
+  const table = tables.find((t) => t.name === target.table)
+  if (!table) return null
+  const row = table.sample.find((r) => String(r[target.column]) === String(value))
+  return row ? { table, row } : null
+}
+
+/** A human-readable title for a row — the `name` column if present + non-empty, else the primary-key value, else the first cell. */
+export function rowTitle(table: DbTable, row: DbRow): string {
+  const name = row.name
+  if (name !== undefined && name !== null && String(name).length > 0) return String(name)
+  const pk = table.columns.find((c) => c.pk)
+  if (pk && row[pk.name] !== undefined && row[pk.name] !== null) return String(row[pk.name])
+  const first = table.columns[0]
+  return first ? String(row[first.name] ?? '—') : '—'
+}
+
+/** The primary-key value of a row as a string (row identity for keys + focus restore). */
+export function rowPkValue(table: DbTable, row: DbRow): string {
+  const pk = table.columns.find((c) => c.pk) ?? table.columns[0]
+  return pk ? String(row[pk.name] ?? '') : ''
+}
+
+/** A resolved FK field — the target plus the referenced row (null when it isn't in the sample). */
+export type ResolvedFk = {
+  target: FkTarget
+  relatedTable: DbTable | null
+  relatedRow: DbRow | null
+  relatedTitle: string | null
+}
+
+/** Resolve one FK value against the sample tables, bundling the related row + its human title (or nulls). */
+export function resolveFk(tables: DbTable[], target: FkTarget, value: string | number): ResolvedFk {
+  const found = findRelatedRow(tables, target, value)
+  return {
+    target,
+    relatedTable: found?.table ?? null,
+    relatedRow: found?.row ?? null,
+    relatedTitle: found ? rowTitle(found.table, found.row) : null,
+  }
+}
+
+/** One field in the row-detail view: the column meta, the raw + display value, and its FK target (if any). */
+export type RowField = {
+  column: DbColumn
+  raw: string | number | undefined
+  display: string
+  fk: FkTarget | null
+}
+
+/** Build the ordered detail-field list for a row — every column in schema order, formatted + FK-annotated. */
+export function rowDetailFields(table: DbTable, row: DbRow): RowField[] {
+  return table.columns.map((column) => ({
+    column,
+    raw: row[column.name],
+    display: formatCell(row[column.name], column),
+    fk: parseFk(column.fk),
+  }))
+}

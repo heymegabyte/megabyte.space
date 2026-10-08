@@ -29,7 +29,13 @@ export type RagIndex = {
   lastSyncedMs: number // recency sort key (negative = minutes-ago)
 }
 
-export type Citation = { indexId: string; title: string; source: string }
+export type Citation = {
+  indexId: string
+  title: string
+  source: string
+  chunk: string // the retrieved source excerpt the answer was grounded on (drill-in preview)
+  score: number // hybrid-retrieval relevance 0–1 (BM25 + vector), for ranking + a display %
+}
 export type SampleAnswer = { question: string; answer: string; citations: Citation[] }
 
 export const RAG_STATUSES: RagStatus[] = ['ready', 'indexing', 'error']
@@ -102,6 +108,22 @@ export function answerFor(question: string, answers: SampleAnswer[]): SampleAnsw
   return hit ?? answers[0]
 }
 
+/**
+ * Citations ranked by retrieval relevance (score desc), stable for equal scores — the order a real
+ * hybrid (BM25 + vector) retriever would surface them, most-relevant chunk first. Pure, non-mutating.
+ */
+export function sortedCitations(citations: Citation[]): Citation[] {
+  return citations
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => b.c.score - a.c.score || a.i - b.i)
+    .map(({ c }) => c)
+}
+
+/** A citation's retrieval relevance as an integer percent (0–100), clamped. Pure — for the drill-in chip/preview. */
+export function relevancePct(score: number): number {
+  return Math.round(Math.max(0, Math.min(1, score)) * 100)
+}
+
 export const SAMPLE_INDEXES: RagIndex[] = [
   { id: 'rag-docs', name: 'Product docs', sourceKind: 'r2', source: 'r2://megabyte-docs', status: 'ready', documents: 1284, embedModel: '@cf/baai/bge-m3', lastSynced: '12m ago', lastSyncedMs: -12 },
   { id: 'rag-site', name: 'Marketing site', sourceKind: 'website', source: 'https://megabyte.space', status: 'ready', documents: 212, embedModel: '@cf/baai/bge-m3', lastSynced: '1h ago', lastSyncedMs: -60 },
@@ -117,8 +139,22 @@ export const SAMPLE_ANSWERS: SampleAnswer[] = [
     answer:
       'Magic-link is on by default via Better Auth — a user enters their email at /signin and receives a one-time link sent through Amazon SES from hey@megabyte.space. No password or SSO app is required. Google and GitHub SSO sit alongside it on the same screen.',
     citations: [
-      { indexId: 'rag-docs', title: 'Auth · passwordless magic-link', source: 'r2://megabyte-docs' },
-      { indexId: 'rag-handbook', title: 'Onboarding — first sign-in', source: 'knowledge://handbook' },
+      {
+        indexId: 'rag-docs',
+        title: 'Auth · passwordless magic-link',
+        source: 'r2://megabyte-docs/auth/magic-link.md',
+        chunk:
+          'Magic-link sign-in is enabled by default. When a user submits their email at /signin, Better Auth issues a single-use token and Amazon SES delivers the link from hey@megabyte.space. The link expires after a short window; no password is ever stored.',
+        score: 0.94,
+      },
+      {
+        indexId: 'rag-handbook',
+        title: 'Onboarding — first sign-in',
+        source: 'knowledge://handbook/onboarding',
+        chunk:
+          'New teammates sign in with a magic link — there is no password to set. Google and GitHub SSO appear on the same screen for anyone who prefers an existing identity provider.',
+        score: 0.81,
+      },
     ],
   },
   {
@@ -126,8 +162,22 @@ export const SAMPLE_ANSWERS: SampleAnswer[] = [
     answer:
       'Idle governed environments autostop after their inactivity window to stop burning quota, then can be resumed on demand or deleted at end-of-life. Each environment carries its own resource quota + budget cap, so an idle one costs nothing while stopped.',
     citations: [
-      { indexId: 'rag-handbook', title: 'Environments — lifecycle & autostop', source: 'knowledge://handbook' },
-      { indexId: 'rag-docs', title: 'Governed workspaces', source: 'r2://megabyte-docs' },
+      {
+        indexId: 'rag-handbook',
+        title: 'Environments — lifecycle & autostop',
+        source: 'knowledge://handbook/environments',
+        chunk:
+          'Every governed environment has an inactivity window. Once idle past it, the environment autostops and releases its compute so quota is not burned. It can be resumed on demand, or deleted at end-of-life per its lifecycle policy.',
+        score: 0.91,
+      },
+      {
+        indexId: 'rag-docs',
+        title: 'Governed workspaces',
+        source: 'r2://megabyte-docs/workspaces/governance.md',
+        chunk:
+          'A workspace carries its own resource quota and budget cap. While stopped it costs nothing; spend is metered only against the cap during active sessions, and crossing the cap pauses the workspace.',
+        score: 0.86,
+      },
     ],
   },
   {
@@ -135,8 +185,22 @@ export const SAMPLE_ANSWERS: SampleAnswer[] = [
     answer:
       'Indexes default to @cf/baai/bge-m3 (multilingual, 1024-dim) via Workers AI, with @cf/baai/bge-large-en-v1.5 available for English-heavy corpora. Retrieval is hybrid — BM25 keyword scoring combined with vector similarity — and every answer cites the source chunks it drew from.',
     citations: [
-      { indexId: 'rag-docs', title: 'AI Search · embedding models', source: 'r2://megabyte-docs' },
-      { indexId: 'rag-changelog', title: 'Added bge-m3 as the default', source: 'r2://release-notes' },
+      {
+        indexId: 'rag-docs',
+        title: 'AI Search · embedding models',
+        source: 'r2://megabyte-docs/ai-search/embeddings.md',
+        chunk:
+          'The default embedding model is @cf/baai/bge-m3 — multilingual, 1024-dimensional — served keyless through Workers AI. @cf/baai/bge-large-en-v1.5 is available for English-heavy corpora. Retrieval combines BM25 keyword scoring with vector similarity.',
+        score: 0.88,
+      },
+      {
+        indexId: 'rag-changelog',
+        title: 'Added bge-m3 as the default',
+        source: 'r2://release-notes/2026-09.md',
+        chunk:
+          'bge-m3 is now the default embedding model for new indexes, replacing bge-base. Existing indexes keep their model until re-indexed. Hybrid retrieval cites the exact chunks each answer drew from.',
+        score: 0.9,
+      },
     ],
   },
 ]

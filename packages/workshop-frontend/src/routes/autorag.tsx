@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { MagnifyingGlass, Quotes, Sparkle } from '@phosphor-icons/react'
+import { MagnifyingGlass, Quotes, Sparkle, X } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import { accentBorder } from '../surfaceAccent'
@@ -15,8 +15,11 @@ import {
   filterIndexes,
   ragAccent,
   readyCount,
+  relevancePct,
+  sortedCitations,
   statusCounts,
   totalDocuments,
+  type Citation,
   type RagStatus,
 } from '../autorag'
 
@@ -37,6 +40,8 @@ function AutoRagPage() {
   // Demoable-first: default to the first suggested question so the ask panel always shows a cited answer.
   const [asked, setAsked] = useState(SUGGESTED_QUESTIONS[0])
   const [draft, setDraft] = useState('')
+  // Citation drill-in — the selected citation whose retrieved chunk is previewed (null = closed).
+  const [cited, setCited] = useState<Citation | null>(null)
 
   const indexes = SAMPLE_INDEXES
   const counts = useMemo(() => statusCounts(indexes), [indexes])
@@ -53,7 +58,10 @@ function AutoRagPage() {
 
   const submit = () => {
     const q = draft.trim()
-    if (q) setAsked(q)
+    if (q) {
+      setAsked(q)
+      setCited(null) // a new answer → drop the stale cited-source preview
+    }
   }
 
   return (
@@ -106,7 +114,7 @@ function AutoRagPage() {
             <button
               key={q}
               type="button"
-              onClick={() => { setDraft(''); setAsked(q) }}
+              onClick={() => { setDraft(''); setAsked(q); setCited(null) }}
               aria-pressed={asked === q}
               className={`press inline-flex cursor-pointer items-center rounded-full border px-2.5 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${
                 asked === q
@@ -125,24 +133,89 @@ function AutoRagPage() {
             <p className="mt-1.5 text-[14px] leading-[22px] tracking-[-0.1px] text-kumo-default">{answer.answer}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Quotes size={14} weight="fill" className="text-kumo-subtle" aria-hidden="true" />
-              <span className="sr-only">Citations:</span>
-              {answer.citations.map((c) => {
+              <span className="sr-only">Citations (click one to see the retrieved source chunk):</span>
+              {sortedCitations(answer.citations).map((c) => {
                 const idx = SAMPLE_INDEXES.find((i) => i.id === c.indexId)
                 const dot = idx ? SOURCE_META[idx.sourceKind].dot : 'bg-kumo-inactive'
+                const active = cited?.indexId === c.indexId && cited?.title === c.title
                 return (
-                  <span
+                  <button
                     key={`${c.indexId}-${c.title}`}
-                    title={c.source}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-kumo-line bg-kumo-base px-2.5 py-1 text-[11px] font-medium text-kumo-default"
+                    type="button"
+                    onClick={() => setCited(active ? null : c)}
+                    aria-pressed={active}
+                    aria-expanded={active}
+                    title="View the cited source chunk"
+                    className={`press inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${
+                      active
+                        ? 'border-kumo-brand/50 bg-kumo-tint text-kumo-strong'
+                        : 'border-kumo-line bg-kumo-base text-kumo-default hover:bg-kumo-tint'
+                    }`}
                   >
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
                     {c.title}
-                  </span>
+                    <span className="tabular-nums text-kumo-inactive">{relevancePct(c.score)}%</span>
+                  </button>
                 )
               })}
             </div>
+
+            {/* Citation drill-in — the retrieved chunk the answer was grounded on (RAG provenance made inspectable). */}
+            {cited && (
+              <div
+                data-testid="citation-preview"
+                role="region"
+                aria-label="Cited source"
+                aria-live="polite"
+                className="mt-3 overflow-hidden rounded-xl border border-kumo-brand/30 bg-kumo-base"
+              >
+                {/* A graphical relevance bar — on-brand, AA-exempt (never colored text). */}
+                <div className="h-0.5 w-full bg-kumo-line" aria-hidden="true">
+                  <div className="h-full bg-kumo-brand" style={{ width: `${relevancePct(cited.score)}%` }} />
+                </div>
+                <div className="flex items-start justify-between gap-3 border-b border-kumo-line px-3.5 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        SAMPLE_INDEXES.find((i) => i.id === cited.indexId)
+                          ? SOURCE_META[SAMPLE_INDEXES.find((i) => i.id === cited.indexId)!.sourceKind].dot
+                          : 'bg-kumo-inactive'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-[12px] font-medium text-kumo-strong">{cited.title}</p>
+                      <p className="truncate font-mono text-[10.5px] text-kumo-inactive">{cited.source}</p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span
+                      className="inline-flex items-center rounded-full border border-kumo-line px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-kumo-subtle"
+                      title="Hybrid-retrieval relevance (BM25 + vector)"
+                    >
+                      {relevancePct(cited.score)}% match
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCited(null)}
+                      aria-label="Close cited source"
+                      className="press rounded-md p-1 text-kumo-inactive outline-none transition-colors hover:bg-kumo-tint hover:text-kumo-default focus-visible:ring-2 focus-visible:ring-kumo-ring"
+                    >
+                      <X size={13} weight="bold" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <div className="px-3.5 py-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.4px] text-kumo-inactive">Retrieved chunk</p>
+                  <blockquote className="mt-1.5 border-l-2 border-kumo-brand/40 pl-3 text-[12.5px] leading-[20px] tracking-[-0.1px] text-kumo-subtle">
+                    {cited.chunk}
+                  </blockquote>
+                </div>
+              </div>
+            )}
+
             <p className="mt-3 text-[11px] text-kumo-inactive">
-              Generated from sample data — the live bridge runs hybrid (BM25 + vector) retrieval over your real indexes and cites the chunks it used.
+              Generated from sample data — the live bridge runs hybrid (BM25 + vector) retrieval over your real indexes and cites the chunks it used. Click a citation to inspect the retrieved source chunk.
             </p>
           </div>
         )}

@@ -7,8 +7,11 @@ import {
   filterIndexes,
   ragAccent,
   readyCount,
+  relevancePct,
+  sortedCitations,
   statusCounts,
   totalDocuments,
+  type Citation,
   type RagIndex,
 } from './autorag'
 
@@ -90,6 +93,41 @@ describe('answerFor', () => {
   })
 })
 
+describe('sortedCitations', () => {
+  const mk = (id: string, score: number): Citation => ({
+    indexId: id,
+    title: id,
+    source: `src://${id}`,
+    chunk: `chunk ${id}`,
+    score,
+  })
+  it('orders citations by relevance score descending', () => {
+    const out = sortedCitations([mk('a', 0.5), mk('b', 0.9), mk('c', 0.7)])
+    expect(out.map((c) => c.indexId)).toEqual(['b', 'c', 'a'])
+  })
+  it('is stable for equal scores (preserves input order)', () => {
+    const out = sortedCitations([mk('a', 0.8), mk('b', 0.8), mk('c', 0.8)])
+    expect(out.map((c) => c.indexId)).toEqual(['a', 'b', 'c'])
+  })
+  it('does not mutate its input', () => {
+    const input = [mk('a', 0.5), mk('b', 0.9)]
+    const before = input.map((c) => c.indexId)
+    sortedCitations(input)
+    expect(input.map((c) => c.indexId)).toEqual(before)
+  })
+})
+
+describe('relevancePct', () => {
+  it('renders a score as an integer percent', () => {
+    expect(relevancePct(0.94)).toBe(94)
+    expect(relevancePct(0.815)).toBe(82) // rounds
+  })
+  it('clamps out-of-range scores to 0–100', () => {
+    expect(relevancePct(1.4)).toBe(100)
+    expect(relevancePct(-0.2)).toBe(0)
+  })
+})
+
 describe('SAMPLE data integrity', () => {
   it('ships a rich, multi-status demo index set', () => {
     expect(SAMPLE_INDEXES.length).toBeGreaterThanOrEqual(5)
@@ -98,11 +136,14 @@ describe('SAMPLE data integrity', () => {
     expect(statuses.has('indexing')).toBe(true)
     expect(statuses.has('error')).toBe(true)
   })
-  it('every sample answer cites at least one real indexed source', () => {
+  it('every sample answer cites at least one real indexed source, each with a drill-in chunk + score', () => {
     for (const a of SAMPLE_ANSWERS) {
       expect(a.citations.length).toBeGreaterThan(0)
       for (const c of a.citations) {
         expect(SAMPLE_INDEXES.some((i) => i.id === c.indexId)).toBe(true)
+        expect(c.chunk.length).toBeGreaterThan(20) // a real excerpt, not a stub
+        expect(c.score).toBeGreaterThan(0)
+        expect(c.score).toBeLessThanOrEqual(1)
       }
     }
   })

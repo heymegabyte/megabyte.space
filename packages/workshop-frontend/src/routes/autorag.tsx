@@ -86,7 +86,7 @@ function AutoRagPage() {
       {/* The signature interaction — ask → cited answer. Always shows an answer (demoable-first). */}
       <section
         aria-label="Ask your indexed content"
-        className="overflow-hidden rounded-2xl border border-kumo-line bg-gradient-to-b from-kumo-tint/50 to-kumo-base"
+        className="shrink-0 overflow-hidden rounded-2xl border border-kumo-line bg-gradient-to-b from-kumo-tint/50 to-kumo-base"
       >
         <div className="relative border-b border-kumo-line">
           <Sparkle size={18} weight="fill" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-kumo-brand" />
@@ -253,7 +253,7 @@ function AutoRagPage() {
       </div>
 
       {/* Index registry */}
-      <section aria-label="Search indexes" className="mt-4 overflow-hidden rounded-2xl border border-kumo-line bg-kumo-base">
+      <section aria-label="Search indexes" className="mt-4 shrink-0 overflow-hidden rounded-2xl border border-kumo-line bg-kumo-base">
         {visible.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
             <MagnifyingGlass size={26} weight="light" className="text-kumo-inactive" />

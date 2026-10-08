@@ -329,7 +329,9 @@ function WidgetDetail({ widget }: { widget: TurnstileWidget }) {
               <span className="min-w-[5ch] text-left">{copied === 'snippet' ? 'Copied' : 'Copy'}</span>
             </button>
           </div>
-          <pre className="overflow-x-auto px-2.5 py-2 font-mono text-[10px] leading-[15px] text-kumo-default">{snippet}</pre>
+          {/* tabIndex=0 so the horizontally-scrollable snippet is keyboard-reachable (axe
+              scrollable-region-focusable) — with a visible focus ring. */}
+          <pre tabIndex={0} aria-label={`Embed snippet for ${widget.name}`} className="overflow-x-auto px-2.5 py-2 font-mono text-[10px] leading-[15px] text-kumo-default outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kumo-ring">{snippet}</pre>
         </div>
         <p className="mt-2.5 text-[11px] text-kumo-inactive">Sample widget — the live Turnstile management + siteverify bridge is a later slice.</p>
       </div>

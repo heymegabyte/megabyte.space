@@ -4,9 +4,11 @@ import {
   TYPES,
   TYPE_META,
   type StorageResource,
+  NEAR_LIMIT_PERCENT,
   filterStorage,
   formatBytes,
   nearLimitCount,
+  storageAccent,
   summarizeStorageOwners,
   totalSize,
   typeCounts,
@@ -61,6 +63,29 @@ describe('nearLimitCount', () => {
   })
   it('counts the sample stores near limit (media-uploads 83%)', () => {
     expect(nearLimitCount(SAMPLE_STORAGE)).toBe(1)
+  })
+})
+
+describe('storageAccent (surfaceAccent row-border)', () => {
+  // The left-border that lifts a store NEAR its plan limit out of the list — keyed on the SAME 80%
+  // threshold as nearLimitCount + the existing per-row warning dot, so the border and the "near limit"
+  // signals can never disagree. Single-tier 'warning' (a quota caution); GRAPHICAL only (AA both themes).
+  it('threshold is the shared near-limit SSOT (80%)', () => {
+    expect(NEAR_LIMIT_PERCENT).toBe(80)
+  })
+  it('warns a store at/over the near-limit threshold', () => {
+    expect(storageAccent(80)).toBe('warning')
+    expect(storageAccent(83)).toBe('warning') // media-uploads
+    expect(storageAccent(100)).toBe('warning')
+  })
+  it('a store under the threshold is quiet (none)', () => {
+    expect(storageAccent(0)).toBe('none')
+    expect(storageAccent(61)).toBe('none') // leads
+    expect(storageAccent(79)).toBe('none')
+  })
+  it('agrees with nearLimitCount across the sample (every warning row ↔ one near-limit unit)', () => {
+    const warnRows = SAMPLE_STORAGE.filter((r) => storageAccent(r.usagePercent) === 'warning').length
+    expect(warnRows).toBe(nearLimitCount(SAMPLE_STORAGE))
   })
 })
 

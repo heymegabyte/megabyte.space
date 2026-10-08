@@ -18,6 +18,7 @@ import {
   totalErrors,
   totalInvocations,
 } from '../compute'
+import { accentBorder } from '../surfaceAccent'
 
 /**
  * Compute — the edge runtime that runs your gadgets (the ResourcesPanel "Compute" card): each gadget
@@ -178,7 +179,7 @@ function ComputePage() {
                       onClick={() => setSelectedId(w.id)}
                       aria-pressed={active}
                       aria-label={`Worker: ${w.name}`}
-                      className={`flex w-full items-center gap-3 border-b border-kumo-line/70 px-4 py-3 text-left outline-none transition-colors last:border-b-0 focus-visible:ring-2 focus-visible:ring-kumo-ring ${active ? 'bg-kumo-fill' : 'hover:bg-kumo-fill/60'}`}
+                      className={`flex w-full items-center gap-3 border-b border-l-2 border-kumo-line/70 px-4 py-3 text-left outline-none transition-colors last:border-b-0 focus-visible:ring-2 focus-visible:ring-kumo-ring ${accentBorder(meta.accent)} ${active ? 'bg-kumo-fill' : 'hover:bg-kumo-fill/60'}`}
                     >
                       <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
                       <span className="min-w-0 flex-1">

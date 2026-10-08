@@ -9,7 +9,12 @@
  * D1 / KV / R2 APIs for real sizes + usage) is a later slice.
  */
 
+import type { RowAccent } from './surfaceAccent'
+
 export type StorageType = 'd1' | 'kv' | 'r2'
+
+/** A store at/over this % of its plan limit is "near limit" — the single SSOT for the stat, the per-row warning dot, and the row accent. */
+export const NEAR_LIMIT_PERCENT = 80
 
 // Accent on the DOT (graphical); labels render in neutral text (AA both themes — small colored text
 // fails light-mode contrast, see memory kumo-accent-text-not-aa-in-light). itemLabel = what one row is.
@@ -55,9 +60,20 @@ export function totalSize(resources: StorageResource[]): number {
   return resources.reduce((n, r) => n + r.sizeBytes, 0)
 }
 
-/** Count stores at/over a usage threshold (default 80% = "near limit"). Pure. */
-export function nearLimitCount(resources: StorageResource[], threshold = 80): number {
+/** Count stores at/over a usage threshold (default `NEAR_LIMIT_PERCENT` = "near limit"). Pure. */
+export function nearLimitCount(resources: StorageResource[], threshold = NEAR_LIMIT_PERCENT): number {
   return resources.filter((r) => r.usagePercent >= threshold).length
+}
+
+/**
+ * The shared per-row LEFT-BORDER accent (surfaceAccent.ts) for a store — 'warning' once it's at/over
+ * the near-limit threshold (writes start failing as a store approaches its plan cap), else 'none'
+ * (quiet). Keyed on the SAME `NEAR_LIMIT_PERCENT` as nearLimitCount + the per-row warning dot, so the
+ * border and the "near limit" signals can never disagree. Single caution tier; GRAPHICAL only (AA both
+ * themes). Pure.
+ */
+export function storageAccent(usagePercent: number): RowAccent {
+  return usagePercent >= NEAR_LIMIT_PERCENT ? 'warning' : 'none'
 }
 
 /**

@@ -14,7 +14,9 @@ import {
   makeSecret,
   pendingRotationCount,
   scopeCounts,
+  secretAccent,
 } from '../secrets'
+import { accentBorder } from '../surfaceAccent'
 
 /**
  * Secrets — the encrypted env-vars your gadgets read (the ResourcesPanel "Secrets" card). Values are
@@ -175,7 +177,7 @@ function SecretsPage() {
               const isRotated = !!rotated[s.id]
               const showStale = isStale(s.daysAgo) && !isRotated
               return (
-                <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3">
+                <li key={s.id} className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 border-l-2 px-4 py-3 ${accentBorder(secretAccent(s, rotated))}`}>
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">
                     <Key size={15} weight="regular" />
                   </span>

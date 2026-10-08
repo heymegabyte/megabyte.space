@@ -9,14 +9,18 @@
  * (Workers Analytics Engine / GraphQL for real invocations + CPU + errors) is a later slice.
  */
 
+import type { RowAccent } from './surfaceAccent'
+
 export type ComputeStatus = 'healthy' | 'throttled' | 'erroring'
 
 // Accent on the DOT (graphical); labels render in neutral text (AA both themes — small colored text
-// fails light-mode contrast, see memory kumo-accent-text-not-aa-in-light).
-export const STATUS_META: Record<ComputeStatus, { label: string; dot: string; rank: number }> = {
-  healthy: { label: 'Healthy', dot: 'bg-kumo-success', rank: 0 },
-  throttled: { label: 'Throttled', dot: 'bg-kumo-warning', rank: 1 },
-  erroring: { label: 'Erroring', dot: 'bg-kumo-danger', rank: 2 },
+// fails light-mode contrast, see memory kumo-accent-text-not-aa-in-light). `accent` is the shared
+// per-row LEFT-BORDER vocabulary (surfaceAccent.ts) — identical to Logs/Domains/Queues so attention
+// rows (erroring/throttled workers) read the same across every Operate list. healthy = quiet.
+export const STATUS_META: Record<ComputeStatus, { label: string; dot: string; rank: number; accent: RowAccent }> = {
+  healthy: { label: 'Healthy', dot: 'bg-kumo-success', rank: 0, accent: 'none' },
+  throttled: { label: 'Throttled', dot: 'bg-kumo-warning', rank: 1, accent: 'warning' },
+  erroring: { label: 'Erroring', dot: 'bg-kumo-danger', rank: 2, accent: 'danger' },
 }
 
 export const STATUSES: ComputeStatus[] = ['healthy', 'throttled', 'erroring']

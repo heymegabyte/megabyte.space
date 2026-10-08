@@ -10,6 +10,8 @@
  * is a later slice.
  */
 
+import type { RowAccent } from './surfaceAccent'
+
 export type SecretScope = 'workspace' | 'account'
 export const SCOPE_LABEL: Record<SecretScope, string> = {
   workspace: 'Workspace',
@@ -58,6 +60,17 @@ export function staleCount(secrets: SecretEntry[]): number {
  */
 export function pendingRotationCount(secrets: SecretEntry[], rotated: Record<string, boolean>): number {
   return secrets.filter((s) => isStale(s.daysAgo) && !rotated[s.id]).length
+}
+
+/**
+ * The shared per-row LEFT-BORDER accent (surfaceAccent.ts) for a secret — 'warning' when it WANTS
+ * rotation (stale AND not yet rotated this session), else 'none' (quiet). Keyed on the SAME
+ * `isStale(daysAgo) && !rotated` test as pendingRotationCount + the "Needs rotation" badge, so the
+ * border, the badge and the stat can never disagree. Rotation is a caution (nothing is broken) → never
+ * 'danger'. GRAPHICAL only (AA both themes). Pure.
+ */
+export function secretAccent(secret: SecretEntry, rotated: Record<string, boolean>): RowAccent {
+  return isStale(secret.daysAgo) && !rotated[secret.id] ? 'warning' : 'none'
 }
 
 /** Count secrets by scope (for the stat strip + per-scope filter counts). Pure. */

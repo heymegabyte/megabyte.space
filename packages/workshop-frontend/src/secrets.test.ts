@@ -10,6 +10,7 @@ import {
   maskValue,
   pendingRotationCount,
   scopeCounts,
+  secretAccent,
   staleCount,
 } from './secrets'
 
@@ -72,6 +73,32 @@ describe('pendingRotationCount', () => {
   })
   it('ignores rotated ids that no longer exist', () => {
     expect(pendingRotationCount(SAMPLE_SECRETS, { ghost: true })).toBe(2)
+  })
+})
+
+describe('secretAccent (surfaceAccent row-border)', () => {
+  // The left-border that lifts a secret WANTING rotation out of the list — keyed on the SAME
+  // `isStale(daysAgo) && !rotated` test as pendingRotationCount + the "Needs rotation" badge, so the
+  // border, the badge and the stat can never disagree. 'warning' (rotation is a caution, nothing is
+  // broken), never 'danger'. GRAPHICAL only (AA both themes).
+  it('warns a stale, un-rotated secret', () => {
+    const s = mk('account', 'STRIPE_SECRET_KEY', 114)
+    expect(secretAccent(s, {})).toBe('warning')
+  })
+  it('a fresh secret is quiet (none)', () => {
+    expect(secretAccent(mk('account', 'ANTHROPIC_API_KEY', 12), {})).toBe('none')
+  })
+  it('rotating a stale secret clears its accent (border + badge + stat agree)', () => {
+    const s = mk('account', 'STRIPE_SECRET_KEY', 114)
+    expect(secretAccent(s, { [s.id]: true })).toBe('none')
+  })
+  it('exactly at the policy window is NOT stale (> not >=)', () => {
+    expect(secretAccent(mk('workspace', 'K', 90), {})).toBe('none')
+    expect(secretAccent(mk('workspace', 'K', 91), {})).toBe('warning')
+  })
+  it('agrees with pendingRotationCount across the sample (every warning row ↔ one pending unit)', () => {
+    const warnRows = SAMPLE_SECRETS.filter((s) => secretAccent(s, {}) === 'warning').length
+    expect(warnRows).toBe(pendingRotationCount(SAMPLE_SECRETS, {}))
   })
 })
 

@@ -104,6 +104,16 @@ describe('metadata', () => {
     for (const s of STATUSES) expect(c[s]).toBeGreaterThan(0)
     for (const w of SAMPLE_WORKERS) expect(w.trend).toHaveLength(7)
   })
+  // surfaceAccent row-border (fire-245): the per-status left-border that lifts erroring/throttled
+  // workers out of the dense list — the SAME shared vocabulary as Logs/Domains/Queues.
+  it('maps every status to a row accent: erroring → danger, throttled → warning, healthy → none (quiet)', () => {
+    expect(STATUS_META.erroring.accent).toBe('danger')
+    expect(STATUS_META.throttled.accent).toBe('warning')
+    expect(STATUS_META.healthy.accent).toBe('none')
+  })
+  it('accent is exhaustive + valid for every status (no undefined row border)', () => {
+    for (const s of STATUSES) expect(['none', 'muted', 'warning', 'danger']).toContain(STATUS_META[s].accent)
+  })
 })
 
 describe('summarizeComputeWorkers (DEPTH — the live "your workers" band off listGadgets)', () => {

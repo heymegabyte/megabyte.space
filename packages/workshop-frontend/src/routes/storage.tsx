@@ -13,10 +13,12 @@ import {
   filterStorage,
   formatBytes,
   nearLimitCount,
+  storageAccent,
   summarizeStorageOwners,
   totalSize,
   typeCounts,
 } from '../storage'
+import { accentBorder } from '../surfaceAccent'
 
 /**
  * Storage — the durable data your gadgets provision (the ResourcesPanel "Storage" card): D1 databases,
@@ -176,7 +178,7 @@ function StoragePage() {
                       onClick={() => setSelectedId(r.id)}
                       aria-pressed={active}
                       aria-label={`Store: ${r.name}`}
-                      className={`flex w-full items-center gap-3 border-b border-kumo-line/70 px-4 py-3 text-left outline-none transition-colors last:border-b-0 focus-visible:ring-2 focus-visible:ring-kumo-ring ${active ? 'bg-kumo-fill' : 'hover:bg-kumo-fill/60'}`}
+                      className={`flex w-full items-center gap-3 border-b border-l-2 border-kumo-line/70 px-4 py-3 text-left outline-none transition-colors last:border-b-0 focus-visible:ring-2 focus-visible:ring-kumo-ring ${accentBorder(storageAccent(r.usagePercent))} ${active ? 'bg-kumo-fill' : 'hover:bg-kumo-fill/60'}`}
                     >
                       <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
                       <span className="min-w-0 flex-1">

@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, BookOpen, Brain, MagnifyingGlass, PlugsConnected } from '@phosphor-icons/react'
+import { ArrowRight, BookOpen, Brain, CaretDown, MagnifyingGlass, PlugsConnected } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import { useAuthenticatedApi } from '../AuthContext'
 import {
+  KSYNC_META,
   SAMPLE_ENTRIES,
   SCOPES,
   SCOPE_META,
@@ -16,6 +17,7 @@ import {
   filterEntries,
   fmtFreshness,
   isStale,
+  knowledgeSyncCounts,
   scopeCounts,
   sourceCount,
   staleCount,
@@ -201,13 +203,39 @@ function KnowledgePage() {
 }
 
 function EntryCard({ entry, onResync }: { entry: KnowledgeEntry; onResync: (id: string) => void }) {
+  const [expanded, setExpanded] = useState(false)
   const sc = SCOPE_META[entry.scope]
   const stale = isStale(entry)
+  const syncCounts = knowledgeSyncCounts(entry.syncLog)
+  const syncSummary = [
+    syncCounts.synced ? `${syncCounts.synced} synced` : '',
+    syncCounts.unchanged ? `${syncCounts.unchanged} no change` : '',
+    syncCounts.failed ? `${syncCounts.failed} failed` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const moreDocs = entry.docs - entry.documents.length
+  const panelId = `knowledge-detail-${entry.id}`
   return (
     <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${sc.dot}`} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-kumo-strong">{entry.title}</span>
+      <div className="flex items-start gap-2">
+        {/* Expand trigger — accessible name = the entry title (no aria-label masking) */}
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          className="press -m-1 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring"
+        >
+          <span className={`h-2 w-2 shrink-0 rounded-full ${sc.dot}`} />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-kumo-strong">{entry.title}</span>
+          <CaretDown
+            size={13}
+            weight="bold"
+            aria-hidden
+            className={`shrink-0 text-kumo-inactive transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+          />
+        </button>
         {stale && (
           <button
             type="button"
@@ -234,6 +262,46 @@ function EntryCard({ entry, onResync }: { entry: KnowledgeEntry; onResync: (id: 
           <span className="text-[11px] text-kumo-inactive">synced {fmtFreshness(entry.syncedHoursAgo)}</span>
         )}
       </div>
+
+      {expanded && (
+        <div id={panelId} className="mt-3 flex flex-col gap-3 border-t border-kumo-line pt-3">
+          {/* Synced documents — the source docs backing this entry (a sample of the full count) */}
+          <div>
+            <p className="text-[11px] font-medium text-kumo-subtle">
+              Documents <span className="tabular-nums text-kumo-inactive">· {entry.docs}</span>
+            </p>
+            <ul className="mt-1.5 flex flex-wrap gap-1">
+              {entry.documents.map((d) => (
+                <li key={d} className="rounded border border-kumo-line bg-kumo-tint px-1.5 py-0.5 text-[10px] leading-none text-kumo-subtle">
+                  {d}
+                </li>
+              ))}
+              {moreDocs > 0 && (
+                <li className="rounded px-1.5 py-0.5 text-[10px] leading-none text-kumo-inactive">+{moreDocs} more</li>
+              )}
+            </ul>
+          </div>
+          {/* Per-entry sync log — graphical outcome DOT; the detail is neutral text (AA both themes) */}
+          <div>
+            <p className="text-[11px] font-medium text-kumo-subtle">
+              Sync log <span className="tabular-nums text-kumo-inactive">· {entry.syncLog.length}</span>
+              {syncSummary && <span className="text-kumo-inactive"> · {syncSummary}</span>}
+            </p>
+            <ul className="mt-1.5 flex flex-col gap-1">
+              {entry.syncLog.map((run, i) => (
+                <li key={i} className="flex flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-kumo-default">
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${KSYNC_META[run.outcome].dot}`} title={KSYNC_META[run.outcome].label} />
+                    <span className="text-kumo-subtle">{KSYNC_META[run.outcome].label}</span>
+                    <span className="ml-auto shrink-0 tabular-nums text-kumo-inactive">{run.at}</span>
+                  </div>
+                  {run.note && <p className="pl-3 text-[11px] leading-[15px] text-kumo-inactive">{run.note}</p>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </article>
   )
 }

@@ -3,11 +3,13 @@ import {
   SAMPLE_ENTRIES,
   SCOPES,
   type KnowledgeEntry,
+  type KnowledgeSyncRun,
   applyResync,
   avgConfidence,
   filterEntries,
   fmtFreshness,
   isStale,
+  knowledgeSyncCounts,
   scopeCounts,
   sourceCount,
   staleCount,
@@ -30,6 +32,8 @@ const mk = (over: Partial<KnowledgeEntry>): KnowledgeEntry => ({
   syncedHoursAgo: 1,
   ttlHours: 24,
   docs: 1,
+  documents: [],
+  syncLog: [],
   ...over,
 })
 
@@ -115,6 +119,29 @@ describe('fmtFreshness', () => {
     expect(fmtFreshness(0)).toBe('just now')
     expect(fmtFreshness(2)).toBe('2h ago')
     expect(fmtFreshness(320)).toBe('13d ago')
+  })
+})
+
+describe('knowledgeSyncCounts', () => {
+  const log: KnowledgeSyncRun[] = [
+    { at: 'now', outcome: 'synced' },
+    { at: 'now', outcome: 'synced' },
+    { at: 'now', outcome: 'unchanged' },
+    { at: 'now', outcome: 'failed' },
+  ]
+  it('tallies syncs by outcome', () => {
+    expect(knowledgeSyncCounts(log)).toEqual({ synced: 2, unchanged: 1, failed: 1 })
+  })
+  it('zero-fills every outcome for an empty log', () => {
+    expect(knowledgeSyncCounts([])).toEqual({ synced: 0, unchanged: 0, failed: 0 })
+  })
+  it('every sample entry has documents + a consistent sync log (sample ⊆ docs count)', () => {
+    for (const e of SAMPLE_ENTRIES) {
+      expect(e.documents.length).toBeGreaterThan(0)
+      expect(e.documents.length).toBeLessThanOrEqual(e.docs)
+      const c = knowledgeSyncCounts(e.syncLog)
+      expect(c.synced + c.unchanged + c.failed).toBe(e.syncLog.length)
+    }
   })
 })
 

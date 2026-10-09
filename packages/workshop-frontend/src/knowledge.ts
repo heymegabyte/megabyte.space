@@ -25,6 +25,16 @@ export const SCOPE_META: Record<KnowledgeScope, { label: string; dot: string }> 
 }
 export const SCOPES: KnowledgeScope[] = ['org', 'project', 'agent', 'customer', 'site']
 
+/** The outcome of a single sync of a knowledge entry (revealed in the per-entry sync-log expand). */
+export type KnowledgeSyncOutcome = 'synced' | 'unchanged' | 'failed'
+export const KSYNC_META: Record<KnowledgeSyncOutcome, { label: string; dot: string }> = {
+  // Accent on the DOT (graphical); labels render in neutral text (AA both themes).
+  synced: { label: 'Synced', dot: 'bg-kumo-success' },
+  unchanged: { label: 'No change', dot: 'bg-kumo-inactive' },
+  failed: { label: 'Failed', dot: 'bg-kumo-danger' },
+}
+export type KnowledgeSyncRun = { at: string; outcome: KnowledgeSyncOutcome; note?: string }
+
 export type KnowledgeEntry = {
   id: string
   title: string
@@ -33,7 +43,9 @@ export type KnowledgeEntry = {
   confidence: number // 0-100
   syncedHoursAgo: number
   ttlHours: number // freshness window — stale when syncedHoursAgo > ttlHours
-  docs: number // how many documents back this entry
+  docs: number // how many documents back this entry (total; `documents` lists a representative sample)
+  documents: string[] // the named source documents, revealed in the expand-row (a sample of `docs`)
+  syncLog: KnowledgeSyncRun[] // recent syncs of this entry, revealed in the expand-row
 }
 
 /** True when the entry is past its freshness window. Pure. */
@@ -69,6 +81,16 @@ export function staleCount(entries: KnowledgeEntry[]): number {
 /** Count of distinct sources the knowledge syncs from (stat strip "Sources"). Pure. */
 export function sourceCount(entries: KnowledgeEntry[]): number {
   return new Set(entries.map((e) => e.source)).size
+}
+
+/**
+ * Tally an entry's recent syncs by outcome — powers the expand-row sync-log summary
+ * ("2 synced · 1 no change"). Zero-fills every outcome. Pure.
+ */
+export function knowledgeSyncCounts(log: KnowledgeSyncRun[]): Record<KnowledgeSyncOutcome, number> {
+  const c: Record<KnowledgeSyncOutcome, number> = { synced: 0, unchanged: 0, failed: 0 }
+  for (const r of log) c[r.outcome]++
+  return c
 }
 
 /** Mean confidence across entries, rounded (0 for an empty list). Pure. */
@@ -128,12 +150,71 @@ export function summarizeKnowledgeSources(
 }
 
 export const SAMPLE_ENTRIES: KnowledgeEntry[] = [
-  { id: 'k1', title: 'Brand Voice & Style Guide', scope: 'org', source: 'Notion', confidence: 96, syncedHoursAgo: 2, ttlHours: 168, docs: 8 },
-  { id: 'k2', title: 'Q4 Pricing Sheet', scope: 'project', source: 'Google Drive', confidence: 88, syncedHoursAgo: 320, ttlHours: 72, docs: 3 },
-  { id: 'k3', title: 'Support Macros & SLAs', scope: 'customer', source: 'Zendesk', confidence: 91, syncedHoursAgo: 6, ttlHours: 48, docs: 24 },
-  { id: 'k4', title: 'API Changelog', scope: 'project', source: 'GitHub', confidence: 99, syncedHoursAgo: 1, ttlHours: 24, docs: 12 },
-  { id: 'k5', title: 'Competitor Teardown', scope: 'org', source: 'Web Research', confidence: 74, syncedHoursAgo: 500, ttlHours: 336, docs: 6 },
-  { id: 'k6', title: 'Agent Onboarding Runbook', scope: 'agent', source: 'Notion', confidence: 82, syncedHoursAgo: 240, ttlHours: 168, docs: 5 },
-  { id: 'k7', title: 'Customer Health Signals', scope: 'customer', source: 'PostHog', confidence: 85, syncedHoursAgo: 3, ttlHours: 24, docs: 9 },
-  { id: 'k8', title: 'Site Content Index', scope: 'site', source: 'Sitemap Crawl', confidence: 93, syncedHoursAgo: 12, ttlHours: 48, docs: 47 },
+  {
+    id: 'k1', title: 'Brand Voice & Style Guide', scope: 'org', source: 'Notion', confidence: 96, syncedHoursAgo: 2, ttlHours: 168, docs: 8,
+    documents: ['Tone of voice', 'Logo & color usage', 'Writing principles', 'Do & don’t examples'],
+    syncLog: [
+      { at: '2h ago', outcome: 'synced' },
+      { at: '1d ago', outcome: 'unchanged' },
+      { at: '3d ago', outcome: 'synced' },
+    ],
+  },
+  {
+    id: 'k2', title: 'Q4 Pricing Sheet', scope: 'project', source: 'Google Drive', confidence: 88, syncedHoursAgo: 320, ttlHours: 72, docs: 3,
+    documents: ['Price list Q4', 'Discount matrix', 'Enterprise addendum'],
+    syncLog: [
+      { at: '13d ago', outcome: 'synced' },
+      { at: '20d ago', outcome: 'unchanged' },
+    ],
+  },
+  {
+    id: 'k3', title: 'Support Macros & SLAs', scope: 'customer', source: 'Zendesk', confidence: 91, syncedHoursAgo: 6, ttlHours: 48, docs: 24,
+    documents: ['Refund macro', 'Escalation SLA', 'Tier-1 responses', 'Outage template'],
+    syncLog: [
+      { at: '6h ago', outcome: 'synced' },
+      { at: '1d ago', outcome: 'synced' },
+    ],
+  },
+  {
+    id: 'k4', title: 'API Changelog', scope: 'project', source: 'GitHub', confidence: 99, syncedHoursAgo: 1, ttlHours: 24, docs: 12,
+    documents: ['v4 release notes', 'Breaking changes', 'Deprecations', 'Migration guide'],
+    syncLog: [
+      { at: '1h ago', outcome: 'synced' },
+      { at: '5h ago', outcome: 'synced' },
+      { at: '1d ago', outcome: 'unchanged' },
+    ],
+  },
+  {
+    id: 'k5', title: 'Competitor Teardown', scope: 'org', source: 'Web Research', confidence: 74, syncedHoursAgo: 500, ttlHours: 336, docs: 6,
+    documents: ['Competitor A profile', 'Pricing comparison', 'Feature gap matrix', 'Positioning notes'],
+    syncLog: [
+      { at: '21d ago', outcome: 'synced' },
+      { at: '30d ago', outcome: 'failed', note: 'a source page moved — 1 fetch failed' },
+    ],
+  },
+  {
+    id: 'k6', title: 'Agent Onboarding Runbook', scope: 'agent', source: 'Notion', confidence: 82, syncedHoursAgo: 240, ttlHours: 168, docs: 5,
+    documents: ['Runbook overview', 'Tool setup', 'Escalation paths', 'First-week checklist'],
+    syncLog: [
+      { at: '10d ago', outcome: 'synced' },
+      { at: '17d ago', outcome: 'unchanged' },
+    ],
+  },
+  {
+    id: 'k7', title: 'Customer Health Signals', scope: 'customer', source: 'PostHog', confidence: 85, syncedHoursAgo: 3, ttlHours: 24, docs: 9,
+    documents: ['Churn signals', 'Engagement score', 'NPS feed', 'Usage anomalies'],
+    syncLog: [
+      { at: '3h ago', outcome: 'synced' },
+      { at: '9h ago', outcome: 'synced' },
+    ],
+  },
+  {
+    id: 'k8', title: 'Site Content Index', scope: 'site', source: 'Sitemap Crawl', confidence: 93, syncedHoursAgo: 12, ttlHours: 48, docs: 47,
+    documents: ['Home', 'Pricing', 'Docs index', 'Blog archive'],
+    syncLog: [
+      { at: '12h ago', outcome: 'synced' },
+      { at: '1d ago', outcome: 'synced' },
+      { at: '2d ago', outcome: 'unchanged' },
+    ],
+  },
 ]

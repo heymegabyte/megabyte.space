@@ -8,7 +8,9 @@ import {
   filterSends,
   maskEmail,
   rateFor,
+  reputationTier,
   statusCounts,
+  suppressionCount,
 } from './email'
 
 /**
@@ -58,6 +60,33 @@ describe('rateFor / deliveryRate', () => {
   it('matches the sample (6 delivered / 2 bounced of 10)', () => {
     expect(deliveryRate(SAMPLE_SENDS)).toBe(60)
     expect(rateFor(SAMPLE_SENDS, 'bounced')).toBe(20)
+  })
+})
+
+describe('suppressionCount', () => {
+  it('counts hard bounces + complaints (the SES-suppressed recipients)', () => {
+    expect(suppressionCount(SAMPLE_SENDS)).toBe(3) // 2 bounced + 1 complained
+  })
+  it('is 0 when nothing bounced or complained', () => {
+    expect(suppressionCount([mk('delivered'), mk('pending')])).toBe(0)
+  })
+})
+
+describe('reputationTier (bounce+complaint vs SES guardrails, worse dimension wins)', () => {
+  it('is poor when the sample exceeds SES critical thresholds (bounce 20% + complaint 10%)', () => {
+    expect(reputationTier(SAMPLE_SENDS)).toBe('poor')
+  })
+  it('is healthy under the review thresholds (1% bounce, 0 complaint)', () => {
+    const clean = Array.from({ length: 100 }, (_, i) => mk(i === 0 ? 'bounced' : 'delivered'))
+    expect(reputationTier(clean)).toBe('healthy')
+  })
+  it('takes the WORSE dimension — a 0.5% complaint rate alone is poor even with 0 bounces', () => {
+    const c = Array.from({ length: 200 }, (_, i) => mk(i === 0 ? 'complained' : 'delivered'))
+    expect(reputationTier(c)).toBe('poor')
+  })
+  it('a review-band bounce rate (5-10%) is at-risk', () => {
+    const r = Array.from({ length: 20 }, (_, i) => mk(i === 0 ? 'bounced' : 'delivered')) // 5%
+    expect(reputationTier(r)).toBe('at-risk')
   })
 })
 

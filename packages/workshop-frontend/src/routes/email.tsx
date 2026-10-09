@@ -7,13 +7,16 @@ import { accentBorder } from '../surfaceAccent'
 import {
   STATUSES,
   STATUS_META,
+  REPUTATION_META,
   SAMPLE_SENDS,
   type EmailStatus,
   deliveryRate,
   filterSends,
   maskEmail,
   rateFor,
+  reputationTier,
   statusCounts,
+  suppressionCount,
 } from '../email'
 
 /**
@@ -41,6 +44,8 @@ function EmailPage() {
   const filtered = status !== 'all' || query.trim() !== ''
   const bounce = rateFor(SAMPLE_SENDS, 'bounced')
   const complaint = rateFor(SAMPLE_SENDS, 'complained')
+  const repTier = reputationTier(SAMPLE_SENDS)
+  const suppressed = suppressionCount(SAMPLE_SENDS)
 
   const headline: { label: string; value: string; dot?: string }[] = [
     { label: 'Sent 24h', value: String(SAMPLE_SENDS.length) },
@@ -100,6 +105,31 @@ function EmailPage() {
           </li>
         ))}
       </ul>
+
+      {/* Sender reputation — tier from bounce+complaint vs SES guardrails + the suppression-list count.
+          AA-safe: tier via a graphical dot + a 3-segment meter; every label is neutral high-contrast text. */}
+      <section aria-label="Sender reputation" className="mt-3 rounded-2xl border border-kumo-line bg-kumo-base p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${REPUTATION_META[repTier].dot}`} aria-hidden />
+            <span className="text-[13px] font-semibold text-kumo-strong">Sender reputation: {REPUTATION_META[repTier].label}</span>
+          </div>
+          <span className="text-[11px] text-kumo-subtle">{suppressed} recipient{suppressed === 1 ? '' : 's'} suppressed</span>
+        </div>
+        <div className="mt-3 flex gap-1" aria-hidden>
+          {(['healthy', 'at-risk', 'poor'] as const).map((t) => (
+            <div key={t} className={`h-2 flex-1 rounded-full ${t === repTier ? REPUTATION_META[t].dot : 'bg-kumo-tint'}`} />
+          ))}
+        </div>
+        <div className="mt-1.5 grid grid-cols-3 text-[10px] text-kumo-subtle">
+          <span className={repTier === 'healthy' ? 'font-semibold text-kumo-default' : ''}>Healthy</span>
+          <span className={`text-center ${repTier === 'at-risk' ? 'font-semibold text-kumo-default' : ''}`}>At risk</span>
+          <span className={`text-right ${repTier === 'poor' ? 'font-semibold text-kumo-default' : ''}`}>Poor</span>
+        </div>
+        <p className="mt-2.5 text-[11px] text-kumo-inactive">
+          Bounce {bounce}% · complaint {complaint}% vs SES guardrails (bounce 10% · complaint 0.5%). Bounces + complaints auto-suppress to protect reputation.
+        </p>
+      </section>
 
       {/* Controls: status filter + search */}
       <div className="mt-5 flex flex-wrap items-center gap-2">

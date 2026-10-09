@@ -64,6 +64,33 @@ export function deliveryRate(sends: EmailSend[]): number {
   return rateFor(sends, 'delivered')
 }
 
+export type ReputationTier = 'healthy' | 'at-risk' | 'poor'
+// Accent on the DOT + meter (graphical); the tier label renders in neutral text (AA both themes).
+export const REPUTATION_META: Record<ReputationTier, { label: string; dot: string }> = {
+  healthy: { label: 'Healthy', dot: 'bg-kumo-success' },
+  'at-risk': { label: 'At risk', dot: 'bg-kumo-warning' },
+  poor: { label: 'Poor', dot: 'bg-kumo-danger' },
+}
+
+/** Recipients SES would SUPPRESS to protect reputation = hard bounces + complaints. Pure. */
+export function suppressionCount(sends: EmailSend[]): number {
+  return sends.filter((s) => s.status === 'bounced' || s.status === 'complained').length
+}
+
+/**
+ * Sender-reputation tier from the bounce + complaint rates vs Amazon SES's published guardrails (bounce:
+ * healthy <5% · review <10% · critical ≥10%; complaint: healthy <0.1% · review <0.5% · critical ≥0.5%).
+ * The WORSE of the two dimensions wins — reputation is gated by the weakest signal. Pure + div-by-zero safe.
+ */
+export function reputationTier(sends: EmailSend[]): ReputationTier {
+  const bounce = rateFor(sends, 'bounced')
+  const complaint = rateFor(sends, 'complained')
+  const bounceTier: ReputationTier = bounce >= 10 ? 'poor' : bounce >= 5 ? 'at-risk' : 'healthy'
+  const complaintTier: ReputationTier = complaint >= 0.5 ? 'poor' : complaint >= 0.1 ? 'at-risk' : 'healthy'
+  const rank: Record<ReputationTier, number> = { healthy: 0, 'at-risk': 1, poor: 2 }
+  return rank[bounceTier] >= rank[complaintTier] ? bounceTier : complaintTier
+}
+
 /**
  * Filter by status ('all' = no status filter) + a free-text query (case-insensitive substring over
  * recipient + subject + gadget). Order preserved. Pure — the interactive log runs entirely through

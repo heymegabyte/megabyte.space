@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Brain, CloudArrowDown, MagnifyingGlass, PlugsConnected } from '@phosphor-icons/react'
+import { ArrowRight, Brain, CaretDown, CloudArrowDown, MagnifyingGlass, PlugsConnected } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import { useAuthenticatedApi } from '../AuthContext'
@@ -9,6 +9,7 @@ import {
   KIND_META,
   SAMPLE_SOURCES,
   STATUS_META,
+  SYNC_OUTCOME_META,
   type Source,
   type SourceKind,
   applySyncNow,
@@ -17,6 +18,7 @@ import {
   kindCounts,
   statusCounts,
   summarizeConnectedSources,
+  syncOutcomeCounts,
   totalRecords,
   type ConnectedSourceLike,
 } from '../sources'
@@ -186,18 +188,43 @@ function SourcesPage() {
 }
 
 function SourceCard({ source, onSync }: { source: Source; onSync: (id: string) => void }) {
+  const [expanded, setExpanded] = useState(false)
   const ki = KIND_META[source.kind]
   const st = STATUS_META[source.status]
+  const logCounts = syncOutcomeCounts(source.syncLog)
+  const logSummary = [
+    logCounts.ok ? `${logCounts.ok} ok` : '',
+    logCounts.partial ? `${logCounts.partial} partial` : '',
+    logCounts.failed ? `${logCounts.failed} failed` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const panelId = `source-log-${source.id}`
   return (
     <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-kumo-strong">{source.name}</span>
+      <div className="flex items-start gap-2">
+        {/* Expand trigger — accessible name = the source name (no aria-label masking) */}
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          className="press -m-1 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring"
+        >
+          <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-kumo-strong">{source.name}</span>
+          <CaretDown
+            size={13}
+            weight="bold"
+            aria-hidden
+            className={`shrink-0 text-kumo-inactive transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+          />
+        </button>
         {source.status !== 'syncing' && (
           <button
             type="button"
             onClick={() => onSync(source.id)}
-            className="press ml-auto inline-flex shrink-0 cursor-pointer items-center rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+            className="press inline-flex shrink-0 cursor-pointer items-center rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
           >
             Sync now
           </button>
@@ -211,6 +238,29 @@ function SourceCard({ source, onSync }: { source: Source; onSync: (id: string) =
         <span className="text-[12px] text-kumo-subtle">{st.label}</span>
         <span className="tabular-nums text-[11px] text-kumo-inactive">· {fmtCount(source.records)} records · {source.frequency} · synced {source.lastSync}</span>
       </div>
+
+      {expanded && (
+        <div id={panelId} className="mt-3 border-t border-kumo-line pt-3">
+          <p className="text-[11px] font-medium text-kumo-subtle">
+            Sync log <span className="tabular-nums text-kumo-inactive">· {source.syncLog.length}</span>
+            {logSummary && <span className="text-kumo-inactive"> · {logSummary}</span>}
+          </p>
+          <ul className="mt-1.5 flex flex-col gap-1.5">
+            {source.syncLog.map((run, i) => (
+              <li key={i} className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-1.5 text-[11px] text-kumo-default">
+                  {/* graphical outcome DOT; the run detail is neutral text (AA both themes) */}
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${SYNC_OUTCOME_META[run.outcome].dot}`} title={SYNC_OUTCOME_META[run.outcome].label} />
+                  <span className="shrink-0 tabular-nums">+{fmtCount(run.records)} records</span>
+                  <span className="text-kumo-subtle">{SYNC_OUTCOME_META[run.outcome].label}</span>
+                  <span className="ml-auto shrink-0 tabular-nums text-kumo-inactive">{run.startedAgo}</span>
+                </div>
+                {run.note && <p className="pl-3 text-[11px] leading-[15px] text-kumo-inactive">{run.note}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </article>
   )
 }

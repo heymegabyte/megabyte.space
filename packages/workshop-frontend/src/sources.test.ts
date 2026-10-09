@@ -3,12 +3,14 @@ import {
   KINDS,
   SAMPLE_SOURCES,
   type Source,
+  type SyncRun,
   applySyncNow,
   filterSources,
   fmtCount,
   kindCounts,
   statusCounts,
   summarizeConnectedSources,
+  syncOutcomeCounts,
   totalRecords,
 } from './sources'
 
@@ -26,6 +28,7 @@ const mk = (over: Partial<Source>): Source => ({
   records: 100,
   lastSync: '1h ago',
   frequency: 'Hourly',
+  syncLog: [],
   ...over,
 })
 
@@ -104,6 +107,28 @@ describe('fmtCount', () => {
   it('formats thousands vs small counts', () => {
     expect(fmtCount(760)).toBe('760')
     expect(fmtCount(19350)).toBe('19.4k')
+  })
+})
+
+describe('syncOutcomeCounts', () => {
+  const log: SyncRun[] = [
+    { startedAgo: 'now', outcome: 'ok', records: 1 },
+    { startedAgo: 'now', outcome: 'ok', records: 2 },
+    { startedAgo: 'now', outcome: 'partial', records: 3 },
+    { startedAgo: 'now', outcome: 'failed', records: 0 },
+  ]
+  it('tallies sync runs by outcome', () => {
+    expect(syncOutcomeCounts(log)).toEqual({ ok: 2, partial: 1, failed: 1 })
+  })
+  it('zero-fills every outcome for an empty log', () => {
+    expect(syncOutcomeCounts([])).toEqual({ ok: 0, partial: 0, failed: 0 })
+  })
+  it('every sample source carries a non-empty sync log consistent with its counts', () => {
+    for (const s of SAMPLE_SOURCES) {
+      expect(s.syncLog.length).toBeGreaterThan(0)
+      const c = syncOutcomeCounts(s.syncLog)
+      expect(c.ok + c.partial + c.failed).toBe(s.syncLog.length)
+    }
   })
 })
 

@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   SAMPLE_ROOMS,
   STATUSES,
+  type Participant,
   type RealtimeRoom,
+  activeSpeaker,
   applyEnd,
   filterRooms,
+  initials,
+  meterBars,
   regionCount,
   statusCounts,
   totalBandwidthMbps,
@@ -27,6 +31,7 @@ const mk = (over: Partial<RealtimeRoom>): RealtimeRoom => ({
   bandwidthKbps: 500,
   region: 'lhr',
   durationMin: 5,
+  participantList: [],
   ...over,
 })
 
@@ -95,5 +100,59 @@ describe('applyEnd', () => {
   })
   it('is a no-op for an empty id list', () => {
     expect(applyEnd(SAMPLE_ROOMS, [])).toEqual(SAMPLE_ROOMS)
+  })
+  it('clears the participant list when a room ends', () => {
+    const next = applyEnd(SAMPLE_ROOMS, ['rt1'])
+    expect(next.find((r) => r.id === 'rt1')!.participantList).toEqual([])
+  })
+})
+
+describe('activeSpeaker', () => {
+  const parts: Participant[] = [
+    { name: 'A', audioLevel: 20, speaking: false, muted: false },
+    { name: 'B', audioLevel: 80, speaking: true, muted: false },
+    { name: 'C', audioLevel: 95, speaking: false, muted: true }, // muted — ignored despite the high level
+  ]
+  it('returns the loudest UNMUTED participant', () => {
+    expect(activeSpeaker(parts)!.name).toBe('B')
+  })
+  it('is null when everyone is muted or silent', () => {
+    expect(activeSpeaker([{ name: 'X', audioLevel: 0, speaking: false, muted: false }])).toBeNull()
+    expect(activeSpeaker([{ name: 'Y', audioLevel: 50, speaking: false, muted: true }])).toBeNull()
+    expect(activeSpeaker([])).toBeNull()
+  })
+})
+
+describe('meterBars', () => {
+  it('maps a 0-100 level to discrete bars', () => {
+    expect(meterBars(0)).toBe(0)
+    expect(meterBars(72)).toBe(7)
+    expect(meterBars(100)).toBe(10)
+    expect(meterBars(50, 4)).toBe(2)
+  })
+  it('clamps out-of-range levels', () => {
+    expect(meterBars(150)).toBe(10)
+    expect(meterBars(-5)).toBe(0)
+  })
+})
+
+describe('initials', () => {
+  it('takes the first letter of up to two words', () => {
+    expect(initials('Alice Chen')).toBe('AC')
+    expect(initials('Support Agent')).toBe('SA')
+    expect(initials('Customer')).toBe('C')
+  })
+  it('skips non-alphanumeric-leading words', () => {
+    expect(initials('Acme — Jordan')).toBe('AJ')
+  })
+})
+
+describe('sample participant lists', () => {
+  it('keep participants === participantList.length for every room', () => {
+    for (const r of SAMPLE_ROOMS) expect(r.participants).toBe(r.participantList.length)
+  })
+  it('each live sample room with audio has an active speaker', () => {
+    const live = SAMPLE_ROOMS.filter((r) => r.status === 'live')
+    for (const r of live) expect(activeSpeaker(r.participantList)).not.toBeNull()
   })
 })

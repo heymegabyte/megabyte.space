@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { ArrowRight, Broadcast, Browser, MagnifyingGlass, VideoCamera } from '@phosphor-icons/react'
+import { ArrowRight, Broadcast, Browser, MagnifyingGlass, MicrophoneSlash, SpeakerHigh, VideoCamera } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
@@ -9,8 +9,11 @@ import {
   SAMPLE_ROOMS,
   type RoomStatus,
   type RealtimeRoom,
+  activeSpeaker,
   applyEnd,
   filterRooms,
+  initials,
+  meterBars,
   regionCount,
   statusCounts,
   totalBandwidthMbps,
@@ -155,6 +158,8 @@ function RealtimePage() {
 function RoomCard({ room, onEnd }: { room: RealtimeRoom; onEnd: (id: string) => void }) {
   const meta = STATUS_META[room.status]
   const active = room.status !== 'ended'
+  const speaker = activeSpeaker(room.participantList)
+  const bars = speaker ? meterBars(speaker.audioLevel) : 0
   return (
     <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -175,6 +180,45 @@ function RoomCard({ room, onEnd }: { room: RealtimeRoom; onEnd: (id: string) => 
       <p className="mt-2 tabular-nums text-[11px] text-kumo-inactive">
         {room.participants} participant{room.participants === 1 ? '' : 's'} · {room.audioTracks} audio / {room.videoTracks} video · {room.bandwidthKbps} kbps · {room.durationMin}m
       </p>
+
+      {room.participantList.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2.5">
+          {/* Participant avatar row — initials; speaking ring + muted badge are graphical (names in the aria-label) */}
+          <ul aria-label={`${room.participantList.length} participants`} className="flex items-center gap-1.5">
+            {room.participantList.map((p) => (
+              <li key={p.name}>
+                <span
+                  role="img"
+                  aria-label={`${p.name}${p.role ? ` (${p.role})` : ''}${p.muted ? ', muted' : p.speaking ? ', speaking' : ''}`}
+                  title={`${p.name}${p.role ? ` · ${p.role}` : ''}${p.muted ? ' · muted' : p.speaking ? ' · speaking' : ''}`}
+                  className={`relative flex h-7 w-7 items-center justify-center rounded-full bg-kumo-tint text-[10px] font-semibold text-kumo-strong ${p.speaking ? 'ring-2 ring-kumo-success' : ''}`}
+                >
+                  {initials(p.name)}
+                  {p.muted && (
+                    <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-kumo-base">
+                      <MicrophoneSlash size={9} weight="fill" aria-hidden className="text-kumo-danger" />
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {/* Live audio-level meter — the active speaker + a discrete level bar (graphical fill; name is neutral text) */}
+          {speaker ? (
+            <div className="flex items-center gap-2">
+              <SpeakerHigh size={13} weight="bold" aria-hidden className="shrink-0 text-kumo-success" />
+              <span className="text-[11px] text-kumo-default">{speaker.name} speaking</span>
+              <span role="img" aria-label={`audio level ${speaker.audioLevel} of 100`} className="flex items-end gap-0.5">
+                {Array.from({ length: 10 }).map((_, i) => (
+                  <span key={i} className={`w-1 rounded-sm ${i < bars ? 'bg-kumo-success' : 'bg-kumo-line'}`} style={{ height: `${6 + i}px` }} />
+                ))}
+              </span>
+            </div>
+          ) : (
+            active && <span className="text-[11px] text-kumo-inactive">No active speaker</span>
+          )}
+        </div>
+      )}
     </article>
   )
 }

@@ -8,6 +8,7 @@ import {
   filterRuns,
   fmtDuration,
   languageCounts,
+  outputLineCount,
   statusCounts,
 } from './sandboxes'
 
@@ -27,6 +28,7 @@ const mk = (over: Partial<SandboxRun>): SandboxRun => ({
   memMb: 64,
   exitCode: null,
   trigger: 'Agent',
+  output: '',
   ...over,
 })
 
@@ -98,6 +100,20 @@ describe('applyKill', () => {
     const next = applyKill(runs, ['r', 's'])
     expect(next.find((x) => x.id === 'r')!.status).toBe('failed')
     expect(next.find((x) => x.id === 's')!.status).toBe('succeeded')
+  })
+})
+
+describe('outputLineCount', () => {
+  it('counts non-empty lines of captured output', () => {
+    expect(outputLineCount('a\nb\nc')).toBe(3)
+    expect(outputLineCount('one line')).toBe(1)
+  })
+  it('is 0 for empty/whitespace (so no expand shows)', () => {
+    expect(outputLineCount('')).toBe(0)
+    expect(outputLineCount('   \n  ')).toBe(0)
+  })
+  it('every sample run captured some output', () => {
+    for (const r of SAMPLE_RUNS) expect(outputLineCount(r.output)).toBeGreaterThan(0)
   })
 })
 

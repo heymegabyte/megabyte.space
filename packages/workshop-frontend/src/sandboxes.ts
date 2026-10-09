@@ -40,6 +40,7 @@ export type SandboxRun = {
   memMb: number
   exitCode: number | null // null while running
   trigger: string // the agent / automation that spawned it
+  output: string // captured stdout/stderr (console tail) — shown in the per-run expand
 }
 
 /** Count runs by language (per-language filter counts). Pure. */
@@ -91,12 +92,18 @@ export function fmtDuration(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`
 }
 
+/** Line count of a run's captured console output (0 for empty/whitespace) — the expand toggle's "N lines". Pure. */
+export function outputLineCount(output: string): number {
+  const t = output.trim()
+  return t === '' ? 0 : t.split('\n').length
+}
+
 export const SAMPLE_RUNS: SandboxRun[] = [
-  { id: 'sb1', label: 'parse-invoice.py', language: 'python', status: 'succeeded', durationMs: 1240, cpuMs: 980, memMb: 64, exitCode: 0, trigger: 'Data Agent' },
-  { id: 'sb2', label: 'scrape-transform.ts', language: 'typescript', status: 'running', durationMs: 4200, cpuMs: 3100, memMb: 128, exitCode: null, trigger: 'Browser Agent' },
-  { id: 'sb3', label: 'resize-images.sh', language: 'bash', status: 'succeeded', durationMs: 890, cpuMs: 720, memMb: 48, exitCode: 0, trigger: 'Media Agent' },
-  { id: 'sb4', label: 'train-classifier.py', language: 'python', status: 'failed', durationMs: 2100, cpuMs: 1900, memMb: 512, exitCode: 1, trigger: 'ML Agent' },
-  { id: 'sb5', label: 'webhook-handler.js', language: 'node', status: 'timeout', durationMs: 30000, cpuMs: 29000, memMb: 96, exitCode: 124, trigger: 'Automation' },
-  { id: 'sb6', label: 'gen-report.py', language: 'python', status: 'succeeded', durationMs: 650, cpuMs: 540, memMb: 72, exitCode: 0, trigger: 'Research Agent' },
-  { id: 'sb7', label: 'render-chart.py', language: 'python', status: 'running', durationMs: 800, cpuMs: 600, memMb: 80, exitCode: null, trigger: 'Analytics Agent' },
+  { id: 'sb1', label: 'parse-invoice.py', language: 'python', status: 'succeeded', durationMs: 1240, cpuMs: 980, memMb: 64, exitCode: 0, trigger: 'Data Agent', output: 'Parsed 3 line items\nSubtotal: $3,900.00  tax: $310.00\nTotal: $4,210.00\nWrote invoice.json (1.2 KB)\nDone in 1.24s' },
+  { id: 'sb2', label: 'scrape-transform.ts', language: 'typescript', status: 'running', durationMs: 4200, cpuMs: 3100, memMb: 128, exitCode: null, trigger: 'Browser Agent', output: 'Fetching 24 pages…\n[12/24] transformed\n[13/24] transformed\n[14/24] transformed' },
+  { id: 'sb3', label: 'resize-images.sh', language: 'bash', status: 'succeeded', durationMs: 890, cpuMs: 720, memMb: 48, exitCode: 0, trigger: 'Media Agent', output: '+ find ./in -name "*.png"\nResizing 18 images → webp @ 1600w\n18/18 done\nSaved 2.4 MB (−61%)' },
+  { id: 'sb4', label: 'train-classifier.py', language: 'python', status: 'failed', durationMs: 2100, cpuMs: 1900, memMb: 512, exitCode: 1, trigger: 'ML Agent', output: 'Loading dataset (12,840 rows)…\nTraceback (most recent call last):\n  File "train.py", line 42, in <module>\n    model.fit(X, y)\nValueError: Input X contains NaN' },
+  { id: 'sb5', label: 'webhook-handler.js', language: 'node', status: 'timeout', durationMs: 30000, cpuMs: 29000, memMb: 96, exitCode: 124, trigger: 'Automation', output: 'Listening on :8787\nProcessing webhook batch (500 events)…\n[sandbox] killed: wall-clock limit 30s exceeded' },
+  { id: 'sb6', label: 'gen-report.py', language: 'python', status: 'succeeded', durationMs: 650, cpuMs: 540, memMb: 72, exitCode: 0, trigger: 'Research Agent', output: 'Querying metrics (7-day window)…\nRendered report.pdf (3 pages)\nDone in 0.65s' },
+  { id: 'sb7', label: 'render-chart.py', language: 'python', status: 'running', durationMs: 800, cpuMs: 600, memMb: 80, exitCode: null, trigger: 'Analytics Agent', output: 'Loading matplotlib…\nRendering chart 2/5' },
 ]

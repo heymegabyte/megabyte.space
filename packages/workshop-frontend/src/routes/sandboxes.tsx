@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { ArrowRight, Code, Cpu, Kanban, MagnifyingGlass } from '@phosphor-icons/react'
+import { ArrowRight, CaretRight, Code, Cpu, Kanban, MagnifyingGlass } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
@@ -15,6 +15,7 @@ import {
   filterRuns,
   fmtDuration,
   languageCounts,
+  outputLineCount,
   statusCounts,
 } from '../sandboxes'
 
@@ -157,6 +158,7 @@ function SandboxesPage() {
 function RunCard({ run, onKill }: { run: SandboxRun; onKill: (id: string) => void }) {
   const lang = LANGUAGE_META[run.language]
   const st = STATUS_META[run.status]
+  const [open, setOpen] = useState(false)
   return (
     <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -180,6 +182,28 @@ function RunCard({ run, onKill }: { run: SandboxRun; onKill: (id: string) => voi
       <p className="mt-2 tabular-nums text-[11px] text-kumo-inactive">
         {run.trigger} · {fmtDuration(run.durationMs)} · CPU {run.cpuMs}ms · mem {run.memMb}MB{run.exitCode !== null ? ` · exit ${run.exitCode}` : ''}
       </p>
+      {/* Per-run console output on expand. The scrollable <pre> is tabIndex=0 + focus-ring so it is
+          keyboard-reachable (axe scrollable-region-focusable); toggle carries aria-expanded. */}
+      {run.output.trim() !== '' && (
+        <div className="mt-2.5">
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            className="press inline-flex cursor-pointer items-center gap-1 rounded-md text-[11px] font-semibold text-kumo-default outline-none transition-colors hover:text-kumo-brand focus-visible:ring-2 focus-visible:ring-kumo-ring"
+          >
+            <CaretRight size={11} weight="bold" className={`text-kumo-brand transition-transform ${open ? 'rotate-90' : ''}`} />
+            {open ? 'Hide output' : `Show output · ${outputLineCount(run.output)} lines`}
+          </button>
+          {open && (
+            <pre
+              tabIndex={0}
+              aria-label={`Console output of ${run.label}`}
+              className="mt-2 max-h-48 overflow-auto rounded-lg border border-kumo-line bg-kumo-fill/40 px-3 py-2 font-mono text-[11px] leading-[16px] text-kumo-default outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kumo-ring"
+            >{run.output}</pre>
+          )}
+        </div>
+      )}
     </article>
   )
 }

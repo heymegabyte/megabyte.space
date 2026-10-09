@@ -13,6 +13,7 @@ import {
   distinctTypes,
   filterArtifacts,
   fmtSize,
+  selectVariant,
   totalSizeKb,
   totalVariants,
   typeCounts,
@@ -47,6 +48,9 @@ function ArtifactsPage() {
 
   function nextVariant(id: string) {
     setArtifacts((a) => applyNextVariant(a, id))
+  }
+  function selectV(id: string, index: number) {
+    setArtifacts((a) => selectVariant(a, id, index))
   }
 
   const headline: { label: string; value: string; dot?: string }[] = [
@@ -138,7 +142,7 @@ function ArtifactsPage() {
             <button type="button" onClick={() => { setType('all'); setQuery('') }} className="press inline-flex cursor-pointer items-center rounded-lg border border-kumo-line px-3 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring">Clear filters</button>
           </div>
         ) : (
-          visible.map((a) => <ArtifactCard key={a.id} artifact={a} onNext={nextVariant} />)
+          visible.map((a) => <ArtifactCard key={a.id} artifact={a} onNext={nextVariant} onSelect={selectV} />)
         )}
       </section>
 
@@ -153,7 +157,7 @@ function ArtifactsPage() {
   )
 }
 
-function ArtifactCard({ artifact, onNext }: { artifact: Artifact; onNext: (id: string) => void }) {
+function ArtifactCard({ artifact, onNext, onSelect }: { artifact: Artifact; onNext: (id: string) => void; onSelect: (id: string, index: number) => void }) {
   const ty = TYPE_META[artifact.type]
   const multi = artifact.variants > 1
   return (
@@ -179,6 +183,30 @@ function ArtifactCard({ artifact, onNext }: { artifact: Artifact; onNext: (id: s
         <span className="tabular-nums text-[12px] font-medium text-kumo-default">Variant {artifact.selected} of {artifact.variants}</span>
         <span className="tabular-nums text-[11px] text-kumo-inactive">· {artifact.producedBy} · {fmtSize(artifact.sizeKb)} · {artifact.createdAgo}</span>
       </div>
+      {/* Variant thumbnail strip — the Figma frame-selector: every candidate variant as a selectable tile,
+          jump to any directly (pure selectVariant). AA-safe: selection is shown by the brand BORDER + a
+          graphical brand dot; the "v{n}" label stays a neutral high-contrast token (kumo-accent-text-not-aa). */}
+      {multi && (
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={`Variants of ${artifact.name}`}>
+          {Array.from({ length: artifact.variants }, (_, i) => {
+            const idx = i + 1
+            const active = idx === artifact.selected
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => onSelect(artifact.id, idx)}
+                aria-pressed={active}
+                aria-label={`Select variant ${idx} of ${artifact.variants}`}
+                className={`press relative flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-kumo-ring ${active ? 'border-kumo-brand bg-kumo-brand/10' : 'border-kumo-line bg-kumo-fill/40 hover:bg-kumo-fill'}`}
+              >
+                <span className={`text-[12px] font-semibold tabular-nums ${active ? 'text-kumo-strong' : 'text-kumo-subtle'}`}>v{idx}</span>
+                {active && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-kumo-brand" aria-hidden />}
+              </button>
+            )
+          })}
+        </div>
+      )}
     </article>
   )
 }

@@ -79,6 +79,19 @@ export function applyNextVariant(artifacts: Artifact[], id: string): Artifact[] 
   return artifacts.map((a) => (a.id === id ? { ...a, selected: (a.selected % a.variants) + 1 } : a))
 }
 
+/**
+ * Select a SPECIFIC variant (1-based) for an artifact — the "Figma frame selector": jump straight to any
+ * candidate from the thumbnail strip, not just step. Clamped to 1..variants + rounded, so an out-of-range
+ * index can never produce an invalid `selected`. Non-targeted artifacts untouched. Pure.
+ */
+export function selectVariant(artifacts: Artifact[], id: string, index: number): Artifact[] {
+  return artifacts.map((a) => {
+    if (a.id !== id) return a
+    const clamped = Math.max(1, Math.min(a.variants, Math.round(index)))
+    return { ...a, selected: clamped }
+  })
+}
+
 /** Format a size (KB): 840 → "840 KB" · 1_560 → "1.5 MB". Pure. */
 export function fmtSize(kb: number): string {
   return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`

@@ -7,6 +7,7 @@ import {
   distinctTypes,
   filterArtifacts,
   fmtSize,
+  selectVariant,
   totalSizeKb,
   totalVariants,
   typeCounts,
@@ -90,6 +91,23 @@ describe('applyNextVariant', () => {
   })
   it('leaves non-targeted artifacts untouched', () => {
     const next = applyNextVariant(SAMPLE_ARTIFACTS, 'a1')
+    expect(next.find((a) => a.id === 'a2')!.selected).toBe(1)
+  })
+})
+
+describe('selectVariant', () => {
+  it('jumps the targeted artifact straight to a specific 1-based variant', () => {
+    const next = selectVariant(SAMPLE_ARTIFACTS, 'a6', 4) // variants 6
+    expect(next.find((a) => a.id === 'a6')!.selected).toBe(4)
+  })
+  it('clamps out-of-range into 1..variants (never invalid)', () => {
+    const a = mk({ id: 'c', variants: 3, selected: 1 })
+    expect(selectVariant([a], 'c', 0)[0].selected).toBe(1)
+    expect(selectVariant([a], 'c', 9)[0].selected).toBe(3)
+    expect(selectVariant([a], 'c', 2)[0].selected).toBe(2)
+  })
+  it('leaves non-targeted artifacts untouched', () => {
+    const next = selectVariant(SAMPLE_ARTIFACTS, 'a1', 2)
     expect(next.find((a) => a.id === 'a2')!.selected).toBe(1)
   })
 })

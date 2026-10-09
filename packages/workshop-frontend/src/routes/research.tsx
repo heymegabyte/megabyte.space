@@ -1,11 +1,12 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { ArrowRight, Binoculars, MagnifyingGlass, Stack, UsersThree } from '@phosphor-icons/react'
+import { ArrowRight, Binoculars, CaretDown, MagnifyingGlass, Stack, UsersThree } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
   DEPTH_META,
   SAMPLE_RUNS,
+  SOURCE_STATUS_META,
   STATUSES,
   STATUS_META,
   type ResearchRun,
@@ -14,6 +15,7 @@ import {
   applyCancel,
   avgDurationMin,
   filterRuns,
+  sourceStatusCounts,
   statusCounts,
   totalFindings,
 } from '../research'
@@ -155,14 +157,39 @@ function ResearchPage() {
 }
 
 function RunCard({ run, onCancel }: { run: ResearchRun; onCancel: (id: string) => void }) {
+  const [expanded, setExpanded] = useState(false)
   const st = STATUS_META[run.status]
   const dp = DEPTH_META[run.depth]
   const active = run.status === 'researching' || run.status === 'synthesizing'
+  const srcCounts = sourceStatusCounts(run.sourceList)
+  const srcSummary = [
+    srcCounts.responded ? `${srcCounts.responded} responded` : '',
+    srcCounts.pending ? `${srcCounts.pending} pending` : '',
+    srcCounts.failed ? `${srcCounts.failed} no response` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const panelId = `research-detail-${run.id}`
   return (
     <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-kumo-strong">{run.question}</span>
+      <div className="flex items-start gap-2">
+        {/* Expand trigger — accessible name = the run's question (no aria-label masking) */}
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          className="press -m-1 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring"
+        >
+          <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-kumo-strong">{run.question}</span>
+          <CaretDown
+            size={13}
+            weight="bold"
+            aria-hidden
+            className={`shrink-0 text-kumo-inactive transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+          />
+        </button>
         {active && (
           <button
             type="button"
@@ -184,6 +211,47 @@ function RunCard({ run, onCancel }: { run: ResearchRun; onCancel: (id: string) =
           · {run.sources} sources · {run.findings} findings · {run.durationMin}m · {run.startedAgo}
         </span>
       </div>
+
+      {expanded && (
+        <div id={panelId} className="mt-3 flex flex-col gap-3 border-t border-kumo-line pt-3">
+          {/* Parallel sources — graphical status DOT per source; names in neutral text (AA both themes) */}
+          <div>
+            <p className="text-[11px] font-medium text-kumo-subtle">
+              Sources <span className="tabular-nums text-kumo-inactive">· {run.sourceList.length}</span>
+              {srcSummary && <span className="text-kumo-inactive"> · {srcSummary}</span>}
+            </p>
+            <ul className="mt-1.5 flex flex-col gap-1">
+              {run.sourceList.map((s) => (
+                <li key={s.name} className="flex items-center gap-1.5 text-[11px] text-kumo-default">
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${SOURCE_STATUS_META[s.status].dot}`}
+                    title={SOURCE_STATUS_META[s.status].label}
+                  />
+                  <span className="min-w-0 truncate">{s.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {/* Synthesized findings — the promote-to-actions payload */}
+          <div>
+            <p className="text-[11px] font-medium text-kumo-subtle">
+              Synthesized findings <span className="tabular-nums text-kumo-inactive">· {run.findingsList.length}</span>
+            </p>
+            {run.findingsList.length === 0 ? (
+              <p className="mt-1 text-[11px] text-kumo-inactive">{active ? 'Synthesizing…' : 'No findings.'}</p>
+            ) : (
+              <ul className="mt-1.5 flex flex-col gap-1.5">
+                {run.findingsList.map((f, i) => (
+                  <li key={i} className="flex gap-1.5 text-[11px] leading-[16px] text-kumo-default">
+                    <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-kumo-brand" aria-hidden />
+                    <span className="min-w-0">{f}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </article>
   )
 }

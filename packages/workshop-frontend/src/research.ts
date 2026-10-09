@@ -30,16 +30,28 @@ export const DEPTH_META: Record<ResearchDepth, { label: string; dot: string }> =
   deep: { label: 'Deep', dot: 'bg-kumo-success' },
 }
 
+/** A single parallel source a run fanned out to, with its fetch status (revealed in the expand-row). */
+export type SourceStatus = 'responded' | 'pending' | 'failed'
+export const SOURCE_STATUS_META: Record<SourceStatus, { label: string; dot: string }> = {
+  // Accent on the DOT (graphical) only; the source name renders in neutral text (AA both themes).
+  responded: { label: 'Responded', dot: 'bg-kumo-success' },
+  pending: { label: 'Pending', dot: 'bg-kumo-brand' },
+  failed: { label: 'No response', dot: 'bg-kumo-danger' },
+}
+export type ResearchSource = { name: string; status: SourceStatus }
+
 export type ResearchRun = {
   id: string
   question: string // the objective
   status: ResearchStatus
   depth: ResearchDepth // how broadly it fans out
   model: string // which model ran it (DeepSeek-default routing)
-  sources: number // parallel sources gathered
-  findings: number // synthesized findings (0 until synthesis)
+  sources: number // parallel sources gathered (kept === sourceList.length)
+  findings: number // synthesized findings, 0 until synthesis (kept === findingsList.length)
   durationMin: number
   startedAgo: string
+  sourceList: ResearchSource[] // the parallel sources, revealed in the expand-row
+  findingsList: string[] // the synthesized findings, revealed in the expand-row
 }
 
 const ACTIVE: ResearchStatus[] = ['researching', 'synthesizing']
@@ -74,6 +86,16 @@ export function totalFindings(runs: ResearchRun[]): number {
   return runs.reduce((sum, r) => sum + r.findings, 0)
 }
 
+/**
+ * Tally a run's parallel sources by fetch status — powers the expand-row summary
+ * ("4 responded · 1 pending"). Zero-fills every status. Pure.
+ */
+export function sourceStatusCounts(sources: ResearchSource[]): Record<SourceStatus, number> {
+  const c: Record<SourceStatus, number> = { responded: 0, pending: 0, failed: 0 }
+  for (const s of sources) c[s.status]++
+  return c
+}
+
 /** Mean run duration (minutes), rounded (0 for an empty list). Pure. */
 export function avgDurationMin(runs: ResearchRun[]): number {
   if (runs.length === 0) return 0
@@ -92,11 +114,108 @@ export function applyCancel(runs: ResearchRun[], ids: string[]): ResearchRun[] {
 }
 
 export const SAMPLE_RUNS: ResearchRun[] = [
-  { id: 'rr1', question: 'Top 10 competitors for a boutique coffee roaster', status: 'done', depth: 'deep', model: 'Claude', sources: 24, findings: 11, durationMin: 8, startedAgo: '2h ago' },
-  { id: 'rr2', question: 'Best-converting email subject lines for SaaS onboarding', status: 'done', depth: 'standard', model: 'DeepSeek', sources: 12, findings: 6, durationMin: 3, startedAgo: '5h ago' },
-  { id: 'rr3', question: 'Pricing benchmarks for project-management tools', status: 'researching', depth: 'deep', model: 'Claude', sources: 9, findings: 0, durationMin: 2, startedAgo: 'just now' },
-  { id: 'rr4', question: 'Keyword gaps vs our top 3 SEO competitors', status: 'synthesizing', depth: 'standard', model: 'DeepSeek', sources: 18, findings: 4, durationMin: 4, startedAgo: '1m ago' },
-  { id: 'rr5', question: 'Regulatory requirements for CA mobile food vendors', status: 'done', depth: 'standard', model: 'DeepSeek', sources: 15, findings: 8, durationMin: 5, startedAgo: '1d ago' },
-  { id: 'rr6', question: 'Which CRM integrates best with our current stack', status: 'failed', depth: 'quick', model: 'DeepSeek', sources: 3, findings: 0, durationMin: 1, startedAgo: '6h ago' },
-  { id: 'rr7', question: 'Social-proof patterns on fintech landing pages', status: 'researching', depth: 'standard', model: 'DeepSeek', sources: 7, findings: 0, durationMin: 1, startedAgo: 'just now' },
+  {
+    id: 'rr1', question: 'Top 10 competitors for a boutique coffee roaster', status: 'done', depth: 'deep', model: 'Claude',
+    sources: 6, findings: 6, durationMin: 8, startedAgo: '2h ago',
+    sourceList: [
+      { name: 'Yelp — local roasters', status: 'responded' },
+      { name: 'Google Maps — "coffee roaster" radius', status: 'responded' },
+      { name: 'Instagram — #specialtycoffee', status: 'responded' },
+      { name: 'Competitor sites (12 crawled)', status: 'responded' },
+      { name: 'Coffee Review ratings', status: 'responded' },
+      { name: 'Reddit — r/coffee threads', status: 'responded' },
+    ],
+    findingsList: [
+      'Blue Bottle and Verve lead on brand; both lean wholesale-first.',
+      'Four of ten rivals publish origin/traceability pages — a table-stakes trust signal.',
+      'Subscription is the dominant DTC model (7 of 10 offer it).',
+      'Price band clusters $16–$22 per 12oz; outliers justify $28+ with single-origin lots.',
+      'Only two run a loyalty program — a gap worth exploiting.',
+      'Most under-invest in "near me" SEO; local pages are thin.',
+    ],
+  },
+  {
+    id: 'rr2', question: 'Best-converting email subject lines for SaaS onboarding', status: 'done', depth: 'standard', model: 'DeepSeek',
+    sources: 4, findings: 4, durationMin: 3, startedAgo: '5h ago',
+    sourceList: [
+      { name: 'Really Good Emails — onboarding', status: 'responded' },
+      { name: 'Mailchimp benchmark report', status: 'responded' },
+      { name: 'GrowthHackers case studies', status: 'responded' },
+      { name: 'Our own campaign history (D1)', status: 'responded' },
+    ],
+    findingsList: [
+      'Personalized first-name subjects lift open rate ~14% in the sampled set.',
+      'Curiosity-gap lines beat benefit-led lines on day-1 sends.',
+      'Emoji in subject is net-neutral for B2B SaaS — skip it.',
+      'Shorter wins: 3–5 word subjects outperformed 7+ word ones.',
+    ],
+  },
+  {
+    id: 'rr3', question: 'Pricing benchmarks for project-management tools', status: 'researching', depth: 'deep', model: 'Claude',
+    sources: 5, findings: 0, durationMin: 2, startedAgo: 'just now',
+    sourceList: [
+      { name: 'G2 — pricing pages', status: 'responded' },
+      { name: 'Capterra — category', status: 'responded' },
+      { name: 'Vendor pricing pages (crawling)', status: 'pending' },
+      { name: 'Reddit — r/projectmanagement', status: 'pending' },
+      { name: 'Analyst reports', status: 'pending' },
+    ],
+    findingsList: [],
+  },
+  {
+    id: 'rr4', question: 'Keyword gaps vs our top 3 SEO competitors', status: 'synthesizing', depth: 'standard', model: 'DeepSeek',
+    sources: 6, findings: 3, durationMin: 4, startedAgo: '1m ago',
+    sourceList: [
+      { name: 'DataForSEO — ranked keywords', status: 'responded' },
+      { name: 'Competitor sitemaps (3)', status: 'responded' },
+      { name: 'Search Console export', status: 'responded' },
+      { name: 'Ahrefs — backlink gaps', status: 'responded' },
+      { name: 'SERP-features scan', status: 'responded' },
+      { name: 'Content-depth scorer', status: 'pending' },
+    ],
+    findingsList: [
+      'Competitors rank for 240+ "how-to" keywords we have zero coverage on.',
+      'Three high-volume comparison queries ("X vs Y") are wide open.',
+      'Our blog out-ranks on brand terms but loses every informational term.',
+    ],
+  },
+  {
+    id: 'rr5', question: 'Regulatory requirements for CA mobile food vendors', status: 'done', depth: 'standard', model: 'DeepSeek',
+    sources: 5, findings: 5, durationMin: 5, startedAgo: '1d ago',
+    sourceList: [
+      { name: 'CA Dept of Public Health', status: 'responded' },
+      { name: 'County health-permit portals', status: 'responded' },
+      { name: 'CA DMV — commercial vehicle', status: 'responded' },
+      { name: 'City business-license portals', status: 'responded' },
+      { name: 'Legal-aid vendor guides', status: 'responded' },
+    ],
+    findingsList: [
+      'A county health permit + a valid food-handler card are mandatory statewide.',
+      'A commissary agreement is required — street prep alone is non-compliant.',
+      'Fire-marshal inspection applies once propane is on board.',
+      'Permits are county-scoped; crossing county lines needs each county’s permit.',
+      'A seller’s permit (CDTFA) is required to collect sales tax.',
+    ],
+  },
+  {
+    id: 'rr6', question: 'Which CRM integrates best with our current stack', status: 'failed', depth: 'quick', model: 'DeepSeek',
+    sources: 3, findings: 0, durationMin: 1, startedAgo: '6h ago',
+    sourceList: [
+      { name: 'Vendor API docs', status: 'responded' },
+      { name: 'Integration marketplace', status: 'failed' },
+      { name: 'Stack-compatibility matrix', status: 'failed' },
+    ],
+    findingsList: [],
+  },
+  {
+    id: 'rr7', question: 'Social-proof patterns on fintech landing pages', status: 'researching', depth: 'standard', model: 'DeepSeek',
+    sources: 4, findings: 0, durationMin: 1, startedAgo: 'just now',
+    sourceList: [
+      { name: 'Top-50 fintech landing pages', status: 'pending' },
+      { name: 'Trust-badge taxonomy', status: 'pending' },
+      { name: 'Teardown archives', status: 'responded' },
+      { name: 'App-store review mining', status: 'pending' },
+    ],
+    findingsList: [],
+  },
 ]

@@ -3,10 +3,12 @@ import {
   SAMPLE_RUNS,
   STATUSES,
   type ResearchRun,
+  type ResearchSource,
   activeCount,
   applyCancel,
   avgDurationMin,
   filterRuns,
+  sourceStatusCounts,
   statusCounts,
   totalFindings,
 } from './research'
@@ -28,6 +30,8 @@ const mk = (over: Partial<ResearchRun>): ResearchRun => ({
   findings: 0,
   durationMin: 2,
   startedAgo: 'just now',
+  sourceList: [],
+  findingsList: [],
   ...over,
 })
 
@@ -69,7 +73,14 @@ describe('derived stats', () => {
     expect(activeCount(SAMPLE_RUNS)).toBe(3)
   })
   it('sums synthesized findings', () => {
-    expect(totalFindings(SAMPLE_RUNS)).toBe(29)
+    // per-run findingsList lengths: 6+4+0+3+0+5+0
+    expect(totalFindings(SAMPLE_RUNS)).toBe(18)
+  })
+  it('keeps findings === findingsList.length and sources === sourceList.length for every sample run', () => {
+    for (const r of SAMPLE_RUNS) {
+      expect(r.findings).toBe(r.findingsList.length)
+      expect(r.sources).toBe(r.sourceList.length)
+    }
   })
   it('averages run duration, rounded', () => {
     // (8+3+2+4+5+1+1)/7 = 3.43 → 3
@@ -102,5 +113,26 @@ describe('applyCancel', () => {
   })
   it('is a no-op for an empty id list', () => {
     expect(applyCancel(SAMPLE_RUNS, [])).toEqual(SAMPLE_RUNS)
+  })
+})
+
+describe('sourceStatusCounts', () => {
+  const srcs: ResearchSource[] = [
+    { name: 'a', status: 'responded' },
+    { name: 'b', status: 'responded' },
+    { name: 'c', status: 'pending' },
+    { name: 'd', status: 'failed' },
+  ]
+  it('tallies sources by fetch status', () => {
+    expect(sourceStatusCounts(srcs)).toEqual({ responded: 2, pending: 1, failed: 1 })
+  })
+  it('zero-fills every status for an empty list', () => {
+    expect(sourceStatusCounts([])).toEqual({ responded: 0, pending: 0, failed: 0 })
+  })
+  it('matches a done sample run (all sources responded)', () => {
+    const rr1 = SAMPLE_RUNS.find((r) => r.id === 'rr1')!
+    const c = sourceStatusCounts(rr1.sourceList)
+    expect(c.responded).toBe(rr1.sourceList.length)
+    expect(c.pending + c.failed).toBe(0)
   })
 })

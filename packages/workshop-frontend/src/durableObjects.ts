@@ -30,6 +30,7 @@ export type DoInstance = {
   storageBytes: number
   requests24h: number
   location: string // the colo it's pinned to
+  lastActive: string // relative, e.g. "2m ago" (hibernated instances are long-idle)
 }
 
 export type DoNamespace = {
@@ -78,33 +79,50 @@ export function filterNamespaces(namespaces: DoNamespace[], status: DoStatus | '
   })
 }
 
+/**
+ * Wake hibernated instances by id: a HIBERNATED instance whose id is in `ids` transitions to 'active'
+ * (lastActive → 'just now'); non-hibernated or non-targeted instances are untouched. Pure — the per-
+ * instance Wake button runs through this (mirrors sandboxes' applyKill). Returns new namespaces.
+ */
+export function applyWake(namespaces: DoNamespace[], ids: string[]): DoNamespace[] {
+  const wake = new Set(ids)
+  return namespaces.map((ns) => ({
+    ...ns,
+    instances: ns.instances.map((inst) =>
+      wake.has(inst.id) && inst.status === 'hibernated'
+        ? { ...inst, status: 'active' as DoStatus, lastActive: 'just now' }
+        : inst,
+    ),
+  }))
+}
+
 export const SAMPLE_NAMESPACES: DoNamespace[] = [
   {
     id: 'd1', className: 'ChatRoom', gadget: 'Inbox Agent', status: 'active', instanceCount: 1_284, storageBytes: 62_000_000, requests24h: 88_100,
     instances: [
-      { id: 'room:acme-support', status: 'active', storageBytes: 142_000, requests24h: 3_210, location: 'IAD' },
-      { id: 'room:globex-sales', status: 'active', storageBytes: 98_000, requests24h: 1_840, location: 'LHR' },
-      { id: 'room:old-thread-882', status: 'hibernated', storageBytes: 44_000, requests24h: 0, location: 'IAD' },
+      { id: 'room:acme-support', status: 'active', storageBytes: 142_000, requests24h: 3_210, location: 'IAD', lastActive: '30s ago' },
+      { id: 'room:globex-sales', status: 'active', storageBytes: 98_000, requests24h: 1_840, location: 'LHR', lastActive: '2m ago' },
+      { id: 'room:old-thread-882', status: 'hibernated', storageBytes: 44_000, requests24h: 0, location: 'IAD', lastActive: '4h ago' },
     ],
   },
   {
     id: 'd2', className: 'RateLimiter', gadget: 'Router', status: 'active', instanceCount: 310, storageBytes: 1_200_000, requests24h: 412_000,
     instances: [
-      { id: 'ip:bucket:203.0.113.x', status: 'active', storageBytes: 1_200, requests24h: 9_900, location: 'auto' },
-      { id: 'user:bucket:u_4821', status: 'idle', storageBytes: 900, requests24h: 12, location: 'auto' },
+      { id: 'ip:bucket:203.0.113.x', status: 'active', storageBytes: 1_200, requests24h: 9_900, location: 'auto', lastActive: 'just now' },
+      { id: 'user:bucket:u_4821', status: 'idle', storageBytes: 900, requests24h: 12, location: 'auto', lastActive: '3m ago' },
     ],
   },
   {
     id: 'd3', className: 'CounterDO', gadget: 'Click Counter', status: 'idle', instanceCount: 6, storageBytes: 48_000, requests24h: 240,
     instances: [
-      { id: 'counter:global', status: 'idle', storageBytes: 8_000, requests24h: 240, location: 'IAD' },
-      { id: 'counter:page:home', status: 'hibernated', storageBytes: 8_000, requests24h: 0, location: 'IAD' },
+      { id: 'counter:global', status: 'idle', storageBytes: 8_000, requests24h: 240, location: 'IAD', lastActive: '5m ago' },
+      { id: 'counter:page:home', status: 'hibernated', storageBytes: 8_000, requests24h: 0, location: 'IAD', lastActive: '2d ago' },
     ],
   },
   {
     id: 'd4', className: 'GameLobby', gadget: 'Booking Agent', status: 'hibernated', instanceCount: 42, storageBytes: 9_900_000, requests24h: 0,
     instances: [
-      { id: 'lobby:tue-1000', status: 'hibernated', storageBytes: 230_000, requests24h: 0, location: 'WEUR' },
+      { id: 'lobby:tue-1000', status: 'hibernated', storageBytes: 230_000, requests24h: 0, location: 'WEUR', lastActive: '6h ago' },
     ],
   },
 ]

@@ -8,6 +8,7 @@ import {
   STATUS_META,
   SAMPLE_NAMESPACES,
   type DoStatus,
+  applyWake,
   filterNamespaces,
   formatBytes,
   statusCounts,
@@ -35,20 +36,27 @@ function DurableObjectsPage() {
   const [status, setStatus] = useState<DoStatus | 'all'>('all')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(SAMPLE_NAMESPACES[0].id)
+  const [wokenIds, setWokenIds] = useState<string[]>([])
 
-  const counts = useMemo(() => statusCounts(SAMPLE_NAMESPACES), [])
-  const visible = useMemo(() => filterNamespaces(SAMPLE_NAMESPACES, status, query), [status, query])
+  // "Wake" flips a hibernated instance → active (pure applyWake, mirrors sandboxes' applyKill). All
+  // reads derive from `base` so the detail reflects the wake. Pure — unit-proven in durableObjects.test.ts.
+  const base = useMemo(() => applyWake(SAMPLE_NAMESPACES, wokenIds), [wokenIds])
+  const counts = useMemo(() => statusCounts(base), [base])
+  const visible = useMemo(() => filterNamespaces(base, status, query), [base, status, query])
   const selected = useMemo(
-    () => visible.find((n) => n.id === selectedId) ?? visible[0] ?? SAMPLE_NAMESPACES.find((n) => n.id === selectedId) ?? SAMPLE_NAMESPACES[0],
-    [visible, selectedId],
+    () => visible.find((n) => n.id === selectedId) ?? visible[0] ?? base.find((n) => n.id === selectedId) ?? base[0],
+    [visible, selectedId, base],
   )
   const sMeta = STATUS_META[selected.status]
+  function wake(id: string) {
+    setWokenIds((k) => [...new Set([...k, id])])
+  }
 
   const headline: { label: string; value: string; dot?: string }[] = [
-    { label: 'Namespaces', value: String(SAMPLE_NAMESPACES.length) },
-    { label: 'Instances', value: totalInstances(SAMPLE_NAMESPACES).toLocaleString() },
+    { label: 'Namespaces', value: String(base.length) },
+    { label: 'Instances', value: totalInstances(base).toLocaleString() },
     { label: 'Active', value: String(counts.active), dot: STATUS_META.active.dot },
-    { label: 'Storage', value: formatBytes(totalStorage(SAMPLE_NAMESPACES)) },
+    { label: 'Storage', value: formatBytes(totalStorage(base)) },
   ]
   const detailStats = [
     { label: 'Instances', value: selected.instanceCount.toLocaleString() },
@@ -112,7 +120,7 @@ function DurableObjectsPage() {
       {/* Controls: status filter + search */}
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
-          <FilterPill label="All" count={SAMPLE_NAMESPACES.length} active={status === 'all'} onClick={() => setStatus('all')} />
+          <FilterPill label="All" count={base.length} active={status === 'all'} onClick={() => setStatus('all')} />
           {STATUSES.map((s) => (
             <FilterPill key={s} label={STATUS_META[s].label} count={counts[s]} dot={STATUS_META[s].dot} active={status === s} onClick={() => setStatus(s)} />
           ))}
@@ -201,7 +209,18 @@ function DurableObjectsPage() {
                     <span className="min-w-0 flex-1 truncate text-kumo-default">{inst.id}</span>
                     <span className="shrink-0 rounded bg-kumo-tint px-1.5 py-0.5 text-[10px] text-kumo-subtle">{inst.location}</span>
                     <span className="w-16 shrink-0 text-right tabular-nums text-kumo-inactive">{formatBytes(inst.storageBytes)}</span>
-                    <span className="w-20 shrink-0 text-right tabular-nums text-kumo-inactive">{inst.requests24h.toLocaleString()} req</span>
+                    {/* last-active: when the DO last handled a request (hibernated = long-idle). */}
+                    <span className="w-16 shrink-0 text-right text-[11px] text-kumo-inactive" title="Last active">{inst.lastActive}</span>
+                    {inst.status === 'hibernated' && (
+                      <button
+                        type="button"
+                        onClick={() => wake(inst.id)}
+                        aria-label={`Wake ${inst.id}`}
+                        className="press shrink-0 cursor-pointer rounded-md border border-kumo-line px-2 py-0.5 font-sans text-[11px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+                      >
+                        Wake
+                      </button>
+                    )}
                   </li>
                 )
               })}

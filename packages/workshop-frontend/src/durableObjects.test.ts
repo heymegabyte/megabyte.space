@@ -3,7 +3,9 @@ import {
   SAMPLE_NAMESPACES,
   STATUSES,
   STATUS_META,
+  type DoInstance,
   type DoNamespace,
+  applyWake,
   filterNamespaces,
   statusCounts,
   totalInstances,
@@ -27,6 +29,40 @@ const mk = (status: DoNamespace['status'], className: string, gadget = 'g', inst
   storageBytes,
   requests24h,
   instances: [],
+})
+
+const mkInst = (id: string, status: DoInstance['status'], lastActive = '1h ago'): DoInstance => ({
+  id,
+  status,
+  storageBytes: 1000,
+  requests24h: 0,
+  location: 'IAD',
+  lastActive,
+})
+const nsWith = (insts: DoInstance[]): DoNamespace => ({ ...mk('active', 'X'), instances: insts })
+
+describe('applyWake', () => {
+  it('wakes a hibernated instance → active + lastActive "just now"', () => {
+    const out = applyWake([nsWith([mkInst('a', 'hibernated')])], ['a'])
+    expect(out[0].instances[0].status).toBe('active')
+    expect(out[0].instances[0].lastActive).toBe('just now')
+  })
+  it('never touches a non-hibernated instance (active/idle left as-is)', () => {
+    const out = applyWake([nsWith([mkInst('b', 'active', '2m ago'), mkInst('c', 'idle', '5m ago')])], ['b', 'c'])
+    expect(out[0].instances.map((i) => i.lastActive)).toEqual(['2m ago', '5m ago'])
+  })
+  it('only wakes the targeted hibernated instance', () => {
+    const out = applyWake([nsWith([mkInst('x', 'hibernated'), mkInst('y', 'hibernated')])], ['x'])
+    expect(out[0].instances.find((i) => i.id === 'x')!.status).toBe('active')
+    expect(out[0].instances.find((i) => i.id === 'y')!.status).toBe('hibernated')
+  })
+  it('wakes across the sample set (the ChatRoom old thread)', () => {
+    const out = applyWake(SAMPLE_NAMESPACES, ['room:old-thread-882'])
+    expect(out[0].instances.find((i) => i.id === 'room:old-thread-882')!.status).toBe('active')
+  })
+  it('is a no-op for an empty id list', () => {
+    expect(applyWake(SAMPLE_NAMESPACES, [])).toEqual(SAMPLE_NAMESPACES)
+  })
 })
 
 describe('statusCounts', () => {

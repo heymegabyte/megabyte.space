@@ -1,11 +1,12 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { ArrowRight, GraduationCap, MagnifyingGlass, UsersThree, Wrench } from '@phosphor-icons/react'
+import { ArrowRight, CaretDown, GraduationCap, MagnifyingGlass, UsersThree, Wrench } from '@phosphor-icons/react'
 import { useDocumentTitle } from '../useDocumentTitle'
 import { FilterPill } from '../components/SurfaceFilterPill'
 import {
   CATEGORIES,
   CATEGORY_META,
+  OUTCOME_META,
   SAMPLE_SKILLS,
   type AgentSkill,
   type SkillCategory,
@@ -15,6 +16,7 @@ import {
   enabledCount,
   filterSkills,
   fmtCount,
+  invocationOutcomeCounts,
   totalInvocations,
 } from '../skills'
 
@@ -155,16 +157,41 @@ function SkillsPage() {
 }
 
 function SkillCard({ skill, onToggle }: { skill: AgentSkill; onToggle: (id: string) => void }) {
+  const [expanded, setExpanded] = useState(false)
   const cat = CATEGORY_META[skill.category]
+  const invCounts = invocationOutcomeCounts(skill.recentInvocations)
+  const invSummary = [
+    invCounts.success ? `${invCounts.success} success` : '',
+    invCounts.failed ? `${invCounts.failed} failed` : '',
+    invCounts.running ? `${invCounts.running} running` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const panelId = `skill-detail-${skill.id}`
   return (
     <article className="rounded-2xl border border-kumo-line bg-kumo-base p-4">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${cat.dot}`} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-kumo-strong">{skill.name}</span>
+      <div className="flex items-start gap-2">
+        {/* Expand trigger — accessible name = the skill name (no aria-label masking) */}
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          className="press -m-1 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring"
+        >
+          <span className={`h-2 w-2 shrink-0 rounded-full ${cat.dot}`} />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-kumo-strong">{skill.name}</span>
+          <CaretDown
+            size={13}
+            weight="bold"
+            aria-hidden
+            className={`shrink-0 text-kumo-inactive transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+          />
+        </button>
         <button
           type="button"
           onClick={() => onToggle(skill.id)}
-          className="press ml-auto inline-flex shrink-0 cursor-pointer items-center rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
+          className="press inline-flex shrink-0 cursor-pointer items-center rounded-lg border border-kumo-line px-2.5 py-1.5 text-[12px] font-medium text-kumo-default outline-none transition-colors hover:bg-kumo-tint focus-visible:ring-2 focus-visible:ring-kumo-ring"
         >
           {skill.enabled ? 'Disable' : 'Enable'}
         </button>
@@ -179,6 +206,33 @@ function SkillCard({ skill, onToggle }: { skill: AgentSkill; onToggle: (id: stri
           {skill.agents} agents · {fmtCount(skill.invocations)} runs · {skill.successRate}% success · {skill.lastUsed}{skill.enabled ? '' : ' · disabled'}
         </span>
       </div>
+
+      {expanded && (
+        <div id={panelId} className="mt-3 flex flex-col gap-3 border-t border-kumo-line pt-3">
+          {/* Definition / playbook — what the skill instructs the agent to do */}
+          <div>
+            <p className="text-[11px] font-medium text-kumo-subtle">Definition</p>
+            <p className="mt-1.5 rounded-lg bg-kumo-tint px-2.5 py-2 text-[12px] leading-[17px] text-kumo-default">{skill.definition}</p>
+          </div>
+          {/* Recent invocations — graphical outcome DOT; agent + time in neutral text (AA both themes) */}
+          <div>
+            <p className="text-[11px] font-medium text-kumo-subtle">
+              Recent invocations <span className="tabular-nums text-kumo-inactive">· {skill.recentInvocations.length}</span>
+              {invSummary && <span className="text-kumo-inactive"> · {invSummary}</span>}
+            </p>
+            <ul className="mt-1.5 flex flex-col gap-1">
+              {skill.recentInvocations.map((inv, i) => (
+                <li key={i} className="flex items-center gap-1.5 text-[11px] text-kumo-default">
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${OUTCOME_META[inv.outcome].dot}`} title={OUTCOME_META[inv.outcome].label} />
+                  <span className="min-w-0 flex-1 truncate">{inv.agent}</span>
+                  <span className="shrink-0 text-kumo-subtle">{OUTCOME_META[inv.outcome].label}</span>
+                  <span className="shrink-0 tabular-nums text-kumo-inactive">{inv.startedAgo}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </article>
   )
 }

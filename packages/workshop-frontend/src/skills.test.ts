@@ -3,12 +3,14 @@ import {
   CATEGORIES,
   SAMPLE_SKILLS,
   type AgentSkill,
+  type SkillInvocation,
   applyToggle,
   avgSuccessRate,
   categoryCounts,
   enabledCount,
   filterSkills,
   fmtCount,
+  invocationOutcomeCounts,
   totalInvocations,
 } from './skills'
 
@@ -28,6 +30,8 @@ const mk = (over: Partial<AgentSkill>): AgentSkill => ({
   agents: 1,
   lastUsed: 'just now',
   enabled: true,
+  definition: 'does the thing, in detail',
+  recentInvocations: [],
   ...over,
 })
 
@@ -106,5 +110,27 @@ describe('fmtCount', () => {
   it('formats thousands vs small counts', () => {
     expect(fmtCount(430)).toBe('430')
     expect(fmtCount(6460)).toBe('6.5k')
+  })
+})
+
+describe('invocationOutcomeCounts', () => {
+  const invs: SkillInvocation[] = [
+    { agent: 'a', outcome: 'success', startedAgo: 'now' },
+    { agent: 'b', outcome: 'success', startedAgo: 'now' },
+    { agent: 'c', outcome: 'failed', startedAgo: 'now' },
+    { agent: 'd', outcome: 'running', startedAgo: 'now' },
+  ]
+  it('tallies invocations by outcome', () => {
+    expect(invocationOutcomeCounts(invs)).toEqual({ success: 2, failed: 1, running: 1 })
+  })
+  it('zero-fills every outcome for an empty list', () => {
+    expect(invocationOutcomeCounts([])).toEqual({ success: 0, failed: 0, running: 0 })
+  })
+  it('every sample skill carries a definition + its recentInvocations count is consistent', () => {
+    for (const s of SAMPLE_SKILLS) {
+      expect(s.definition.length).toBeGreaterThan(0)
+      const c = invocationOutcomeCounts(s.recentInvocations)
+      expect(c.success + c.failed + c.running).toBe(s.recentInvocations.length)
+    }
   })
 })

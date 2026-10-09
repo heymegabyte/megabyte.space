@@ -26,6 +26,16 @@ export const CATEGORY_META: Record<SkillCategory, { label: string; dot: string }
 }
 export const CATEGORIES: SkillCategory[] = ['research', 'writing', 'sales', 'support', 'ops']
 
+/** The outcome of a single skill invocation (revealed in the expand-row). */
+export type InvocationOutcome = 'success' | 'failed' | 'running'
+export const OUTCOME_META: Record<InvocationOutcome, { label: string; dot: string }> = {
+  // Accent on the DOT (graphical); labels render in neutral text (AA both themes).
+  success: { label: 'Success', dot: 'bg-kumo-success' },
+  failed: { label: 'Failed', dot: 'bg-kumo-danger' },
+  running: { label: 'Running', dot: 'bg-kumo-brand' },
+}
+export type SkillInvocation = { agent: string; outcome: InvocationOutcome; startedAgo: string }
+
 export type AgentSkill = {
   id: string
   name: string
@@ -36,6 +46,8 @@ export type AgentSkill = {
   agents: number // how many agents have this skill
   lastUsed: string
   enabled: boolean
+  definition: string // the skill's playbook/prompt — what it instructs the agent to do
+  recentInvocations: SkillInvocation[] // recent runs, revealed in the expand-row
 }
 
 /** Count skills by category (per-category filter counts). Pure. */
@@ -75,6 +87,16 @@ export function enabledCount(skills: AgentSkill[]): number {
 }
 
 /**
+ * Tally a skill's recent invocations by outcome — powers the expand-row summary
+ * ("3 success · 1 failed"). Zero-fills every outcome. Pure.
+ */
+export function invocationOutcomeCounts(invs: SkillInvocation[]): Record<InvocationOutcome, number> {
+  const c: Record<InvocationOutcome, number> = { success: 0, failed: 0, running: 0 }
+  for (const i of invs) c[i.outcome]++
+  return c
+}
+
+/**
  * Apply an enable/disable toggle: every skill whose id is in `ids` flips its `enabled` flag. Pure — the
  * per-skill Enable/Disable button runs through this (mirrors /tools + /mcp toggles).
  */
@@ -89,12 +111,73 @@ export function fmtCount(n: number): string {
 }
 
 export const SAMPLE_SKILLS: AgentSkill[] = [
-  { id: 's1', name: 'Summarize meeting notes', description: 'Condense a transcript into decisions + action items', category: 'writing', invocations: 1240, successRate: 97, agents: 6, lastUsed: '2h ago', enabled: true },
-  { id: 's2', name: 'Draft customer email', description: 'Write an on-brand reply from a thread + CRM context', category: 'writing', invocations: 890, successRate: 94, agents: 8, lastUsed: '1h ago', enabled: true },
-  { id: 's3', name: 'Competitor research', description: 'Decompose + synthesize a competitor teardown', category: 'research', invocations: 320, successRate: 88, agents: 3, lastUsed: '5h ago', enabled: true },
-  { id: 's4', name: 'Qualify inbound lead', description: 'Score a form submission + enrich into a lead', category: 'sales', invocations: 560, successRate: 91, agents: 4, lastUsed: '30m ago', enabled: true },
-  { id: 's5', name: 'Triage support ticket', description: 'Classify, prioritize + suggest a macro reply', category: 'support', invocations: 2100, successRate: 96, agents: 5, lastUsed: 'just now', enabled: true },
-  { id: 's6', name: 'Generate SEO metadata', description: 'Title, description + JSON-LD for a page', category: 'writing', invocations: 430, successRate: 99, agents: 2, lastUsed: '3h ago', enabled: true },
-  { id: 's7', name: 'Reconcile invoice', description: 'Match an invoice against PO + flag discrepancies', category: 'ops', invocations: 180, successRate: 85, agents: 2, lastUsed: '1d ago', enabled: false },
-  { id: 's8', name: 'Enrich company profile', description: 'Fill firmographics from public sources', category: 'sales', invocations: 740, successRate: 92, agents: 4, lastUsed: '4h ago', enabled: true },
+  {
+    id: 's1', name: 'Summarize meeting notes', description: 'Condense a transcript into decisions + action items', category: 'writing', invocations: 1240, successRate: 97, agents: 6, lastUsed: '2h ago', enabled: true,
+    definition: 'Given a meeting transcript, extract the decisions made, the action items with an owner and a due date, and any open questions — output as three tight markdown sections, nothing else.',
+    recentInvocations: [
+      { agent: 'Notetaker', outcome: 'success', startedAgo: '2h ago' },
+      { agent: 'Notetaker', outcome: 'success', startedAgo: 'yesterday' },
+      { agent: 'Chief of Staff', outcome: 'success', startedAgo: '2d ago' },
+    ],
+  },
+  {
+    id: 's2', name: 'Draft customer email', description: 'Write an on-brand reply from a thread + CRM context', category: 'writing', invocations: 890, successRate: 94, agents: 8, lastUsed: '1h ago', enabled: true,
+    definition: 'Draft an on-brand reply using the thread history and the contact’s CRM record; match tone to the segment, keep it under 150 words, and end with a single clear call to action.',
+    recentInvocations: [
+      { agent: 'Inbox Agent', outcome: 'success', startedAgo: '1h ago' },
+      { agent: 'Inbox Agent', outcome: 'failed', startedAgo: '3h ago' },
+      { agent: 'Sales Rep', outcome: 'success', startedAgo: '6h ago' },
+    ],
+  },
+  {
+    id: 's3', name: 'Competitor research', description: 'Decompose + synthesize a competitor teardown', category: 'research', invocations: 320, successRate: 88, agents: 3, lastUsed: '5h ago', enabled: true,
+    definition: 'Decompose a competitor into positioning, pricing, feature gaps and go-to-market, fan out across parallel sources, then synthesize a ranked teardown with citations for every claim.',
+    recentInvocations: [
+      { agent: 'Analyst', outcome: 'success', startedAgo: '5h ago' },
+      { agent: 'Analyst', outcome: 'running', startedAgo: 'just now' },
+    ],
+  },
+  {
+    id: 's4', name: 'Qualify inbound lead', description: 'Score a form submission + enrich into a lead', category: 'sales', invocations: 560, successRate: 91, agents: 4, lastUsed: '30m ago', enabled: true,
+    definition: 'Score a form submission against the ICP, enrich it with firmographics, then route it to the right pipeline stage with a one-line rationale the rep can act on.',
+    recentInvocations: [
+      { agent: 'SDR Bot', outcome: 'success', startedAgo: '30m ago' },
+      { agent: 'SDR Bot', outcome: 'success', startedAgo: '1h ago' },
+      { agent: 'SDR Bot', outcome: 'failed', startedAgo: '2h ago' },
+    ],
+  },
+  {
+    id: 's5', name: 'Triage support ticket', description: 'Classify, prioritize + suggest a macro reply', category: 'support', invocations: 2100, successRate: 96, agents: 5, lastUsed: 'just now', enabled: true,
+    definition: 'Classify an incoming ticket by topic and urgency, link similar past tickets, and propose a macro reply the human agent can send as-is or edit.',
+    recentInvocations: [
+      { agent: 'Support Agent', outcome: 'success', startedAgo: 'just now' },
+      { agent: 'Support Agent', outcome: 'success', startedAgo: '10m ago' },
+      { agent: 'Support Agent', outcome: 'success', startedAgo: '25m ago' },
+    ],
+  },
+  {
+    id: 's6', name: 'Generate SEO metadata', description: 'Title, description + JSON-LD for a page', category: 'writing', invocations: 430, successRate: 99, agents: 2, lastUsed: '3h ago', enabled: true,
+    definition: 'For a page’s content, produce a sub-60-char title, a sub-155-char meta description, and accurate JSON-LD of the correct schema type — never pad a type that does not apply.',
+    recentInvocations: [
+      { agent: 'Content Agent', outcome: 'success', startedAgo: '3h ago' },
+      { agent: 'Content Agent', outcome: 'success', startedAgo: '5h ago' },
+    ],
+  },
+  {
+    id: 's7', name: 'Reconcile invoice', description: 'Match an invoice against PO + flag discrepancies', category: 'ops', invocations: 180, successRate: 85, agents: 2, lastUsed: '1d ago', enabled: false,
+    definition: 'Match an invoice line-by-line against its purchase order, flag any quantity or price discrepancy over tolerance, and draft a dispute note for anything unmatched.',
+    recentInvocations: [
+      { agent: 'Finance Agent', outcome: 'success', startedAgo: '1d ago' },
+      { agent: 'Finance Agent', outcome: 'failed', startedAgo: '2d ago' },
+    ],
+  },
+  {
+    id: 's8', name: 'Enrich company profile', description: 'Fill firmographics from public sources', category: 'sales', invocations: 740, successRate: 92, agents: 4, lastUsed: '4h ago', enabled: true,
+    definition: 'Fill a company’s firmographics (size, industry, tech stack, funding) from public sources, keeping each field cited and leaving unknowns explicitly blank rather than guessing.',
+    recentInvocations: [
+      { agent: 'Enrichment Agent', outcome: 'success', startedAgo: '4h ago' },
+      { agent: 'Enrichment Agent', outcome: 'success', startedAgo: '7h ago' },
+      { agent: 'Enrichment Agent', outcome: 'running', startedAgo: 'just now' },
+    ],
+  },
 ]

@@ -1279,19 +1279,39 @@ export const SUGGESTED_MODELS: Record<
   Record<string, {name: string, contextWindow: number, outputLimit?: number}>
 > = {
   "cloudflare": {
+    // Keyless Workers AI — pre-authenticated in-account over the WORKERS_AI binding, no key needed.
+    // Ids verified live in the account catalog (ai/models/search); context windows are the real
+    // catalog values. DeepSeek V4 Pro leads the list so it is the default picked model (the
+    // DeepSeek-first doctrine + the status line's "DeepSeek V4-Pro").
+    "@cf/deepseek-ai/deepseek-v4-pro-0813": {
+      name: "DeepSeek V4 Pro (Workers AI)", contextWindow: 1048576,
+      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
+    "@cf/deepseek-ai/deepseek-v4-flash-0731": {
+      name: "DeepSeek V4 Flash (Workers AI)", contextWindow: 1048576,
+      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
+    "@cf/zai-org/glm-5.3": {
+      name: "GLM 5.3 (Workers AI)", contextWindow: 1048576, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
     "@cf/moonshotai/kimi-k2.7-code": {
       name: "Kimi K2.7 Code (Workers AI)", contextWindow: 262144,
       outputLimit: WORKERS_AI_OUTPUT_LIMIT,
     },
-    "@cf/zai-org/glm-5.2": {
-      name: "GLM 5.2 (Workers AI)", contextWindow: 262144, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    "@cf/meta/llama-4-scout-17b-16e-instruct": {
+      name: "Llama 4 Scout (Workers AI)", contextWindow: 131000,
+      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
+    "@cf/openai/gpt-oss-120b": {
+      name: "GPT-OSS 120B (Workers AI)", contextWindow: 128000,
+      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
     },
   },
   "anthropic": {
-    // TODO: Include Fable -- but we need an admin option to disable it, since many orgs don't
-    //   allow it for ZDR reasons. It's sort of overkill for building gadgets anyway.
-    "claude-opus-5": {name: "Claude Opus 5", contextWindow: 1000000},
-    "claude-sonnet-5": {name: "Claude Sonnet 5", contextWindow: 1000000},
+    // Current Claude ids via AI Gateway Unified Billing (verified fire-247, 22/22 on both gateways).
+    // The dated/aspirational ids (claude-opus-5 / claude-sonnet-5) 401 through Unified Billing, so
+    // only the live 4.5 ids ship. Enabled via deployment.jsonc aiGateway.providers.
+    "claude-sonnet-4-5": {name: "Claude Sonnet 4.5", contextWindow: 200000},
     "claude-haiku-4-5": {name: "Claude Haiku 4.5", contextWindow: 200000},
   },
   "openai": {

@@ -64,6 +64,7 @@ import { Route as ResearchRouteImport } from './routes/research'
 import { Route as SandboxesRouteImport } from './routes/sandboxes'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SecretsRouteImport } from './routes/secrets'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SkillsRouteImport } from './routes/skills'
@@ -357,6 +358,11 @@ const SecretsRoute = SecretsRouteImport.update({
   path: '/secrets',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SigninRoute = SigninRouteImport.update({
   id: '/signin',
   path: '/signin',
@@ -499,6 +505,7 @@ export interface FileRoutesByFullPath {
   '/sandboxes': typeof SandboxesRoute
   '/search': typeof SearchRoute
   '/secrets': typeof SecretsRoute
+  '/settings': typeof SettingsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/skills': typeof SkillsRoute
@@ -573,6 +580,7 @@ export interface FileRoutesByTo {
   '/sandboxes': typeof SandboxesRoute
   '/search': typeof SearchRoute
   '/secrets': typeof SecretsRoute
+  '/settings': typeof SettingsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/skills': typeof SkillsRoute
@@ -648,6 +656,7 @@ export interface FileRoutesById {
   '/sandboxes': typeof SandboxesRoute
   '/search': typeof SearchRoute
   '/secrets': typeof SecretsRoute
+  '/settings': typeof SettingsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/skills': typeof SkillsRoute
@@ -724,6 +733,7 @@ export interface FileRouteTypes {
     | '/sandboxes'
     | '/search'
     | '/secrets'
+    | '/settings'
     | '/signin'
     | '/signup'
     | '/skills'
@@ -798,6 +808,7 @@ export interface FileRouteTypes {
     | '/sandboxes'
     | '/search'
     | '/secrets'
+    | '/settings'
     | '/signin'
     | '/signup'
     | '/skills'
@@ -872,6 +883,7 @@ export interface FileRouteTypes {
     | '/sandboxes'
     | '/search'
     | '/secrets'
+    | '/settings'
     | '/signin'
     | '/signup'
     | '/skills'
@@ -947,6 +959,7 @@ export interface RootRouteChildren {
   SandboxesRoute: typeof SandboxesRoute
   SearchRoute: typeof SearchRoute
   SecretsRoute: typeof SecretsRoute
+  SettingsRoute: typeof SettingsRoute
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
   SkillsRoute: typeof SkillsRoute
@@ -1353,6 +1366,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SecretsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signin': {
       id: '/signin'
       path: '/signin'
@@ -1531,6 +1551,7 @@ const rootRouteChildren: RootRouteChildren = {
   SandboxesRoute: SandboxesRoute,
   SearchRoute: SearchRoute,
   SecretsRoute: SecretsRoute,
+  SettingsRoute: SettingsRoute,
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,
   SkillsRoute: SkillsRoute,

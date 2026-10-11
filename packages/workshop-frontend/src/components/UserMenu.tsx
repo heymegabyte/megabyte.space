@@ -39,6 +39,12 @@ export default function UserMenu() {
           Profile
         </DropdownMenu.Item>
         <DropdownMenu.Item
+          onClick={() => navigate({ to: '/settings' })}
+          className={MENU_ITEM}
+        >
+          Settings
+        </DropdownMenu.Item>
+        <DropdownMenu.Item
           onClick={() => navigate({ to: '/providers' })}
           className={MENU_ITEM}
         >

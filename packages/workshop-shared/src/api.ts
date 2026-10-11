@@ -1278,11 +1278,20 @@ export const SUGGESTED_MODELS: Record<
   AiModelProvider,
   Record<string, {name: string, contextWindow: number, outputLimit?: number}>
 > = {
+  // openai is FIRST so gpt-4o is models[0] — the DEFAULT model selected on the Home composer
+  // (getStoredSelectedModel falls back to models[0]). Brian 2026-10-10: "OpenAI selected by default".
+  "openai": {
+    // Reached via the account's AI Gateway Unified Billing (NO BYOK key) — the SAME path proven for
+    // Anthropic Claude 4.5 (fire-247) and verified submitting in the Workshop. gpt-4o leads (the
+    // default). o-series (o3/o4-mini) are intentionally absent: they reject `max_tokens` and break the
+    // chat contract. Enabled via deployment.jsonc aiGateway.providers.
+    "gpt-4o": {name: "GPT-4o (OpenAI)", contextWindow: 128000, outputLimit: 16384},
+    "gpt-4.1": {name: "GPT-4.1 (OpenAI)", contextWindow: 1047576, outputLimit: 32768},
+    "gpt-4o-mini": {name: "GPT-4o mini (OpenAI)", contextWindow: 128000, outputLimit: 16384},
+  },
   "cloudflare": {
     // Keyless Workers AI — pre-authenticated in-account over the WORKERS_AI binding, no key needed.
-    // Ids verified live in the account catalog (ai/models/search); context windows are the real
-    // catalog values. DeepSeek V4 Pro leads the list so it is the default picked model (the
-    // DeepSeek-first doctrine + the status line's "DeepSeek V4-Pro").
+    // Ids verified live in the account catalog (ai/models/search); context windows are the real values.
     "@cf/deepseek-ai/deepseek-v4-pro-0813": {
       name: "DeepSeek V4 Pro (Workers AI)", contextWindow: 1048576,
       outputLimit: WORKERS_AI_OUTPUT_LIMIT,
@@ -1313,11 +1322,6 @@ export const SUGGESTED_MODELS: Record<
     // only the live 4.5 ids ship. Enabled via deployment.jsonc aiGateway.providers.
     "claude-sonnet-4-5": {name: "Claude Sonnet 4.5", contextWindow: 200000},
     "claude-haiku-4-5": {name: "Claude Haiku 4.5", contextWindow: 200000},
-  },
-  "openai": {
-    "gpt-5.6-sol": {name: "GPT 5.6 Sol", contextWindow: 1050000, outputLimit: 128000},
-    "gpt-5.6-luna": {name: "GPT 5.6 Luna", contextWindow: 1050000, outputLimit: 128000},
-    "gpt-5.6-terra": {name: "GPT 5.6 Terra", contextWindow: 1050000, outputLimit: 128000},
   },
   "google": {
     "gemini-3.6-flash": {name: "Gemini 3.6 Flash", contextWindow: 1048576},

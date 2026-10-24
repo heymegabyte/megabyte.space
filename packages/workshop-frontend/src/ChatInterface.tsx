@@ -1797,6 +1797,7 @@ export const ChatInput = ({
   models,
   selectedModel,
   onModelChange,
+  modelsLoading = false,
   pendingConsoleLogCount = 0,
   consoleLogPreview = "",
   consoleLogSeverity = "info",
@@ -1838,6 +1839,13 @@ export const ChatInput = ({
   models: AiChatAuthorInfo[];
   selectedModel: string | null;
   onModelChange: (modelId: string | null) => void;
+  /**
+   * Whether the model list is still being fetched (Home). Drives an honest "Loading models…"
+   * label + menu row instead of a bare "No agent" while listModels() is in flight, so a slow or
+   * cold model fetch never reads as "no models available". Default false — the workspace view
+   * passes an already-loaded list.
+   */
+  modelsLoading?: boolean;
   pendingConsoleLogCount?: number;
   consoleLogPreview?: string;
   consoleLogSeverity?: "error" | "warn" | "info";
@@ -3172,7 +3180,7 @@ export const ChatInput = ({
       ? "warning"
       : "log";
   const selectedModelLabel = selectedModel == null
-    ? "No agent"
+    ? (modelsLoading && models.length === 0 ? "Loading models…" : "No agent")
     : models.find((model) => model.id === selectedModel)?.name ?? selectedModel;
 
   const hasReadyAttachment = pendingAttachments.some(
@@ -3559,6 +3567,9 @@ export const ChatInput = ({
                   }
                 />
                 <DropdownMenu.Content className="themed-floating-shadow-lg !z-[1100] !min-w-[190px] rounded-2xl border border-kumo-line/70 bg-kumo-base p-1">
+                  {modelsLoading && models.length === 0 && (
+                    <div className="px-2 py-1.5 text-[12px] leading-4 text-kumo-inactive">Loading models…</div>
+                  )}
                   {models.map((model) => {
                     const active = selectedModel === model.id;
                     return (

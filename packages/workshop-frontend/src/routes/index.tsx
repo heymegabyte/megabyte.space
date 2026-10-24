@@ -54,6 +54,9 @@ export function HomePageContent({ prompt }: HomeSearch) {
   const toasts = useKumoToastManager();
 
   const [models, setModels] = useState<AiChatAuthorInfo[]>([]);
+  // The model list is fetched async below; until it settles the picker shows an honest
+  // "Loading models…" rather than a bare "No agent" (which read as "no models available").
+  const [modelsLoading, setModelsLoading] = useState(true);
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
   // Bumped each time a task suggestion is picked; the composer re-seeds its text off the nonce.
   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
@@ -71,6 +74,7 @@ export function HomePageContent({ prompt }: HomeSearch) {
 
   useEffect(() => {
     let cancelled = false;
+    setModelsLoading(true);
     authenticatedApi.listModels()
       .then((list) => {
         if (cancelled) return;
@@ -84,6 +88,9 @@ export function HomePageContent({ prompt }: HomeSearch) {
         if (classifyRpcError(err) !== "connection") {
           toasts.add({ title: "Couldn't load AI models", variant: "error" });
         }
+      })
+      .finally(() => {
+        if (!cancelled) setModelsLoading(false);
       });
     return () => {
       cancelled = true;
@@ -205,6 +212,7 @@ export function HomePageContent({ prompt }: HomeSearch) {
             onSend={handleSend}
             isAgentActive={false}
             models={models}
+            modelsLoading={modelsLoading}
             selectedModel={selectedModel}
             onModelChange={handleModelChange}
             newChat

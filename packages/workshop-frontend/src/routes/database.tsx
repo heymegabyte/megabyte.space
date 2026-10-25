@@ -324,7 +324,11 @@ function SchemaMap({
           viewBox={`0 0 ${width} ${height}`}
           width={width}
           height={height}
-          role="img"
+          // role="group" (not "img"): the diagram CONTAINS interactive table nodes (<g role="button"
+          // tabIndex=0>), and a role="img" is an atomic leaf — nesting interactive controls inside it
+          // is the axe "nested-interactive" violation. A labelled group legitimately contains focusable
+          // controls, so this keeps the keyboard-accessible table nodes AND clears the a11y gate.
+          role="group"
           aria-label={`Relationship diagram of ${graph.nodes.length} tables and ${graph.edges.length} foreign keys`}
           className="mx-auto h-auto max-w-full"
         >

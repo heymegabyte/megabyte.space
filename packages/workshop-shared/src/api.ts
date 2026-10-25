@@ -1317,10 +1317,15 @@ export const SUGGESTED_MODELS: Record<
     },
   },
   "anthropic": {
-    // Current Claude ids via AI Gateway Unified Billing (verified fire-247, 22/22 on both gateways).
-    // The dated/aspirational ids (claude-opus-5 / claude-sonnet-5) 401 through Unified Billing, so
-    // only the live 4.5 ids ship. Enabled via deployment.jsonc aiGateway.providers.
-    "claude-sonnet-4-5": {name: "Claude Sonnet 4.5", contextWindow: 200000},
+    // Current Claude ids via AI Gateway Unified Billing (NO BYOK) — ALL verified live 200 on the
+    // megabyte-space gateway 2026-10-25: claude-opus-4-8 (the FLAGSHIP / best Anthropic), claude-sonnet-4-6
+    // (newer than the old 4.5), claude-haiku-4-5. Opus leads so "the best of Anthropic" is shown. Anthropic
+    // uses `max_tokens` natively → these work with the backend's existing chat contract (unlike OpenAI
+    // gpt-5/o-series, which 400 on `max_tokens` and need `max_completion_tokens`). Only ASPIRATIONAL ids
+    // that don't exist (claude-opus-5 / claude-sonnet-5 / claude-opus-4-1) 404/401 — NOT the real 4.x ids.
+    // Enabled via deployment.jsonc aiGateway.providers.
+    "claude-opus-4-8": {name: "Claude Opus 4.8", contextWindow: 200000},
+    "claude-sonnet-4-6": {name: "Claude Sonnet 4.6", contextWindow: 200000},
     "claude-haiku-4-5": {name: "Claude Haiku 4.5", contextWindow: 200000},
   },
   "google": {

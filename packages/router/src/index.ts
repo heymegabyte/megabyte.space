@@ -24,6 +24,10 @@ export interface Env {
   AUTH?: Fetcher;
   /** "1" ⇒ forward /api/auth/* to AUTH (baked-in Better Auth). Unset ⇒ /api/auth/* falls to workshop. */
   BETTER_AUTH?: string;
+  /** Cloudflare Flagship feature-flag binding (idea #5). Evaluated at the edge; the binding falls back
+   *  to the provided default on any miss. Optional so dev (no binding) + a deploy before provisioning
+   *  both stay safe (/api/flags returns the default). */
+  FLAGS?: { getBooleanValue(key: string, defaultValue: boolean, context?: Record<string, unknown>): Promise<boolean> };
   [key: string]: unknown;
 }
 
@@ -180,6 +184,21 @@ export default {
     // packages/home/worker.ts; flag-gated by BETTER_AUTH so it ships only when the AUTH binding exists.
     if (env.BETTER_AUTH === "1" && env.AUTH && url.pathname.startsWith("/api/auth/")) {
       return env.AUTH.fetch(req);
+    }
+
+    // Cloudflare Flagship feature flags, evaluated at the edge (estate idea #5). Router-owned, so it
+    // MUST precede the /api → workshop proxy below (/api/flags is a sub-path of /api). Fail-soft: the
+    // binding returns the default on any miss, and an absent binding (dev / a deploy before the app is
+    // provisioned) yields the safe default too. The frontend's NativeOsModeContext reads native_os_only
+    // as the SERVER-SIDE DEFAULT for the "Native OS only" toggle (a dark-launchable estate-wide default).
+    if (req.method === "GET" && url.pathname === "/api/flags") {
+      const nativeOsOnly = env.FLAGS
+        ? await env.FLAGS.getBooleanValue("native_os_only", false, {})
+        : false;
+      return Response.json(
+        { native_os_only: nativeOsOnly },
+        { headers: { "cache-control": "no-store" } },
+      );
     }
 
     if (url.pathname === "/api" || url.pathname.startsWith("/api/") ||

@@ -14,6 +14,17 @@
     }
   ],
 
+  // Cloudflare Flagship feature-flag binding (estate idea #5). Evaluated at the edge in src/index.ts
+  // (/api/flags) with automatic fallback to the provided default. app_id = the "megabyte-os" Flagship
+  // app (provisioned via the REST API). This key survives config generation (deploy.ts structuredClones
+  // this base + only overwrites name/route/services/vars), so it reaches the generated prod config.
+  "flagship": [
+    {
+      "binding": "FLAGS",
+      "app_id": "83ba3cf1-c6ae-4858-9a22-380fd0589661"
+    }
+  ],
+
   // The router owns the public origin for customer instances, so it serves the frontend.
   // `run_worker_first` runs the worker for EVERY HTML navigation (`/*`) so the BA-4 auth-on-action
   // edge gate (src/index.ts) can intercept anonymous navs once the Cloudflare Access edge gate is

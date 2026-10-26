@@ -54,6 +54,17 @@ const LOGIN_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Sign in · Megabyte OS</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<meta name="description" content="Megabyte OS — an autonomous business operating system on Cloudflare. Tell it an outcome; it plans, builds, operates, and verifies until it's achieved. Sign in to enter." />
+<link rel="canonical" href="https://megabyte.space/" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Megabyte OS" />
+<meta property="og:url" content="https://megabyte.space/" />
+<meta property="og:title" content="Megabyte OS — Autonomous Business Operating System" />
+<meta property="og:description" content="Tell it an outcome; it plans, builds, operates, and verifies on Cloudflare's edge. Megabyte Labs." />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="Megabyte OS — Autonomous Business Operating System" />
+<meta name="twitter:description" content="Tell it an outcome; it plans, builds, operates, and verifies on Cloudflare's edge." />
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Megabyte OS","applicationCategory":"BusinessApplication","operatingSystem":"Cloudflare","url":"https://megabyte.space/","description":"An autonomous business operating system: tell it an outcome and it plans, builds, operates, and verifies on Cloudflare's edge.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"Megabyte Labs","url":"https://megabyte.space"}}</script>
 <style>
   *,*::before,*::after{box-sizing:border-box}
   :root{--bg:#060610;--cyan:#00E5FF;--line:rgba(255,255,255,.10);--sub:rgba(255,255,255,.60);--fg:#eaf6ff}

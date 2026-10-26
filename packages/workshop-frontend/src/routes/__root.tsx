@@ -9,6 +9,7 @@ import { markConnectionRestored } from '../main'
 import { useAuth, CF_ACCESS_MODE } from '../useAuth'
 import { AuthProvider } from '../AuthContext'
 import { FeatureFlagsProvider } from '../FeatureFlagsContext'
+import { NativeOsModeProvider } from '../NativeOsModeContext'
 import Header from '../components/Header'
 import LoginPage from '../LoginPage'
 import LandingHomepage from '../components/LandingHomepage'
@@ -239,20 +240,24 @@ function AuthenticatedShell({
   // those two top bars is showing, never by a banner that reflows the page (see ReconnectingChip).
   const fullscreen = isWorkspaceEditor
   return (
-    <Suspense fallback={<ShellSpinner />}>
-      <AccountSelectionModal />
-      {/* ⌘K is mounted here — OUTSIDE the fullscreen/AppShell split — so it works on every authed
-          surface, including the fullscreen workspace editor (fire-86, WS-N3). */}
-      <CommandPaletteHost />
-      {fullscreen ? (
-        <main>
-          <Outlet />
-        </main>
-      ) : (
-        <AppShell>
-          <Outlet />
-        </AppShell>
-      )}
-    </Suspense>
+    // NativeOsModeProvider wraps BOTH the ⌘K palette and the AppShell sidebar (different subtrees)
+    // so the "Native Cloudflare OS only" toggle in the rail also filters the command palette.
+    <NativeOsModeProvider>
+      <Suspense fallback={<ShellSpinner />}>
+        <AccountSelectionModal />
+        {/* ⌘K is mounted here — OUTSIDE the fullscreen/AppShell split — so it works on every authed
+            surface, including the fullscreen workspace editor (fire-86, WS-N3). */}
+        <CommandPaletteHost />
+        {fullscreen ? (
+          <main>
+            <Outlet />
+          </main>
+        ) : (
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        )}
+      </Suspense>
+    </NativeOsModeProvider>
   )
 }

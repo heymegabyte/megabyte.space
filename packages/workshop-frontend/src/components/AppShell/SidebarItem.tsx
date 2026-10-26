@@ -1,5 +1,7 @@
 import { Link, useRouterState, type LinkProps } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { useNativeOsMode } from '../../NativeOsModeContext'
+import { isNativeSidebarPath } from '../../nativeRoutes'
 
 /**
  * A single nav row in the sidebar. Renders as a TanStack <Link>. Active state is computed from the
@@ -30,6 +32,11 @@ export default function SidebarItem({
   // Resolve the active path manually so we can style the icon as well as the row. For parameterized
   // routes (e.g. "/gatekeepers/$appId"), substitute the params so the resolved path can match.
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  // "Native Cloudflare OS only" mode hides every custom surface we added — check the RAW `to`
+  // template (pre-param-substitution) against the native allow-set. Hooks above run unconditionally;
+  // the conditional return is below them (React rules of hooks).
+  const { nativeOsOnly } = useNativeOsMode()
+  if (nativeOsOnly && !isNativeSidebarPath(typeof to === 'string' ? to : '')) return null
   let target = typeof to === 'string' ? to : ''
   if (params) {
     for (const [key, value] of Object.entries(params as Record<string, string>)) {

@@ -69,6 +69,8 @@ import { useAuthenticatedApi } from '../../AuthContext'
 import { useTheme } from '../../ThemeContext'
 import type { ThemeMode } from '../../theme'
 import { useUiFeatureFlag } from '../../FeatureFlagsContext'
+import { useNativeOsMode } from '../../NativeOsModeContext'
+import { isNativePaletteCommand } from '../../nativeRoutes'
 import type { GadgetMetadataWithTimestamps, OutputFormatOffer } from '@gadgets/workshop-shared/api'
 import { FormatGlyph } from '../format/FormatVisuals'
 import { createFromFormat } from '../format/useOutputFormats'
@@ -216,6 +218,10 @@ export default function CommandPalette({
   const { enabled: pulseEnabled } = useUiFeatureFlag('pulse')
   const { enabled: modelCatalogEnabled } = useUiFeatureFlag('model-catalog')
   const { enabled: gadgetsTableEnabled } = useUiFeatureFlag('gadgets-table')
+
+  // "Native Cloudflare OS only" mode (shared with the sidebar toggle): when on, ⌘K drops every
+  // custom nav destination too, so search never jumps to a surface the sidebar is hiding.
+  const { nativeOsOnly } = useNativeOsMode()
 
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -795,6 +801,10 @@ export default function CommandPalette({
       },
     ]
 
+    // Native-OS-only mode: keep just the native nav destinations + global actions + workspace
+    // creation (mirrors the sidebar filter), dropping every custom preview page from ⌘K too.
+    const visibleNav = nativeOsOnly ? nav.filter((c) => isNativePaletteCommand(c.id)) : nav
+
     const wsBase: Command[] = gadgets
       .toSorted((a, b) => b.lastActive.getTime() - a.lastActive.getTime())
       .map((g) => ({
@@ -830,12 +840,12 @@ export default function CommandPalette({
 
     const built: Group[] = searching
       ? [
-          { heading: 'Actions', items: refine(nav, nav.length) },
+          { heading: 'Actions', items: refine(visibleNav, visibleNav.length) },
           { heading: 'Workspaces', items: refine(wsBase, 8) },
           { heading: 'Blueprints', items: refine(bpBase, 8) },
         ]
       : [
-          { heading: 'Actions', items: refine(nav, nav.length) },
+          { heading: 'Actions', items: refine(visibleNav, visibleNav.length) },
           { heading: 'Recent workspaces', items: refine(wsBase, 4) },
         ]
 
@@ -852,6 +862,7 @@ export default function CommandPalette({
     pulseEnabled,
     modelCatalogEnabled,
     gadgetsTableEnabled,
+    nativeOsOnly,
   ])
 
   // Keep the active index in range as the result set changes.

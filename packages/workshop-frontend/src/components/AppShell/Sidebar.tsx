@@ -65,6 +65,7 @@ import { useSiteName } from '../../ServerConfigContext'
 import SiteLogo from '../SiteLogo'
 import { useGatekeeperApps } from '../../useGatekeeperApps'
 import { useUiFeatureFlag } from '../../FeatureFlagsContext'
+import { useNativeOsMode } from '../../NativeOsModeContext'
 import { openCommandPalette } from './commandPaletteBus'
 import SidebarItem from './SidebarItem'
 import {
@@ -73,6 +74,7 @@ import {
   SidebarWorkspacesLists,
 } from './SidebarWorkspaces'
 import SidebarUtilityStrip from './SidebarUtilityStrip'
+import SidebarNativeModeToggle from './SidebarNativeModeToggle'
 
 /**
  * The persistent left rail. Three pinned regions sandwich a single scrolling region of lists, so
@@ -106,6 +108,9 @@ export default function Sidebar({
   // Pulse (the Opportunity Engine) is the proactive entry point, so its row sits FIRST in the nav
   // (above Home). Same gate — no dead link to a "not available" route when the flag is off.
   const { enabled: pulseEnabled } = useUiFeatureFlag('pulse')
+  // "Native Cloudflare OS only" mode: SidebarItem hides every custom row; here we also hide the
+  // "Operate" section header, which is entirely custom surfaces and would otherwise orphan.
+  const { nativeOsOnly } = useNativeOsMode()
 
   return (
     <aside
@@ -178,8 +183,8 @@ export default function Sidebar({
           {/* Primary nav — grouped into sections (Operate / Build / Library) so the growing rail
               stays scannable. Section headers hide when the sidebar is collapsed (icon-only). */}
           <nav className="flex flex-col gap-0.5 px-2">
-            {/* ── Operate: the proactive, outcome-driven surfaces ── */}
-            {!collapsed && (
+            {/* ── Operate: the proactive, outcome-driven surfaces (all custom — hidden in native mode) ── */}
+            {!collapsed && !nativeOsOnly && (
               <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-kumo-inactive">Operate</p>
             )}
             {pulseEnabled && (
@@ -616,6 +621,7 @@ export default function Sidebar({
         </div>
       </SidebarWorkspacesProvider>
 
+      <SidebarNativeModeToggle collapsed={collapsed} />
       <SidebarUtilityStrip collapsed={collapsed} />
     </aside>
   )

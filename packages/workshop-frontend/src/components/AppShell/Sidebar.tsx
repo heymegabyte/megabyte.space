@@ -178,8 +178,11 @@ export default function Sidebar({
       )}
 
       <SidebarWorkspacesProvider>
-        {/* Pinned top stack. shrink-0 keeps it from squishing when the lists below grow. */}
-        <div className="flex shrink-0 flex-col gap-3 pt-3">
+        {/* Single scrolling region: the primary nav + workspace tools + workspace lists all scroll
+            TOGETHER (flex-1 + min-h-0 + overflow-y-auto), so a long nav's bottom rows stay reachable
+            on any viewport height. The brand row above and the native-mode toggle + utility strip
+            below stay pinned. */}
+        <div className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-3 pb-2">
           {/* Primary nav — grouped into sections (Operate / Build / Library) so the growing rail
               stays scannable. Section headers hide when the sidebar is collapsed (icon-only). */}
           <nav className="flex flex-col gap-0.5 px-2">
@@ -610,13 +613,11 @@ export default function Sidebar({
             })}
           </nav>
 
-          {/* Workspace tools: search. Pinned so it's always reachable. */}
+          {/* Workspace tools: search (collapsed-only — expanded search lives in the brand row). */}
           <SidebarWorkspacesTools collapsed={collapsed} />
-        </div>
 
-        {/* Scrolling middle: only the Favorites / Recent workspaces / Recent blueprints lists.
-            min-h-0 lets flex children compute scroll height correctly. */}
-        <div className="sidebar-scroll mt-1 min-h-0 flex-1 overflow-y-auto">
+          {/* Favorites / Recent workspaces lists — scroll TOGETHER with the nav above in this one
+              region, so the whole rail is reachable; the toggle + utility strip below stay pinned. */}
           <SidebarWorkspacesLists collapsed={collapsed} />
         </div>
       </SidebarWorkspacesProvider>

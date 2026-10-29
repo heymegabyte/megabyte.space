@@ -28,6 +28,8 @@ export interface Env {
    *  to the provided default on any miss. Optional so dev (no binding) + a deploy before provisioning
    *  both stay safe (/api/flags returns the default). */
   FLAGS?: { getBooleanValue(key: string, defaultValue: boolean, context?: Record<string, unknown>): Promise<boolean> };
+  /** CF version-metadata binding — the deployed router version, surfaced at GET /health (ESTATE #9). */
+  CF_VERSION?: { id: string; tag: string; timestamp: string };
   [key: string]: unknown;
 }
 
@@ -209,6 +211,15 @@ function withCsp(res: Response): Response {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+
+    // Version-stamped health probe (ESTATE #9 apex half) — public, BEFORE the force-login gate so
+    // monitoring + verify-prod can read the LIVE deployed apex version. Mirrors the standalone workers.
+    if (req.method === "GET" && url.pathname === "/health") {
+      return Response.json(
+        { ok: true, service: "megabyte-os", version: env.CF_VERSION ?? null, ts: new Date().toISOString() },
+        { headers: { "cache-control": "no-store" } },
+      );
+    }
 
     for (const key of Object.keys(env)) {
       if (!key.startsWith("GATEKEEPER_")) continue;

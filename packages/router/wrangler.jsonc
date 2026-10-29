@@ -46,6 +46,11 @@
     ]
   },
 
+  // CF version-metadata binding — the deployed router version {id,tag,timestamp}, surfaced at GET
+  // /health so monitoring + verify-prod can assert the LIVE apex version (ESTATE #9 apex half).
+  // Survives config generation (deploy.ts structuredClones this base).
+  "version_metadata": { "binding": "CF_VERSION" },
+
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

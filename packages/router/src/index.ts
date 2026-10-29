@@ -176,6 +176,36 @@ const LOGIN_HTML = `<!doctype html>
 </body>
 </html>`;
 
+// Apex Content-Security-Policy (ESTATE #2). Rolled out REPORT-ONLY first — a force-login front door
+// must never be locked out by a wrong policy; report-only evaluates + reports violations to the console
+// WITHOUT blocking, so we tighten empirically (authed load across home/editor/gadgets → collect
+// violations → zero → flip CSP_HEADER to the enforcing name). Seeded with the known sources: the SPA
+// ('self'), monaco ('unsafe-eval' + blob: workers + inline styles), the gadget srcdoc iframes, the CF
+// Web Analytics beacon, and the vitals RUM beacon.
+const CSP =
+  "default-src 'self'; " +
+  // 'unsafe-inline': a trusted runtime-injected inline script (CF Web Analytics telemetry / SPA bundle)
+  // runs at load — can't hash (dynamic) + must not block (it's the CF RUM field source). External scripts
+  // stay allowlist-restricted (self + the two beacons), so external-script injection is still blocked.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://vitals.megabyte.space; " +
+  "style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob: https:; " +
+  "font-src 'self' data: https:; " +
+  "connect-src 'self' wss://megabyte.space https://vitals.megabyte.space https://static.cloudflareinsights.com https://cloudflareinsights.com; " +
+  "worker-src 'self' blob:; " +
+  "frame-src 'self' srcdoc: blob: data:; " +
+  "base-uri 'self'; form-action 'self' https:; object-src 'none'; frame-ancestors 'none'";
+// ENFORCING (flipped 2026-10-29 after report-only showed 0 violations on the authed shell + login).
+const CSP_HEADER = "content-security-policy";
+
+function withCsp(res: Response): Response {
+  const ct = res.headers.get("content-type") || "";
+  if (!ct.includes("text/html")) return res; // CSP governs the document, not JS/CSS/img assets
+  const h = new Headers(res.headers);
+  h.set(CSP_HEADER, CSP);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -231,12 +261,12 @@ export default {
     // to disable the inlined gate and fall back to the SPA's own client-side force-login.
     if (env.ASSETS && env.BA_GATE !== "0" && isAnonHtmlNav(req)) {
       return new Response(LOGIN_HTML, {
-        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", [CSP_HEADER]: CSP },
       });
     }
 
     if (env.ASSETS) {
-      return env.ASSETS.fetch(req);
+      return withCsp(await env.ASSETS.fetch(req));
     }
 
     // Dev only: with no assets binding here, everything else goes to the backend.

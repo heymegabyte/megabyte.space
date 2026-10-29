@@ -68,6 +68,7 @@ import { useUiFeatureFlag } from '../../FeatureFlagsContext'
 import { useNativeOsMode } from '../../NativeOsModeContext'
 import { openCommandPalette } from './commandPaletteBus'
 import SidebarItem from './SidebarItem'
+import SidebarSection from './SidebarSection'
 import {
   SidebarWorkspacesProvider,
   SidebarWorkspacesTools,
@@ -186,10 +187,10 @@ export default function Sidebar({
           {/* Primary nav — grouped into sections (Operate / Build / Library) so the growing rail
               stays scannable. Section headers hide when the sidebar is collapsed (icon-only). */}
           <nav className="flex flex-col gap-0.5 px-2">
-            {/* ── Operate: the proactive, outcome-driven surfaces (all custom — hidden in native mode) ── */}
-            {!collapsed && !nativeOsOnly && (
-              <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-kumo-inactive">Operate</p>
-            )}
+            {/* ── Operate: the proactive, outcome-driven surfaces (all custom — hidden in native mode).
+                showHeader={!nativeOsOnly} → in native mode the rows all null out via SidebarItem and
+                the section renders nothing (no orphan header), exactly as before. ── */}
+            <SidebarSection id="operate" title="Operate" collapsed={collapsed} showHeader={!nativeOsOnly}>
             {pulseEnabled && (
               <SidebarItem
                 to="/pulse"
@@ -301,10 +302,10 @@ export default function Sidebar({
               collapsed={collapsed}
             />
 
+            </SidebarSection>
+
             {/* ── Build: where you make + manage your gadgets ── */}
-            {!collapsed && (
-              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-kumo-inactive">Build</p>
-            )}
+            <SidebarSection id="build" title="Build" collapsed={collapsed}>
             <SidebarItem
               to="/"
               label="Home"
@@ -512,10 +513,10 @@ export default function Sidebar({
               collapsed={collapsed}
             />
 
+            </SidebarSection>
+
             {/* ── Library: resources your gadgets draw on ── */}
-            {!collapsed && (
-              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-kumo-inactive">Library</p>
-            )}
+            <SidebarSection id="library" title="Library" collapsed={collapsed}>
             <SidebarItem
               to="/blueprints"
               label="Blueprints"
@@ -611,6 +612,7 @@ export default function Sidebar({
               />
               )
             })}
+            </SidebarSection>
           </nav>
 
           {/* Workspace tools: search (collapsed-only — expanded search lives in the brand row). */}

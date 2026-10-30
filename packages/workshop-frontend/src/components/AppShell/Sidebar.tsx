@@ -22,6 +22,7 @@ import {
   Cpu,
   Cube,
   Database,
+  Desktop,
   EnvelopeSimple,
   Flask,
   FlowArrow,
@@ -293,6 +294,12 @@ export default function Sidebar({
               to="/browser-runs"
               label="Browser Runs"
               icon={<Browser size={14} weight="regular" />}
+              collapsed={collapsed}
+            />
+            <SidebarItem
+              to="/machines"
+              label="Machines"
+              icon={<Desktop size={14} weight="regular" />}
               collapsed={collapsed}
             />
             <SidebarItem

@@ -46,6 +46,7 @@ import { Route as ImagesRouteImport } from './routes/images'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as KnowledgeRouteImport } from './routes/knowledge'
 import { Route as LogsRouteImport } from './routes/logs'
+import { Route as MachinesRouteImport } from './routes/machines'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as ModelsRouteImport } from './routes/models'
@@ -268,6 +269,11 @@ const LogsRoute = LogsRouteImport.update({
   path: '/logs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MachinesRoute = MachinesRouteImport.update({
+  id: '/machines',
+  path: '/machines',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const McpRoute = McpRouteImport.update({
   id: '/mcp',
   path: '/mcp',
@@ -487,6 +493,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof InboxRoute
   '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
+  '/machines': typeof MachinesRoute
   '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
@@ -562,6 +569,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof InboxRoute
   '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
+  '/machines': typeof MachinesRoute
   '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
@@ -638,6 +646,7 @@ export interface FileRoutesById {
   '/inbox': typeof InboxRoute
   '/knowledge': typeof KnowledgeRoute
   '/logs': typeof LogsRoute
+  '/machines': typeof MachinesRoute
   '/mcp': typeof McpRoute
   '/metrics': typeof MetricsRoute
   '/models': typeof ModelsRoute
@@ -715,6 +724,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/knowledge'
     | '/logs'
+    | '/machines'
     | '/mcp'
     | '/metrics'
     | '/models'
@@ -790,6 +800,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/knowledge'
     | '/logs'
+    | '/machines'
     | '/mcp'
     | '/metrics'
     | '/models'
@@ -865,6 +876,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/knowledge'
     | '/logs'
+    | '/machines'
     | '/mcp'
     | '/metrics'
     | '/models'
@@ -941,6 +953,7 @@ export interface RootRouteChildren {
   InboxRoute: typeof InboxRoute
   KnowledgeRoute: typeof KnowledgeRoute
   LogsRoute: typeof LogsRoute
+  MachinesRoute: typeof MachinesRoute
   McpRoute: typeof McpRoute
   MetricsRoute: typeof MetricsRoute
   ModelsRoute: typeof ModelsRoute
@@ -1240,6 +1253,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LogsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/machines': {
+      id: '/machines'
+      path: '/machines'
+      fullPath: '/machines'
+      preLoaderRoute: typeof MachinesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/mcp': {
       id: '/mcp'
       path: '/mcp'
@@ -1533,6 +1553,7 @@ const rootRouteChildren: RootRouteChildren = {
   InboxRoute: InboxRoute,
   KnowledgeRoute: KnowledgeRoute,
   LogsRoute: LogsRoute,
+  MachinesRoute: MachinesRoute,
   McpRoute: McpRoute,
   MetricsRoute: MetricsRoute,
   ModelsRoute: ModelsRoute,

@@ -311,215 +311,66 @@ export default function Sidebar({
 
             </SidebarSection>
 
-            {/* ── Build: where you make + manage your gadgets ── */}
+            {/* ── Build + the CF primitives, split into right-sized collapsible groups so the long
+                rail stays scannable. Each group is an independently collapsible + persisted
+                SidebarSection; the taxonomy is reversible (it's just section assignments). ── */}
             <SidebarSection id="build" title="Build" collapsed={collapsed}>
-            <SidebarItem
-              to="/"
-              label="Home"
-              icon={<House size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/workspaces"
-              label="Workspaces"
-              icon={<SquaresFour size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
+            <SidebarItem to="/" label="Home" icon={<House size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/workspaces" label="Workspaces" icon={<SquaresFour size={14} weight="regular" />} collapsed={collapsed} />
             {gadgetsTableEnabled && (
-              <SidebarItem
-                to="/gadgets"
-                label="Gadgets"
-                icon={<GridFour size={14} weight="regular" />}
-                collapsed={collapsed}
-              />
+              <SidebarItem to="/gadgets" label="Gadgets" icon={<GridFour size={14} weight="regular" />} collapsed={collapsed} />
             )}
-            <SidebarItem
-              to="/database"
-              label="Database"
-              icon={<Database size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/outputs"
-              label="Outputs"
-              icon={<Stack size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/artifacts"
-              label="Artifacts"
-              icon={<Cards size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/releases"
-              label="Releases"
-              icon={<RocketLaunch size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/billing"
-              label="Billing"
-              icon={<Receipt size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/budgets"
-              label="Budgets"
-              icon={<Wallet size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/audit"
-              label="Audit"
-              icon={<SealCheck size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/logs"
-              label="Logs"
-              icon={<Terminal size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/domains"
-              label="Domains"
-              icon={<Globe size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/queues"
-              label="Queues"
-              icon={<Queue size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/secrets"
-              label="Secrets"
-              icon={<Key size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/storage"
-              label="Storage"
-              icon={<HardDrives size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/images"
-              label="Images"
-              icon={<Images size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/stream"
-              label="Stream"
-              icon={<VideoCamera size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/turnstile"
-              label="Turnstile"
-              icon={<ShieldCheck size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/hyperdrive"
-              label="Hyperdrive"
-              icon={<Lightning size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/compute"
-              label="Compute"
-              icon={<Cpu size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/sandboxes"
-              label="Sandboxes"
-              icon={<Code size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/environments"
-              label="Environments"
-              icon={<StackSimple size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/metrics"
-              label="Metrics"
-              icon={<ChartBar size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/analytics-engine"
-              label="Analytics Engine"
-              icon={<ChartScatter size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/permissions"
-              label="Permissions"
-              icon={<ShieldCheck size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/provenance"
-              label="Provenance"
-              icon={<ClockCounterClockwise size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/workflows"
-              label="Workflows"
-              icon={<FlowArrow size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/ai-gateway"
-              label="AI Gateway"
-              icon={<Gauge size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/vectorize"
-              label="Vectorize"
-              icon={<ShareNetwork size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/autorag"
-              label="AI Search"
-              icon={<Sparkle size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/durable-objects"
-              label="Durable Objects"
-              icon={<Shapes size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/realtime"
-              label="Realtime"
-              icon={<VideoCamera size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/email"
-              label="Email"
-              icon={<EnvelopeSimple size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
-            <SidebarItem
-              to="/notifications"
-              label="Notifications"
-              icon={<Bell size={14} weight="regular" />}
-              collapsed={collapsed}
-            />
+            <SidebarItem to="/outputs" label="Outputs" icon={<Stack size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/artifacts" label="Artifacts" icon={<Cards size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/releases" label="Releases" icon={<RocketLaunch size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/environments" label="Environments" icon={<StackSimple size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/sandboxes" label="Sandboxes" icon={<Code size={14} weight="regular" />} collapsed={collapsed} />
+            </SidebarSection>
 
+            {/* ── Data: storage + data primitives ── */}
+            <SidebarSection id="data" title="Data" collapsed={collapsed}>
+            <SidebarItem to="/database" label="Database" icon={<Database size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/storage" label="Storage" icon={<HardDrives size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/images" label="Images" icon={<Images size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/stream" label="Stream" icon={<VideoCamera size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/queues" label="Queues" icon={<Queue size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/vectorize" label="Vectorize" icon={<ShareNetwork size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/autorag" label="AI Search" icon={<Sparkle size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/durable-objects" label="Durable Objects" icon={<Shapes size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/hyperdrive" label="Hyperdrive" icon={<Lightning size={14} weight="regular" />} collapsed={collapsed} />
+            </SidebarSection>
+
+            {/* ── Compute & AI: execution + model surfaces ── */}
+            <SidebarSection id="compute" title="Compute & AI" collapsed={collapsed}>
+            <SidebarItem to="/compute" label="Compute" icon={<Cpu size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/workflows" label="Workflows" icon={<FlowArrow size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/ai-gateway" label="AI Gateway" icon={<Gauge size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/realtime" label="Realtime" icon={<VideoCamera size={14} weight="regular" />} collapsed={collapsed} />
+            </SidebarSection>
+
+            {/* ── Delivery: edge delivery + comms ── */}
+            <SidebarSection id="delivery" title="Delivery" collapsed={collapsed}>
+            <SidebarItem to="/domains" label="Domains" icon={<Globe size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/email" label="Email" icon={<EnvelopeSimple size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/notifications" label="Notifications" icon={<Bell size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/turnstile" label="Turnstile" icon={<ShieldCheck size={14} weight="regular" />} collapsed={collapsed} />
+            </SidebarSection>
+
+            {/* ── Observe: telemetry + audit trail ── */}
+            <SidebarSection id="observe" title="Observe" collapsed={collapsed}>
+            <SidebarItem to="/metrics" label="Metrics" icon={<ChartBar size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/analytics-engine" label="Analytics Engine" icon={<ChartScatter size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/logs" label="Logs" icon={<Terminal size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/audit" label="Audit" icon={<SealCheck size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/provenance" label="Provenance" icon={<ClockCounterClockwise size={14} weight="regular" />} collapsed={collapsed} />
+            </SidebarSection>
+
+            {/* ── Govern: access + cost controls ── */}
+            <SidebarSection id="govern" title="Govern" collapsed={collapsed}>
+            <SidebarItem to="/secrets" label="Secrets" icon={<Key size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/permissions" label="Permissions" icon={<ShieldCheck size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/billing" label="Billing" icon={<Receipt size={14} weight="regular" />} collapsed={collapsed} />
+            <SidebarItem to="/budgets" label="Budgets" icon={<Wallet size={14} weight="regular" />} collapsed={collapsed} />
             </SidebarSection>
 
             {/* ── Library: resources your gadgets draw on ── */}

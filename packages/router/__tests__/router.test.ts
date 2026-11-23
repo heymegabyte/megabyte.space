@@ -24,6 +24,34 @@ async function route(env: Env, path: string): Promise<string> {
 }
 
 describe('router fetch', () => {
+  it('uses /login as the passwordless Better Auth entry point', async () => {
+    const env = makeEnv({ ASSETS: stubFetcher('assets'), BA_GATE: '1' });
+    const navigation = { headers: { Accept: 'text/html' }, redirect: 'manual' as const };
+
+    const root = await router.fetch!(new Request('https://example.com/', navigation), env, {} as ExecutionContext);
+    expect(root.status).toBe(302);
+    expect(root.headers.get('location')).toBe('https://example.com/login');
+
+    const login = await router.fetch!(new Request('https://example.com/login', navigation), env, {} as ExecutionContext);
+    const html = await login.text();
+    expect(login.status).toBe(200);
+    expect(html).toContain('Continue with Google');
+    expect(html).toContain('Continue with GitHub');
+    expect(html).toContain('sign-in/magic-link');
+    expect(html).not.toMatch(/type="password"|mb-password/);
+  });
+
+  it('sends an authenticated /login visitor directly to the app', async () => {
+    const env = makeEnv({ ASSETS: stubFetcher('assets'), BA_GATE: '1' });
+    const req = new Request('https://example.com/login', {
+      headers: { Accept: 'text/html', Cookie: 'better-auth.session_token=test-only' },
+      redirect: 'manual',
+    });
+    const response = await router.fetch!(req, env, {} as ExecutionContext);
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('https://example.com/');
+  });
+
   it('routes /api and /blueprint-screenshot prefixes to the backend', async () => {
     const env = makeEnv({ ASSETS: stubFetcher('assets') });
     expect(await route(env, '/api')).toBe('backend');

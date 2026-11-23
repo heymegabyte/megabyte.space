@@ -39,7 +39,7 @@ export interface Env {
 function isAnonHtmlNav(req: Request): boolean {
   if (req.method !== "GET") return false;
   const { pathname } = new URL(req.url);
-  if (pathname === "/api" || pathname.startsWith("/api/") || pathname.startsWith("/assets/")) return false;
+  if (pathname === "/api" || pathname.startsWith("/api/") || pathname.startsWith("/assets/") || pathname === "/login") return false;
   if (!(req.headers.get("accept") || "").includes("text/html")) return false; // favicon/img/etc. send other Accepts
   return !/better-auth\.session_token=/.test(req.headers.get("cookie") || "");
 }
@@ -94,9 +94,6 @@ const LOGIN_HTML = `<!doctype html>
   .send{width:100%;height:46px;padding:0 16px;border-radius:12px;border:1px solid rgba(0,229,255,.5);background:rgba(0,229,255,.12);color:var(--cyan);font-weight:600;font-size:14.5px;cursor:pointer}
   .send:hover:not(:disabled){background:rgba(0,229,255,.2)}
   .send:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-  .linkbtn{display:block;width:100%;margin-top:12px;background:none;border:0;color:var(--sub);font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-  .linkbtn:hover:not(:disabled){color:var(--cyan)}
-  .linkbtn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:6px}
   .status{min-height:20px;margin-top:16px;font-size:13px;color:var(--sub)}
   .status[data-kind=error]{color:#ff7a7a}
   .status[data-kind=ok]{color:var(--cyan)}
@@ -122,10 +119,8 @@ const LOGIN_HTML = `<!doctype html>
     <div class="divider">or</div>
     <form id="mb-form" novalidate>
       <input id="mb-email" type="email" name="email" autocomplete="email" inputmode="email" placeholder="you@company.com" aria-label="Email address" required />
-      <input id="mb-password" type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" />
-      <button class="send" data-testid="auth-submit" type="submit">Sign in</button>
+      <button class="send" data-testid="auth-magiclink" type="submit">Email me a sign-in link</button>
     </form>
-    <button id="mb-magic" class="linkbtn" type="button">Email me a sign-in link instead</button>
     <p id="mb-status" class="status" role="status" aria-live="polite"></p>
     <div id="mb-ok" hidden></div>
     <p class="foot">Secured by Better Auth · you must sign in to continue</p>
@@ -136,43 +131,26 @@ const LOGIN_HTML = `<!doctype html>
     var s = document.getElementById("mb-status");
     function status(msg, kind){ s.textContent = msg || ""; if (kind){ s.setAttribute("data-kind", kind); } else { s.removeAttribute("data-kind"); } }
     function setDisabled(v){ var els = document.querySelectorAll("button,input"); for (var i=0;i<els.length;i++){ els[i].disabled = v; } }
-    function succeed(){
-      var ok = document.getElementById("mb-ok");
-      ok.setAttribute("data-testid", "auth-success"); ok.hidden = false;
-      status("Signed in. Entering Megabyte OS...", "ok");
-      setTimeout(function(){ location.href = "/"; }, 800);
-    }
     function social(provider){
       var label = provider === "github" ? "GitHub" : "Google";
       status("Connecting to " + label + "...", "info"); setDisabled(true);
-      fetch("/api/auth/sign-in/social", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ provider: provider, callbackURL: origin }) })
+      fetch("/api/auth/sign-in/social", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ provider: provider, callbackURL: origin + "/" }) })
         .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, d: d }; }); })
         .then(function(x){ if (x.ok && x.d && x.d.url){ location.href = x.d.url; return; } setDisabled(false); status((x.d && x.d.message) || ("Could not start " + label + " sign-in. Please try again."), "error"); })
         .catch(function(){ setDisabled(false); status("Network hiccup. Please try again.", "error"); });
     }
-    function password(e){
-      e.preventDefault();
-      var email = (document.getElementById("mb-email").value || "").trim();
-      var pass = document.getElementById("mb-password").value || "";
-      if (!email || !pass){ status("Enter your email and password, or use Google / GitHub / a sign-in link.", "error"); return; }
-      status("Signing in...", "info"); setDisabled(true);
-      fetch("/api/auth/sign-in/email", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ email: email, password: pass }) })
-        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, d: d }; }); })
-        .then(function(x){ if (x.ok && x.d && x.d.token){ succeed(); return; } setDisabled(false); status((x.d && (x.d.message || (x.d.error && x.d.error.message))) || "That email or password did not match.", "error"); })
-        .catch(function(){ setDisabled(false); status("Network hiccup. Please try again.", "error"); });
-    }
-    function magic(){
+    function magic(e){
+      if (e) e.preventDefault();
       var email = (document.getElementById("mb-email").value || "").trim();
       if (!email){ status("Enter your email first, then use the link button.", "error"); return; }
       status("Sending your sign-in link...", "info"); setDisabled(true);
-      fetch("/api/auth/sign-in/magic-link", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ email: email, callbackURL: origin }) })
+      fetch("/api/auth/sign-in/magic-link", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ email: email, callbackURL: origin + "/" }) })
         .then(function(r){ if (r.ok){ status("Check your email. We sent a one-time sign-in link to " + email + ". Open it on this device to continue.", "ok"); } else { setDisabled(false); status("Could not send the link just now. Please try again.", "error"); } })
         .catch(function(){ setDisabled(false); status("Network hiccup. Please try again.", "error"); });
     }
     document.getElementById("mb-google").addEventListener("click", function(){ social("google"); });
     document.getElementById("mb-github").addEventListener("click", function(){ social("github"); });
-    document.getElementById("mb-form").addEventListener("submit", password);
-    document.getElementById("mb-magic").addEventListener("click", magic);
+    document.getElementById("mb-form").addEventListener("submit", magic);
   })();
   </script>
 </body>
@@ -280,10 +258,15 @@ export default {
     // user never sees a login flash. The app IS the login screen until you sign in; the real DATA
     // boundary stays at /api (backend session validation). BA_GATE is the kill-switch: set it to "0"
     // to disable the inlined gate and fall back to the SPA's own client-side force-login.
-    if (env.ASSETS && env.BA_GATE !== "0" && isAnonHtmlNav(req)) {
+    const hasBetterAuthSession = /better-auth\.session_token=/.test(req.headers.get("cookie") || "");
+    if (env.ASSETS && env.BA_GATE !== "0" && url.pathname === "/login") {
+      if (hasBetterAuthSession) return Response.redirect(new URL("/", req.url).toString(), 302);
       return new Response(LOGIN_HTML, {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", [CSP_HEADER]: CSP },
       });
+    }
+    if (env.ASSETS && env.BA_GATE !== "0" && isAnonHtmlNav(req)) {
+      return Response.redirect(new URL("/login", req.url).toString(), 302);
     }
 
     if (env.ASSETS) {

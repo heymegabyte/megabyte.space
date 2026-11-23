@@ -208,6 +208,16 @@ function withCsp(res: Response): Response {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 
+/** Header consumed by the backend when it reports whether this deployment is modified. */
+const ROUTER_VERSION_HEADER = "Cloudflare-OS-Router-Version";
+
+/** Forward a request to the Workshop backend with this router's deployed version attached. */
+function forwardToBackend(req: Request, env: Env): Promise<Response> {
+  const headers = new Headers(req.headers);
+  headers.set(ROUTER_VERSION_HEADER, env.CF_VERSION?.tag ?? "");
+  return env.WORKSHOP_BACKEND.fetch(new Request(req, {headers}));
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);

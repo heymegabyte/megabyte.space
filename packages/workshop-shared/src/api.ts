@@ -633,6 +633,110 @@ export const createAuthError = authErrors.create;
 /** Reads the machine-readable code from an authentication failure. */
 export const getAuthErrorCode = authErrors.getCode;
 
+export const GATEKEEPER_ERROR_CODES = {
+  /** Blocked until a scheduled workspace restart lands (e.g. after adding or binding it); the same
+   * call on the replacement session succeeds. */
+  pendingRestart: "GATEKEEPER_PENDING_RESTART",
+} as const;
+
+const gatekeeperErrors = codedErrorFamily({
+  [GATEKEEPER_ERROR_CODES.pendingRestart]:
+      "The workspace is restarting to apply a connection change. Please retry.",
+});
+
+/** Creates a gatekeeper refusal with a machine-readable code. */
+export const createGatekeeperError = gatekeeperErrors.create;
+
+/** Reads the machine-readable code from a gatekeeper refusal. */
+export const getGatekeeperErrorCode = gatekeeperErrors.getCode;
+
+/** Stable error codes attached to the refusals made while the deployment forbids sharing gadgets
+ * to view only (see ServerConfig.snapshotSharingEnabled). */
+export const SNAPSHOT_SHARING_ERROR_CODES = {
+  disabled: "SNAPSHOT_SHARING_DISABLED",
+} as const;
+
+const snapshotSharingErrors = codedErrorFamily({
+  [SNAPSHOT_SHARING_ERROR_CODES.disabled]:
+      "Sharing gadget snapshots is disabled on this deployment by an administrator.",
+});
+
+/** Creates a refusal made while the deployment forbids sharing gadgets to view only. */
+export const createSnapshotSharingError = snapshotSharingErrors.create;
+
+/** Reads the machine-readable code from a refusal made while the deployment forbids sharing
+ * gadgets to view only. */
+export const getSnapshotSharingErrorCode = snapshotSharingErrors.getCode;
+
+/**
+ * Stable error codes attached to expected refusals of AdminApi.inspectWorkspace() and
+ * AdminApi.inspectUser(), and of AdminWorkspaceView and AdminUserView calls, and of
+ * AdminApi.writeWorkspace().
+ */
+export const ADMIN_ACCESS_ERROR_CODES = {
+  workspaceNotFound: "ADMIN_WORKSPACE_NOT_FOUND",
+  userNotFound: "ADMIN_USER_NOT_FOUND",
+  accessOff: "ADMIN_WORKSPACE_ACCESS_OFF",
+  viewExpired: "ADMIN_VIEW_EXPIRED",
+  notAdmin: "ADMIN_NOT_ADMIN",
+  writesOff: "ADMIN_WORKSPACE_WRITES_OFF",
+} as const;
+
+/** An expected refusal code from ADMIN_ACCESS_ERROR_CODES. */
+export type AdminAccessErrorCode =
+    typeof ADMIN_ACCESS_ERROR_CODES[keyof typeof ADMIN_ACCESS_ERROR_CODES];
+
+const adminAccessErrors = codedErrorFamily<AdminAccessErrorCode>({
+  [ADMIN_ACCESS_ERROR_CODES.workspaceNotFound]: "Workspace not found.",
+  [ADMIN_ACCESS_ERROR_CODES.userNotFound]: "User not found.",
+  [ADMIN_ACCESS_ERROR_CODES.accessOff]:
+      "Admin access to workspaces and users is turned off on this deployment.",
+  [ADMIN_ACCESS_ERROR_CODES.viewExpired]: "This admin view has expired. Inspect again.",
+  [ADMIN_ACCESS_ERROR_CODES.notAdmin]:
+      "Only a deployment admin can inspect a workspace or a user, or change a workspace.",
+  [ADMIN_ACCESS_ERROR_CODES.writesOff]:
+      "Admin writes to workspaces are turned off on this deployment. Only its " +
+      "ADMIN_WORKSPACE_WRITES environment variable can turn them on.",
+});
+
+/** Creates an expected admin-access refusal with a machine-readable code. */
+export const createAdminAccessError = adminAccessErrors.create;
+
+/** Reads the machine-readable code from an expected admin-access refusal. */
+export const getAdminAccessErrorCode = adminAccessErrors.getCode;
+
+/**
+ * The most characters of a display name or a workspace title the deployment directory keeps (see
+ * AuthenticatedApi.searchUsers(), AdminApi.listUsers() and AdminApi.listWorkspaces()): it lists a
+ * longer one as its first MAX_DIRECTORY_TEXT_LENGTH characters, since nothing else bounds either.
+ * Ids are kept whole.
+ */
+export const MAX_DIRECTORY_TEXT_LENGTH = 1000;
+
+/**
+ * One user as listed in the deployment-wide user directory (see `AuthenticatedApi.searchUsers`
+ * and `AdminApi.listUsers`).
+ */
+export type UserDirectoryRecord = {
+  /**
+   * Canonical user identifier: email for Access / sign-in accounts, username
+   * for password accounts.
+   */
+  id: string;
+
+  /** The user's current display name: its first MAX_DIRECTORY_TEXT_LENGTH characters when longer. */
+  name: string;
+};
+
+/** Routing identity and one-use proof posted by the authenticated browser to redeem a transfer. */
+export type DeviceSessionHandoffStart = {
+  /** Durable Object identifier for the staging user; this value is not secret. */
+  userDoId: string;
+  /** Single-use 256-bit secret in lowercase hex; only its hash is stored server-side. */
+  ticket: string;
+};
+
+
 /**
  * A pending human-in-the-loop decision on the durable APPROVAL BUS — something an agent or automation is
  * blocked on until a human approves or rejects it (e.g. a Pulse opportunity escalated via "Require
@@ -3747,46 +3851,69 @@ export const WORKERS_AI_OUTPUT_LIMIT = 32768;
  * chat and back a `LanguageModelBinding`. A `"decision"` model answers typed questions with
  * probabilities: gadgets can bind it as a `DecisionModelBinding`, but it can't chat.
  */
-export const SUGGESTED_MODELS: Record<
-  AiModelProvider,
-  Record<string, {name: string, contextWindow: number, outputLimit?: number}>
-> = {
-  // openai is FIRST so gpt-4o is models[0] — the DEFAULT model selected on the Home composer
-  // (getStoredSelectedModel falls back to models[0]). Brian 2026-10-10: "OpenAI selected by default".
-  "openai": {
-    // Reached via the account's AI Gateway Unified Billing (NO BYOK key) — the SAME path proven for
-    // Anthropic Claude 4.5 (fire-247) and verified submitting in the Workshop. gpt-4o leads (the
-    // default). o-series (o3/o4-mini) are intentionally absent: they reject `max_tokens` and break the
-    // chat contract. Enabled via deployment.jsonc aiGateway.providers.
-    "gpt-4o": {name: "GPT-4o (OpenAI)", contextWindow: 128000, outputLimit: 16384},
-    "gpt-4.1": {name: "GPT-4.1 (OpenAI)", contextWindow: 1047576, outputLimit: 32768},
-    "gpt-4o-mini": {name: "GPT-4o mini (OpenAI)", contextWindow: 128000, outputLimit: 16384},
+export type ModelKind = "language" | "decision";
+
+/** One entry of SUGGESTED_MODELS. */
+type SuggestedModel = {
+  name: string;
+
+  /** A line the model pickers show under the name, when the name alone doesn't say what it does. */
+  description?: string;
+
+  /** The maximum tokens one request may total. */
+  contextWindow: number;
+
+  /** When present, both the requested response cap and the space reserved for it. */
+  outputLimit?: number;
+
+  /**
+   * When present, the preferred prompt budget used for compaction, below the model's hard context
+   * window. Can avoid long-context pricing (GPT-5.6 doubles above 272K) while retaining the full
+   * window as the hard limit.
+   */
+  compactionInputBudget?: number;
+
+  /**
+   * Makes the model's default mode 'hidden' rather than 'enabled' (see GatewayModelMode): still
+   * resolvable for stored references, not offered in pickers. Set on models superseded by a newer
+   * one, which chats, spawners, and preferences created earlier may still name. A deployment's
+   * admin can override the default for its AI Gateway.
+   */
+  hidden?: true;
+
+  /** The model's kind; absent means `"language"`. */
+  kind?: ModelKind;
+};
+
+// The literal is kept apart from the export so SuggestedModelId can derive the model ids from it.
+const SUGGESTED_MODEL_CATALOG = {
+  // First so that, when its provider is on, Auto leads the model pickers and is the model a new
+  // user or chat gets by default, unless the admin lists the providers in another order.
+  "cloudflare-auto-router": {
+    // The router answers with whichever model it picks, so the window is the smallest documented
+    // in its pool (https://developers.cloudflare.com/ai-gateway/features/auto-router/#models:
+    // Workers AI's gpt-oss-20b, 128K), and the output limit is reserved as Workers AI reserves
+    // one, in case a Workers AI model is picked.
+    [AUTO_ROUTER_MODEL_ID]: {
+      name: "Auto", description: "Best model for each request",
+      contextWindow: 128000, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
   },
   "cloudflare": {
-    // Keyless Workers AI — pre-authenticated in-account over the WORKERS_AI binding, no key needed.
-    // Ids verified live in the account catalog (ai/models/search); context windows are the real values.
-    "@cf/deepseek-ai/deepseek-v4-pro-0813": {
-      name: "DeepSeek V4 Pro (Workers AI)", contextWindow: 1048576,
+    // First, so that it is the Workers AI model a deployment defaults to.
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1017": {
+      name: "DeepSeek V4.1 Flash (Workers AI)", contextWindow: 1048576,
       outputLimit: WORKERS_AI_OUTPUT_LIMIT,
-    },
-    "@cf/deepseek-ai/deepseek-v4-flash-0731": {
-      name: "DeepSeek V4 Flash (Workers AI)", contextWindow: 1048576,
-      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
-    },
-    "@cf/zai-org/glm-5.3": {
-      name: "GLM 5.3 (Workers AI)", contextWindow: 1048576, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
     },
     "@cf/moonshotai/kimi-k2.7-code": {
       name: "Kimi K2.7 Code (Workers AI)", contextWindow: 262144,
       outputLimit: WORKERS_AI_OUTPUT_LIMIT,
     },
-    "@cf/meta/llama-4-scout-17b-16e-instruct": {
-      name: "Llama 4 Scout (Workers AI)", contextWindow: 131000,
-      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    "@cf/zai-org/glm-5.3": {
+      name: "GLM 5.3 (Workers AI)", contextWindow: 1048576, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
     },
-    "@cf/openai/gpt-oss-120b": {
-      name: "GPT-OSS 120B (Workers AI)", contextWindow: 128000,
-      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    "@cf/zai-org/glm-5.2": {
+      name: "GLM 5.2 (Workers AI)", contextWindow: 262144, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
     },
     "@cf/zai-org/glm-5.3-flash": {
       name: "GLM 5.3 Flash (Workers AI)", contextWindow: 1048576,
@@ -3802,16 +3929,50 @@ export const SUGGESTED_MODELS: Record<
     },
   },
   "anthropic": {
-    // Current Claude ids via AI Gateway Unified Billing (NO BYOK) — ALL verified live 200 on the
-    // megabyte-space gateway 2026-10-25: claude-opus-4-8 (the FLAGSHIP / best Anthropic), claude-sonnet-4-6
-    // (newer than the old 4.5), claude-haiku-4-5. Opus leads so "the best of Anthropic" is shown. Anthropic
-    // uses `max_tokens` natively → these work with the backend's existing chat contract (unlike OpenAI
-    // gpt-5/o-series, which 400 on `max_tokens` and need `max_completion_tokens`). Only ASPIRATIONAL ids
-    // that don't exist (claude-opus-5 / claude-sonnet-5 / claude-opus-4-1) 404/401 — NOT the real 4.x ids.
-    // Enabled via deployment.jsonc aiGateway.providers.
-    "claude-opus-4-8": {name: "Claude Opus 4.8", contextWindow: 200000},
-    "claude-sonnet-4-6": {name: "Claude Sonnet 4.6", contextWindow: 200000},
-    "claude-haiku-4-5": {name: "Claude Haiku 4.5", contextWindow: 200000},
+    "claude-opus-5-5": {name: "Claude Opus 5.5", contextWindow: 1000000},
+    "claude-sonnet-5-5": {name: "Claude Sonnet 5.5", contextWindow: 1000000},
+    "claude-haiku-5-5": {name: "Claude Haiku 5.5", contextWindow: 1000000},
+    "claude-fable-5-2": {name: "Claude Fable 5.2", contextWindow: 1000000},
+    "claude-fable-5-1": {name: "Claude Fable 5.1", contextWindow: 1000000, hidden: true},
+    "claude-opus-5": {name: "Claude Opus 5", contextWindow: 1000000, hidden: true},
+    "claude-sonnet-5": {name: "Claude Sonnet 5", contextWindow: 1000000, hidden: true},
+    "claude-haiku-4-5": {name: "Claude Haiku 4.5", contextWindow: 200000, hidden: true},
+  },
+  "openai": {
+    // pi's GPT-6 catalog reports a 272K window, but these models support 1.05M. Use 272K as the
+    // preferred compaction budget, not as the hard context limit.
+    "gpt-6.1-sol": {
+      name: "GPT-6.1 Sol", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+    },
+    "gpt-6-sol": {
+      name: "GPT-6 Sol", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+      hidden: true,
+    },
+    "gpt-6-luna": {
+      name: "GPT-6 Luna", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+    },
+    "gpt-6-astra": {
+      name: "GPT-6 Astra", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+    },
+    "gpt-5.6-sol": {
+      name: "GPT 5.6 Sol", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+      hidden: true,
+    },
+    "gpt-5.6-luna": {
+      name: "GPT 5.6 Luna", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+      hidden: true,
+    },
+    "gpt-5.6-terra": {
+      name: "GPT 5.6 Terra", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+      hidden: true,
+    },
   },
   "google": {
     "gemini-3.6-flash": {name: "Gemini 3.6 Flash", contextWindow: 1048576},
@@ -3819,6 +3980,7 @@ export const SUGGESTED_MODELS: Record<
   "ollama": {
   },
 } satisfies Record<AiModelProvider, Record<string, SuggestedModel>>;
+
 
 /**
  * Models built into the Workshop, by provider and model id. Pickers skip the hidden ones, unless

@@ -27,6 +27,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
+import { Card } from '@theme-tools/ui/primitives'
 import { useAuthenticatedApi } from '../AuthContext'
 import { useTheme } from '../ThemeContext'
 import { useDocumentTitle } from '../useDocumentTitle'
@@ -185,6 +186,7 @@ function SettingsHubPage() {
     <div
       tabIndex={0}
       aria-label="Settings"
+      data-theme-tools-settings="true"
       className="mx-auto flex h-full w-full max-w-4xl flex-col overflow-y-auto px-6 pb-16 outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring sm:px-10"
     >
       <header className="flex flex-wrap items-start justify-between gap-3 px-1 pb-5 pt-10">
@@ -503,16 +505,18 @@ function SectionCard({
   children: React.ReactNode
 }) {
   return (
-    <section aria-label={title} className="mt-4 rounded-2xl border border-kumo-line bg-kumo-base p-4 sm:p-5">
-      <div className="mb-3.5 flex items-start gap-3">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">{icon}</span>
-        <div className="min-w-0">
-          <h2 className="text-[13px] font-semibold tracking-tight text-kumo-strong">{title}</h2>
-          <p className="mt-0.5 text-[12px] leading-[17px] text-kumo-subtle">{desc}</p>
+    <Card asChild className="mt-4 rounded-2xl border-kumo-line bg-kumo-base p-4 sm:p-5">
+      <section aria-label={title}>
+        <div className="mb-3.5 flex items-start gap-3">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-kumo-brand/10 text-kumo-brand">{icon}</span>
+          <div className="min-w-0">
+            <h2 className="text-[13px] font-semibold tracking-tight text-kumo-strong">{title}</h2>
+            <p className="mt-0.5 text-[12px] leading-[17px] text-kumo-subtle">{desc}</p>
+          </div>
         </div>
-      </div>
-      {children}
-    </section>
+        {children}
+      </section>
+    </Card>
   )
 }
 

@@ -256,7 +256,7 @@ export default {
     if (url.pathname === "/api" || url.pathname.startsWith("/api/") ||
         url.pathname === "/blueprint-screenshot" ||
         url.pathname.startsWith("/blueprint-screenshot/")) {
-      return env.WORKSHOP_BACKEND.fetch(req);
+      return forwardToBackend(req, env);
     }
 
     // Note: gatekeeper OAuth redirects land on the gatekeeper Workers themselves, at
@@ -288,7 +288,7 @@ export default {
     // expected here -- run the Vite dev server with `pnpm dev-client` and open localhost:3000
     // directly instead. (We don't try to forward to localhost:3000 becaues it doesn't work well:
     // Vite's HMR socket gets disconnected every time wrangler restarts workerd.)
-    return env.WORKSHOP_BACKEND.fetch(req);
+    return forwardToBackend(req, env);
   },
 
   async email(message, env) {

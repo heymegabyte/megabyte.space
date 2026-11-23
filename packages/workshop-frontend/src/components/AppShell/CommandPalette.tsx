@@ -74,6 +74,7 @@ import { isNativePaletteCommand } from '../../nativeRoutes'
 import type { GadgetMetadataWithTimestamps, OutputFormatOffer } from '@gadgets/workshop-shared/api'
 import { FormatGlyph } from '../format/FormatVisuals'
 import { createFromFormat } from '../format/useOutputFormats'
+import { isImeComposing } from '../../keyboardEvent'
 
 // A ⌘K command palette: jump to a workspace/destination OR run a global action (theme, sign out) —
 // the universal command-ACTION surface, not just navigation. Because it's keyboard-driven and opened
@@ -95,7 +96,7 @@ type Command = {
 
 type BlueprintEntry = { id: string; title: string; recency: number }
 type PaletteData = {
-  gadgets: GadgetMetadataWithTimestamps[]
+  gadgets: WorkspaceMetadataWithTimestamps[]
   blueprints: BlueprintEntry[]
   formats: OutputFormatOffer[]
 }
@@ -225,7 +226,7 @@ export default function CommandPalette({
 
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
-  const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>(
+  const [gadgets, setGadgets] = useState<WorkspaceMetadataWithTimestamps[]>(
     () => paletteCache?.data.gadgets ?? [],
   )
   const [blueprints, setBlueprints] = useState<BlueprintEntry[]>(
@@ -258,7 +259,7 @@ export default function CommandPalette({
     const isFresh = paletteCache && Date.now() - paletteCache.fetchedAt < PALETTE_CACHE_TTL_MS
     if (!isFresh) {
       Promise.all([
-        authenticatedApi.listGadgets(),
+        authenticatedApi.listWorkspaces(),
         authenticatedApi.listOwnBlueprints(),
         authenticatedApi.listLibraryBlueprints(),
         authenticatedApi.listOutputFormats(),
@@ -872,6 +873,7 @@ export default function CommandPalette({
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (isImeComposing(e)) return
       if (e.key === 'ArrowDown') {
         e.preventDefault()
         setActiveIndex((i) => (flat.length ? (i + 1) % flat.length : 0))

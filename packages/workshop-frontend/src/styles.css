@@ -1,6 +1,45 @@
 @source "../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
 @import "@cloudflare/kumo/styles";
 @import "tailwindcss";
+
+.app-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.5rem;
+}
+.app-header .tt-site-navbar-brand { display: flex; align-items: center; }
+.app-header .tt-site-navbar-navigation { display: flex; align-items: center; gap: .25rem; }
+.app-header .tt-site-navbar-menu-trigger,
+.app-header .tt-site-navbar-mobile-utilities { display: none; }
+.app-header .tt-site-navbar-context { margin-left: auto; }
+
+@media (max-width: 639px) {
+  .app-header { grid-template-columns: 1fr auto; }
+  .app-header .tt-site-navbar-menu-trigger {
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    border-radius: .375rem;
+    color: var(--color-kumo-default);
+  }
+  .app-header .tt-site-navbar-menu-trigger:hover { background: var(--color-kumo-tint); }
+  .app-header .tt-site-navbar-navigation {
+    display: none;
+    grid-column: 1 / -1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .25rem;
+    padding: .75rem 0;
+    border-top: 1px solid var(--color-kumo-line);
+  }
+  .app-header .tt-site-navbar-navigation[data-mobile-open='true'] { display: flex; }
+  .app-header .tt-site-navbar-navigation > span { display: contents; }
+  .app-header .tt-site-navbar-mobile-utilities { display: block; }
+  .app-header .tt-site-navbar-context,
+  .app-header .tt-site-navbar-utilities { display: none; }
+}
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
 @theme {

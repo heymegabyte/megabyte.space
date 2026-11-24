@@ -52,7 +52,7 @@ catalog:
   zod: ^4.6.7
 
 overrides:
-  '@theme-tools/shared-utils': file:vendor/theme-tools-shared-utils-1.0.16.tgz
+  '@theme-tools/shared-utils': file:vendor/theme-tools-shared-utils-1.0.18.tgz
   # Keep the test pool's Wrangler/Miniflare/workerd stack aligned with the workspace toolchain.
   '@cloudflare/vitest-plugin>miniflare': "catalog:"
   '@cloudflare/vitest-plugin>wrangler': "catalog:"

@@ -33,15 +33,33 @@ export interface Env {
   [key: string]: unknown;
 }
 
-/** A top-level HTML navigation (document request) from a visitor with NO Better Auth session cookie
- *  — i.e. someone who must be shown the login. Asset/API/non-document requests are excluded so they
- *  still flow to ASSETS / the backend (and the login's own /api/auth fetches are never gated). */
-function isAnonHtmlNav(req: Request): boolean {
+/** Whether this is a top-level HTML navigation that participates in the login gate. */
+function isHtmlNav(req: Request): boolean {
   if (req.method !== "GET") return false;
   const { pathname } = new URL(req.url);
   if (pathname === "/api" || pathname.startsWith("/api/") || pathname.startsWith("/assets/") || pathname === "/login") return false;
   if (!(req.headers.get("accept") || "").includes("text/html")) return false; // favicon/img/etc. send other Accepts
-  return !/better-auth\.session_token=/.test(req.headers.get("cookie") || "");
+  return true;
+}
+
+/** Validate the cookie with Better Auth instead of trusting that a token-shaped cookie exists.
+ *  Stale/revoked cookies must fail closed onto /login, otherwise the SPA can expose its legacy
+ *  fallback login after the edge mistakenly admits the visitor. */
+async function hasValidBetterAuthSession(req: Request, env: Env): Promise<boolean> {
+  if (!/better-auth\.session_token=/.test(req.headers.get("cookie") || "")) return false;
+  if (env.BETTER_AUTH !== "1" || !env.AUTH) return false;
+  try {
+    const sessionUrl = new URL("/api/auth/get-session", req.url);
+    const response = await env.AUTH.fetch(new Request(sessionUrl, {
+      method: "GET",
+      headers: req.headers,
+    }));
+    if (!response.ok) return false;
+    const data = await response.json() as { user?: unknown; session?: unknown } | null;
+    return Boolean(data?.user && data?.session);
+  } catch {
+    return false;
+  }
 }
 
 /** The full-screen, undismissable sign-in screen, inlined so it paints on the FIRST byte with no SPA
@@ -259,17 +277,18 @@ export default {
     // boundary stays at /api (backend session validation). BA_GATE is the kill-switch: set it to "0"
     // to disable the inlined gate and fall back to the SPA's own client-side force-login.
     if (url.pathname === "/signin" || url.pathname === "/signup") {
-      return Response.redirect(new URL("/login", req.url).toString(), 301);
+      return Response.redirect(new URL("/login", req.url).toString(), 302);
     }
-    const hasBetterAuthSession = /better-auth\.session_token=/.test(req.headers.get("cookie") || "");
     if (env.ASSETS && env.BA_GATE !== "0" && url.pathname === "/login") {
-      if (hasBetterAuthSession) return Response.redirect(new URL("/", req.url).toString(), 302);
+      if (await hasValidBetterAuthSession(req, env)) return Response.redirect(new URL("/", req.url).toString(), 302);
       return new Response(LOGIN_HTML, {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", [CSP_HEADER]: CSP },
       });
     }
-    if (env.ASSETS && env.BA_GATE !== "0" && isAnonHtmlNav(req)) {
-      return Response.redirect(new URL("/login", req.url).toString(), 302);
+    if (env.ASSETS && env.BA_GATE !== "0" && isHtmlNav(req)) {
+      if (!await hasValidBetterAuthSession(req, env)) {
+        return Response.redirect(new URL("/login", req.url).toString(), 302);
+      }
     }
 
     if (env.ASSETS) {

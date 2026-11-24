@@ -42,7 +42,10 @@ describe('router fetch', () => {
   });
 
   it('sends an authenticated /login visitor directly to the app', async () => {
-    const env = makeEnv({ ASSETS: stubFetcher('assets'), BA_GATE: '1' });
+    const auth = {
+      fetch: async () => Response.json({ user: { id: 'user-1' }, session: { id: 'session-1' } }),
+    } as unknown as Fetcher;
+    const env = makeEnv({ ASSETS: stubFetcher('assets'), AUTH: auth, BETTER_AUTH: '1', BA_GATE: '1' });
     const req = new Request('https://example.com/login', {
       headers: { Accept: 'text/html', Cookie: 'better-auth.session_token=test-only' },
       redirect: 'manual',
@@ -52,11 +55,28 @@ describe('router fetch', () => {
     expect(response.headers.get('location')).toBe('https://example.com/');
   });
 
-  it('permanently collapses legacy auth pages onto /login', async () => {
+  it('does not admit a stale Better Auth cookie', async () => {
+    const auth = { fetch: async () => Response.json(null) } as unknown as Fetcher;
+    const env = makeEnv({ ASSETS: stubFetcher('assets'), AUTH: auth, BETTER_AUTH: '1', BA_GATE: '1' });
+    const navigation = {
+      headers: { Accept: 'text/html', Cookie: 'better-auth.session_token=stale' },
+      redirect: 'manual' as const,
+    };
+
+    const login = await router.fetch!(new Request('https://example.com/login', navigation), env, {} as ExecutionContext);
+    expect(login.status).toBe(200);
+    expect(await login.text()).toContain('Continue with Google');
+
+    const app = await router.fetch!(new Request('https://example.com/', navigation), env, {} as ExecutionContext);
+    expect(app.status).toBe(302);
+    expect(app.headers.get('location')).toBe('https://example.com/login');
+  });
+
+  it('collapses legacy auth pages onto /login without a cache-sticky permanent redirect', async () => {
     const env = makeEnv({ ASSETS: stubFetcher('assets'), BA_GATE: '1' });
     for (const path of ['/signin', '/signup']) {
       const response = await router.fetch!(new Request(`https://example.com${path}`), env, {} as ExecutionContext);
-      expect(response.status).toBe(301);
+      expect(response.status).toBe(302);
       expect(response.headers.get('location')).toBe('https://example.com/login');
     }
   });

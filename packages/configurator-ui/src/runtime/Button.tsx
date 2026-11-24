@@ -1,4 +1,5 @@
 import { Button as KumoButton } from "@cloudflare/kumo/components/button";
+import { Button as ThemeToolsButton } from "@theme-tools/ui/primitives";
 import type { ReactNode } from "react";
 import type { ButtonProps } from "../index.ts";
 
@@ -16,5 +17,7 @@ export const disabledButtonProps = ({ onClick, disabled = false }: Pick<ButtonPr
 });
 
 export const Button = ({ children, variant = "primary", ...props }: ButtonProps) => (
-  <KumoButton variant={variant} {...disabledButtonProps(props)}>{children as ReactNode}</KumoButton>
+  <ThemeToolsButton asChild unstyled ripple>
+    <KumoButton variant={variant} {...disabledButtonProps(props)}>{children as ReactNode}</KumoButton>
+  </ThemeToolsButton>
 );

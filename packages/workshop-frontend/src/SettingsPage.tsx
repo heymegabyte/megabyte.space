@@ -11,6 +11,7 @@ import UsageSettings from './components/billing/UsageSettings'
 import { NotificationSettings } from './features/notifications/NotificationSettings'
 import { useDocumentTitle } from './useDocumentTitle'
 import { isImeComposing } from './keyboardEvent'
+import { SettingsSurface } from '@theme-tools/ui/primitives'
 
 // Shared, on-language control classes (match the rest of the app: Workspaces/Blueprints headers,
 // the gatekeepers toolbar, the command palette). Kept here so the profile page reads as part of the
@@ -356,7 +357,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-2xl flex-col px-4 pb-16 sm:px-10">
+    <SettingsSurface className="mx-auto flex h-full w-full max-w-2xl flex-col px-4 pb-16 sm:px-10">
       <header className="px-1 pb-2 pt-6 sm:pt-10">
         <h1 className="text-2xl font-semibold tracking-tight text-kumo-default">Profile</h1>
         <p className="mt-1 text-[13px] leading-[18px] tracking-[-0.25px] text-kumo-subtle">
@@ -544,6 +545,6 @@ export default function SettingsPage() {
           </section>
         )}
       </div>
-    </div>
+    </SettingsSurface>
   )
 }

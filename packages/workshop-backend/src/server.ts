@@ -1078,7 +1078,7 @@ export default {
       let accessSession: { payload: JWTPayload; jwt: string } | undefined;
 
       // BA-4a (anonymous preview + auth-on-action): the capnweb connection is establishable
-      // ANONYMOUSLY — `accessPayload` stays undefined and PublicApiImpl is served with no identity.
+      // ANONYMOUSLY — `accessSession` stays undefined and PublicApiImpl is served with no identity.
       // This is SAFE because the connection only grants the PublicApi surface (deployment config,
       // public blueprints, the sign-in handshake); the per-user AuthenticatedApi is reachable ONLY
       // via authenticate*()/a userId, each of which still proves identity. An authenticated identity
@@ -1099,7 +1099,10 @@ export default {
 
         const payload = await verifyCfAccessJwt(req, env);
         if (payload?.email) {
-          accessPayload = payload;
+          accessSession = {
+            payload,
+            jwt: req.headers.get("cf-access-jwt-assertion") ?? "",
+          };
         } else {
           // BA-3 (Better Auth dual-accept): no valid Access JWT ⇒ try a Better Auth session. This is
           // the live human auth path now the OS is reachable without the Access edge gate (BA-5).
@@ -1110,14 +1113,20 @@ export default {
             // authorizes the OS ONLY for allowlisted operator emails (BA_ALLOWED_EMAILS — the same
             // set the Access "Admins" policy allowed). Unset ⇒ accept any valid BA session (pre-relax
             // BA-3 behavior). Self-service signup can't widen the OS. A NON-allowlisted session gets
-            // an ANONYMOUS connection (accessPayload stays undefined), NOT a 403 — the preview shell
+            // an ANONYMOUS connection (accessSession stays undefined), NOT a 403 — the preview shell
             // still loads; any AuthenticatedApi op then returns a typed auth-required error.
             const allow = allowRaw ? allowRaw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean) : [];
             if (allow.length === 0 || allow.includes(baEmail.toLowerCase())) {
-              accessPayload = { email: baEmail } as JWTPayload;
+              // Better Auth uses an opaque session cookie rather than an Access JWT. PublicApiImpl
+              // needs the verified identity payload; the marker is retained only as session metadata
+              // and is never accepted as an independently verifiable credential.
+              accessSession = {
+                payload: { email: baEmail, exp: Math.floor(Date.now() / 1000) + 60 * 60 },
+                jwt: "better-auth-session",
+              };
             }
           }
-          // No valid Access JWT AND no (allowlisted) Better Auth session ⇒ leave accessPayload
+          // No valid Access JWT AND no (allowlisted) Better Auth session ⇒ leave accessSession
           // undefined and fall through to an ANONYMOUS PublicApiImpl (not a 403). authenticateFrom-
           // CfAccess()/authenticate() still throw an auth error if an anonymous client calls them.
         }

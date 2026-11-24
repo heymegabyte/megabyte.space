@@ -1,6 +1,6 @@
 import { logRpcFailure } from '../rpcErrors'
 import { useState, useEffect, lazy, Suspense } from 'react'
-import { createRootRoute, Outlet, useRouterState, useNavigate } from '@tanstack/react-router'
+import { createRootRoute, Outlet, useMatch, useRouterState, useNavigate } from '@tanstack/react-router'
 import { TooltipProvider, Toasty } from '@cloudflare/kumo'
 import { RpcStub } from 'capnweb'
 import { AuthenticatedApi } from '@gadgets/workshop-shared/api'
@@ -13,6 +13,15 @@ import { NativeOsModeProvider } from '../NativeOsModeContext'
 import Header from '../components/Header'
 import LoginPage from '../LoginPage'
 import LandingHomepage from '../components/LandingHomepage'
+import { NotificationBridge } from '../features/notifications/NotificationBridge'
+import { BrowserPushBridge } from '../features/notifications/BrowserPushBridge'
+import { UnreadStateBridge } from '../features/notifications/UnreadStateBridge'
+import {
+  DeviceSessionHandoff,
+  hasDeviceSessionParameters,
+} from '../features/native-app/DeviceSessionHandoff'
+import { NativeAppBridge } from '../features/native-app/NativeAppBridge'
+import { PageUpdateNotice } from '../features/stale-session/PageUpdateNotice'
 
 // Authed-only chrome — lazy-loaded so the ANONYMOUS landing (LandingHomepage, eager above) doesn't
 // ship them in the critical `index.js` bundle (fire-142: the anon LCP was the hero H1 waiting on the
@@ -32,11 +41,7 @@ function RootComponent() {
   const { isAuthenticated, isAnonymous, authenticatedApi, isLoading, error, logout, login } = useAuth(rpcStub)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const navigate = useNavigate()
-
-  // When authenticatedApi becomes available, the connection is proven alive.
-  useEffect(() => {
-    if (authenticatedApi) markConnectionRestored()
-  }, [authenticatedApi])
+  const workspace = useMatch({ from: '/workspace/$id', shouldThrow: false })
 
   // Homepage shown ONCE (Brian): a returning ANONYMOUS visitor who already dismissed the first-view
   // homepage skips straight to sign-in on a protected route — the homepage never shows up again. (The
@@ -60,7 +65,7 @@ function RootComponent() {
   // A standalone (no app shell) render is used only for signed-out visitors of public routes.
   // Signed-in users get the full app chrome so public pages (esp. the blueprint detail) feel
   // native — sidebar and all — instead of floating on a bare page.
-  const standalone = isSignup || isSignin || (isBlueprint && !isAuthenticated)
+  const standalone = isSignup || isSignin || isHandoff || (isBlueprint && !isAuthenticated)
 
   // The workspace editor renders fullscreen (no app chrome). /gadget/ is the legacy URL, kept
   // here so the chrome doesn't flash in during the redirect to /workspace/.
@@ -128,7 +133,7 @@ function RootComponent() {
     // nav Header is redundant there, and on /signin it mounts <UserMenu> (which calls the
     // throwing useAuthenticatedApi()) with no AuthProvider in this branch → a console error.
     // Omit the Header on both; blueprint-detail (the only other standalone route) keeps it.
-    const showHeader = !isSignup && !isSignin
+    const showHeader = !isSignup && !isSignin && !isHandoff
     return (
       <TooltipProvider>
         <Toasty>

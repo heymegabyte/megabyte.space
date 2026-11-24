@@ -27,7 +27,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
-import { Card } from '@theme-tools/ui/primitives'
+import { Card, SettingsSurface } from '@theme-tools/ui/primitives'
 import { useAuthenticatedApi } from '../AuthContext'
 import { useTheme } from '../ThemeContext'
 import { useDocumentTitle } from '../useDocumentTitle'
@@ -183,10 +183,9 @@ function SettingsHubPage() {
   )
 
   return (
-    <div
+    <SettingsSurface
       tabIndex={0}
       aria-label="Settings"
-      data-theme-tools-settings="true"
       className="mx-auto flex h-full w-full max-w-4xl flex-col overflow-y-auto px-6 pb-16 outline-none focus-visible:ring-2 focus-visible:ring-kumo-ring sm:px-10"
     >
       <header className="flex flex-wrap items-start justify-between gap-3 px-1 pb-5 pt-10">
@@ -484,7 +483,7 @@ function SettingsHubPage() {
       <p className="mt-6 px-1 text-[11px] text-kumo-inactive">
         Preferences stored on this device · appearance applies instantly and persists across reloads.
       </p>
-    </div>
+    </SettingsSurface>
   )
 }
 

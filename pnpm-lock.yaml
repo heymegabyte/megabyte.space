@@ -1667,8 +1667,8 @@ importers:
         specifier: file:../../vendor/theme-tools-themes-1.0.8.tgz
         version: file:vendor/theme-tools-themes-1.0.8.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz)
       '@theme-tools/ui':
-        specifier: file:../../vendor/theme-tools-ui-1.0.73.tgz
-        version: file:vendor/theme-tools-ui-1.0.73.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz)(@theme-tools/themes@file:vendor/theme-tools-themes-1.0.8.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz))(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/theme-tools-ui-1.0.76.tgz
+        version: file:vendor/theme-tools-ui-1.0.76.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz)(@theme-tools/themes@file:vendor/theme-tools-themes-1.0.8.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz))(ag-grid-community@36.3.0)(ag-grid-react@36.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(dompurify@3.4.18)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
       capnweb:
         specifier: 'catalog:'
         version: 0.13.1
@@ -3449,24 +3449,40 @@ packages:
     version: 1.0.18
 
   '@theme-tools/themes@file:vendor/theme-tools-themes-1.0.8.tgz':
-    resolution: {integrity: sha512-zkaHqmxNC9JrJSn7PjZZOKzS8dxjo70igJQG+IK8sQXk4Mtr7vIbR1rrGFjXLaVmG9iupomK/olQPAbby8DPIw==, tarball: file:vendor/theme-tools-themes-1.0.8.tgz}
+    resolution: {integrity: sha512-MKNZVxDSBMNXeEIRLf9drrCRtMgn4AmOKZO3dcTCmY0Lb3+SvZE8TpmPOqBNjJZvObzPCsaJBo3JLU7HcVrvLA==, tarball: file:vendor/theme-tools-themes-1.0.8.tgz}
     version: 1.0.8
     peerDependencies:
       '@theme-tools/shared-utils': '>=1.0.13 <2'
 
-  '@theme-tools/ui@file:vendor/theme-tools-ui-1.0.73.tgz':
-    resolution: {integrity: sha512-1Bq9cx22fcpXPZu9AgA6YCgTPTtdLPbV0CcBkd3OsT/rXtsJkmYwxkYmMMI5JYXwqDux+SUEP+6XyvRT4PGd6Q==, tarball: file:vendor/theme-tools-ui-1.0.73.tgz}
-    version: 1.0.68
+  '@theme-tools/ui@file:vendor/theme-tools-ui-1.0.76.tgz':
+    resolution: {integrity: sha512-noDp2kFyx7ePDGYlov32YK3svrEOA2JygWgVQZk1d6AeA2js/cL13uzP+lxQUj1cyuIHgV4JcIPPW9AEHwKnAw==, tarball: file:vendor/theme-tools-ui-1.0.76.tgz}
+    version: 1.0.76
     peerDependencies:
       '@theme-tools/shared-utils': '>=1.0.13 <2'
       '@theme-tools/themes': '>=1.0.3 <2'
+      ag-grid-community: '>=35.3.0 <37'
+      ag-grid-react: '>=35.3.0 <37'
+      dompurify: 3.4.18
       lucide-react: '>=0.400.0 <2'
       react: ^18.3.0 || ^19.0.0
       react-dom: ^18.3.0 || ^19.0.0
+      zod: ^3.24.0 || ^4.0.0
     peerDependenciesMeta:
       '@theme-tools/shared-utils':
         optional: true
       '@theme-tools/themes':
+        optional: true
+      ag-grid-community:
+        optional: true
+      ag-grid-react:
+        optional: true
+      dompurify:
+        optional: true
+      lucide-react:
+        optional: true
+      react:
+        optional: true
+      react-dom:
         optional: true
 
   '@tootallnate/quickjs-emscripten@0.23.0':
@@ -7488,18 +7504,18 @@ snapshots:
       '@theme-tools/shared-utils': file:vendor/theme-tools-shared-utils-1.0.18.tgz
       zod: 4.6.7
 
-  '@theme-tools/ui@file:vendor/theme-tools-ui-1.0.73.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz)(@theme-tools/themes@file:vendor/theme-tools-themes-1.0.8.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz))(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@theme-tools/ui@file:vendor/theme-tools-ui-1.0.76.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz)(@theme-tools/themes@file:vendor/theme-tools-themes-1.0.8.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz))(ag-grid-community@36.3.0)(ag-grid-react@36.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(dompurify@3.4.18)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)':
     dependencies:
-      lucide-react: 1.77.0(@types/react@19.3.0)(react@19.3.1)
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
+      zod: 4.6.7
     optionalDependencies:
       '@theme-tools/shared-utils': file:vendor/theme-tools-shared-utils-1.0.18.tgz
       '@theme-tools/themes': file:vendor/theme-tools-themes-1.0.8.tgz(@theme-tools/shared-utils@file:vendor/theme-tools-shared-utils-1.0.18.tgz)
       ag-grid-community: 36.3.0
       ag-grid-react: 36.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       dompurify: 3.4.18
-      zod: 4.6.7
+      lucide-react: 1.77.0(@types/react@19.3.0)(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@tootallnate/quickjs-emscripten@0.23.0': {}
 
@@ -8649,6 +8665,7 @@ snapshots:
       react: 19.3.1
     optionalDependencies:
       '@types/react': 19.3.0
+    optional: true
 
   lz-string@1.5.0: {}
 

@@ -18,7 +18,7 @@ export interface Env {
   ASSETS?: Fetcher;
   /** Dormant until custom domains + Email Routing exist; the handler ships anyway. */
   GATEKEEPER_EMAIL?: Service<EmailEntrypoint>;
-  /** BA-4 flip flag: "1" ⇒ redirect anonymous HTML navs to Better Auth /signin. Unset ⇒ inert (dark). */
+  /** BA-4 flip flag: "1" ⇒ redirect anonymous HTML navs to canonical Better Auth /login. */
   BA_GATE?: string;
   /** Better Auth rail (WS-11 P1): service binding to the isolated megabyte-auth worker. */
   AUTH?: Fetcher;
@@ -258,6 +258,9 @@ export default {
     // user never sees a login flash. The app IS the login screen until you sign in; the real DATA
     // boundary stays at /api (backend session validation). BA_GATE is the kill-switch: set it to "0"
     // to disable the inlined gate and fall back to the SPA's own client-side force-login.
+    if (url.pathname === "/signin" || url.pathname === "/signup") {
+      return Response.redirect(new URL("/login", req.url).toString(), 301);
+    }
     const hasBetterAuthSession = /better-auth\.session_token=/.test(req.headers.get("cookie") || "");
     if (env.ASSETS && env.BA_GATE !== "0" && url.pathname === "/login") {
       if (hasBetterAuthSession) return Response.redirect(new URL("/", req.url).toString(), 302);

@@ -52,6 +52,15 @@ describe('router fetch', () => {
     expect(response.headers.get('location')).toBe('https://example.com/');
   });
 
+  it('permanently collapses legacy auth pages onto /login', async () => {
+    const env = makeEnv({ ASSETS: stubFetcher('assets'), BA_GATE: '1' });
+    for (const path of ['/signin', '/signup']) {
+      const response = await router.fetch!(new Request(`https://example.com${path}`), env, {} as ExecutionContext);
+      expect(response.status).toBe(301);
+      expect(response.headers.get('location')).toBe('https://example.com/login');
+    }
+  });
+
   it('routes /api and /blueprint-screenshot prefixes to the backend', async () => {
     const env = makeEnv({ ASSETS: stubFetcher('assets') });
     expect(await route(env, '/api')).toBe('backend');

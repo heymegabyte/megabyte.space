@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import {
   AddressBook,
+  ArrowLeft,
   ArrowsClockwise,
   Bell,
   Blueprint,
@@ -67,6 +68,7 @@ import SiteLogo from '../SiteLogo'
 import { useGatekeeperApps } from '../../useGatekeeperApps'
 import { useUiFeatureFlag } from '../../FeatureFlagsContext'
 import { useNativeOsMode } from '../../NativeOsModeContext'
+import { inNativeApp, returnToInstalls } from '../../features/native-app/nativeApp'
 import { openCommandPalette } from './commandPaletteBus'
 import SidebarItem from './SidebarItem'
 import SidebarSection from './SidebarSection'

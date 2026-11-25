@@ -1684,7 +1684,9 @@ const ToolGroupRow = memo(function ToolGroupRow({
   );
 });
 
-export const ChatInput = ({
+// Legacy inline composer retained temporarily for merge archaeology. Product surfaces use the
+// extracted ChatComposer, whose implementation and dependencies are internally coherent.
+const LegacyChatInput = ({
   createCapsuleGatekeeper,
   getOverseer,
   onSend,

@@ -2,7 +2,7 @@ import { classifyRpcError, logRpcFailure, rpcFailureDescription } from "../rpcEr
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useKumoToastManager } from "@cloudflare/kumo";
-import { ChatInput } from "../ChatInterface";
+import { ChatComposer as ChatInput } from "../features/chat/composer/ChatComposer";
 import NebulaField from "../components/chat/NebulaField";
 import HomeComposerTabBar from "../components/AppShell/HomeComposerTabBar";
 import HomeTaskSuggestions from "../components/AppShell/HomeTaskSuggestions";
@@ -88,8 +88,8 @@ export function HomePageContent({ prompt }: HomeSearch) {
   useEffect(() => {
     let cancelled = false;
     setModelsLoading(true);
-    authenticatedApi.listModels()
-      .then((list) => {
+    Promise.all([authenticatedApi.listModels(), syncSelectedModel(authenticatedApi)])
+      .then(([list, syncedUserId]) => {
         if (cancelled) return;
         cacheModels(syncedUserId, list);
         setModels(list);

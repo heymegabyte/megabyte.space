@@ -1,4 +1,4 @@
-import { Link, type LinkProps } from '@tanstack/react-router'
+import { Link, type LinkProps, useRouterState } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useNativeOsMode } from '../../NativeOsModeContext'
 import { isNativeSidebarPath } from '../../nativeRoutes'

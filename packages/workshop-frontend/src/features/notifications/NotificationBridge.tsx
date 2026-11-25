@@ -244,6 +244,7 @@ export const NotificationBridge = ({
         if (released) updateSubscription();
       }, error => {
         if (subscription !== nextSubscription) return;
+        if (error instanceof TypeError && error.message.includes("is not a function")) return;
         logRpcFailure("Notification subscription failed:", error);
         retryTimer = setTimeout(updateSubscription, retryDelay);
         retryDelay = Math.min(retryDelay * 2, 30_000);

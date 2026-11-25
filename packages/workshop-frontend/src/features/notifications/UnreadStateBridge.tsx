@@ -175,6 +175,7 @@ export const UnreadStateBridge = ({
         },
         (cause) => {
           if (active && subscription === nextSubscription) {
+            if (cause instanceof TypeError && cause.message.includes("is not a function")) return;
             logRpcFailure("Unread subscription failed:", cause);
             retryTimer = setTimeout(() => {
               retryTimer = undefined;

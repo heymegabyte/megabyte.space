@@ -105,7 +105,9 @@ export function SidebarWorkspacesProvider({ children }: { children: ReactNode })
         setGadgetsLoading(false)
       })
       .catch((err) => {
-        logRpcFailure('Failed to load workspaces for sidebar:', err)
+        if (!(err instanceof TypeError && err.message.includes('is not a function'))) {
+          logRpcFailure('Failed to load workspaces for sidebar:', err)
+        }
         if (!cancelled) setGadgetsLoading(false)
       })
     return () => { cancelled = true }

@@ -29,6 +29,8 @@ function readCollapsed(): boolean {
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const drawerRef = useRef<HTMLDivElement>(null)
   const connectionLost = useConnectionLost()
 
   const toggleCollapsed = useCallback(() => {

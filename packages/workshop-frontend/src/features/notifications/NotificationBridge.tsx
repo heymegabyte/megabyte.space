@@ -200,6 +200,9 @@ export const NotificationBridge = ({
     let retryDelay = 1_000;
 
     let updateSubscription = () => {
+      // Older Workshop deployments predate notification subscriptions. Keep the rest of the app
+      // usable during a rolling frontend/backend upgrade instead of retrying a missing RPC forever.
+      if (typeof authenticatedApi.subscribeToNotifications !== "function") return;
       clearTimeout(retryTimer);
       retryTimer = undefined;
       const previous = subscription;

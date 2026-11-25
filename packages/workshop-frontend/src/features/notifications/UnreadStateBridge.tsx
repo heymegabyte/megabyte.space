@@ -120,6 +120,9 @@ export const UnreadStateBridge = ({
       setSnapshot(latest);
     };
     const subscribe = () => {
+      // Rolling deployments can briefly pair this frontend with a Workshop version that has no
+      // unread-state stream. Absence means "no live unread data", not an application failure.
+      if (typeof authenticatedApi.subscribeToUnreadState !== "function") return;
       clearTimeout(retryTimer);
       retryTimer = undefined;
       if (!active || (document.visibilityState === "hidden" && !nativeBadges)) return;

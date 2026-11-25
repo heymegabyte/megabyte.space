@@ -94,6 +94,10 @@ export function SidebarWorkspacesProvider({ children }: { children: ReactNode })
   useEffect(() => {
     let cancelled = false
     setGadgetsLoading(true)
+    if (typeof authenticatedApi.listWorkspaces !== 'function') {
+      setGadgetsLoading(false)
+      return () => { cancelled = true }
+    }
     authenticatedApi.listWorkspaces()
       .then((list) => {
         if (cancelled) return

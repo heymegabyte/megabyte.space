@@ -146,7 +146,12 @@ import { copyToClipboard } from "./clipboard";
 import { isImeComposing } from "./keyboardEvent";
 import { ChatAttachmentGrid } from "./features/chat/attachments/ChatAttachmentGrid";
 import { ChatComposer } from "./features/chat/composer/ChatComposer";
-import { composerDraftStorageKey } from "./features/chat/composer/draft/composerDraft";
+import {
+  composerDraftStorageKey,
+  readComposerDraft,
+  serializeComposerDraft,
+  writeComposerDraft,
+} from "./features/chat/composer/draft/composerDraft";
 import {
   findUnresolvedConflicts, listConflictedFiles, type UnresolvedConflict,
 } from "./features/chat/mergeConflicts";

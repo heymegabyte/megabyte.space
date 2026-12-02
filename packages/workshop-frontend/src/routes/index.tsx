@@ -24,7 +24,6 @@ import {
 } from "@gadgets/workshop-shared/api";
 import {
   cacheModels,
-  getCachedModels,
   getStoredSelectedModel,
   persistSelectedModel,
   syncSelectedModel,
@@ -233,7 +232,7 @@ export function HomePageContent({ prompt }: HomeSearch) {
             isAgentActive={false}
             models={models}
             modelsLoading={modelsLoading}
-            selectedModel={selectedModel}
+            selectedModel={selectedModel === null ? null : { id: selectedModel }}
             onModelChange={handleModelChange}
             newChat
             offerFormats

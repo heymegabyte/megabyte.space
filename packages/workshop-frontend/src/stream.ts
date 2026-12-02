@@ -126,7 +126,7 @@ export function thumbnailUrl(customerCode: string, uid: string): string {
   return `https://customer-${customerCode}.cloudflarestream.com/${uid}/thumbnails/thumbnail.jpg`
 }
 
-/** A minimal gadget shape — only what the live DEPTH band reads (from listGadgets). */
+/** A minimal gadget shape — only what the live DEPTH band reads (from listWorkspaces). */
 export type GadgetLike = { title: string }
 
 export type StreamOwnersSummary = {
@@ -136,7 +136,7 @@ export type StreamOwnersSummary = {
 }
 
 /**
- * Summarize the user's REAL gadgets (AuthenticatedApi.listGadgets) into the live DEPTH band that deepens
+ * Summarize the user's REAL gadgets (AuthenticatedApi.listWorkspaces) into the live DEPTH band that deepens
  * this surface's sample library: each gadget can upload + deliver video, so these are the workspaces
  * whose videos you'd actually see here (vs the SAMPLE videos below). The VIDEO-DELIVERY lens on the
  * user's workspaces — DISTINCT from /storage's STORE lens + /images' IMAGE lens on the same gadgets.

@@ -24,6 +24,17 @@ async function route(env: Env, path: string): Promise<string> {
 }
 
 describe('router fetch', () => {
+  it.each(['/health', '/api/health'])('serves the versioned health response at %s before auth', async (path) => {
+    const version = { id: 'fixture', tag: 'fixture-tag', timestamp: '2026-12-02T00:00:00Z' };
+    const env = makeEnv({ CF_VERSION: version, ASSETS: stubFetcher('assets'), BA_GATE: '1' });
+    const req = new Request(`https://example.com${path}`, { headers: { Accept: 'text/html' } });
+    const res = await router.fetch!(req, env, {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toMatchObject({ ok: true, service: 'megabyte-os', version });
+  });
+
   it('uses /login as the passwordless Better Auth entry point', async () => {
     const env = makeEnv({ ASSETS: stubFetcher('assets'), BA_GATE: '1' });
     const navigation = { headers: { Accept: 'text/html' }, redirect: 'manual' as const };
@@ -153,7 +164,7 @@ function recordingFetcher(): { fetcher: Fetcher; received: { req: Request; body:
 
 describe('router version header', () => {
   const HEADER = 'Cloudflare-OS-Router-Version';
-  const versioned = { CF_VERSION_METADATA: { id: 'v', tag: 'r42:abcd1234', timestamp: '' } };
+  const versioned = { CF_VERSION: { id: 'v', tag: 'r42:abcd1234', timestamp: '' } };
 
   it('carries the router tag on every request forwarded to the backend', async () => {
     const withAssets = recordingFetcher();
@@ -182,7 +193,7 @@ describe('router version header', () => {
   });
 
   it('sends an empty value when the router has no tag', async () => {
-    for (const extra of [{}, { CF_VERSION_METADATA: { id: 'v', timestamp: '' } }]) {
+    for (const extra of [{}, { CF_VERSION: { id: 'v', timestamp: '' } }]) {
       const backend = recordingFetcher();
       const env = makeEnv({ ...extra, WORKSHOP_BACKEND: backend.fetcher });
       const req = new Request('https://example.com/api', { headers: { [HEADER]: 'forged' } });
@@ -260,13 +271,8 @@ describe('router email', () => {
 describe('wrangler.jsonc contract', () => {
   const config = parse(wranglerConfigText);
 
-  it('runs the worker first for API, screenshot, and gatekeeper prefixes', () => {
-    const first: string[] = config.assets.run_worker_first;
-    expect(first).toContain('/api');
-    expect(first).toContain('/api/*');
-    expect(first).toContain('/blueprint-screenshot');
-    expect(first).toContain('/blueprint-screenshot/*');
-    expect(first).toContain('/gatekeeper/*');
+  it('runs the worker first except for bundled assets', () => {
+    expect(config.assets.run_worker_first).toEqual(['/*', '!/assets/*']);
   });
 
   it('serves the frontend as a single-page application', () => {

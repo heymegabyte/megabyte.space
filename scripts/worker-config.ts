@@ -38,11 +38,12 @@ export function textModules(globs: string[]): ModuleRule[] {
 
 /**
  * Wrangler settings with no @cloudflare/config field, in Wrangler's own snake_case shapes.
- * The generator copies `build` and `rules` verbatim into the generated wrangler.jsonc.
+ * The generator copies these options into the generated wrangler.jsonc.
  */
 export interface WranglerExtras {
   build?: WranglerBuild;
   rules?: ModuleRule[];
+  flagship?: { binding: string; app_id: string }[];
   /** Emitted as `assets.directory`; requires an assets binding in `env`. */
   assetsDirectory?: string;
   /**

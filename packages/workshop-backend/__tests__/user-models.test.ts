@@ -229,8 +229,17 @@ describe("UserDurableObject gateway model modes", () => {
     expect((await user.getChatContext(null)).quickModel)
         .toMatchObject({ provider: "anthropic", model: ENABLED_ID });
 
-    // A choice that no longer resolves reads back as none, and quick tasks use the deployment's.
-    await user.setQuickModel("no-such-model");
+    await expect(user.setQuickModel("no-such-model")).rejects.toThrow("No such model");
+    expect(await user.getQuickModel()).toBe(ENABLED_ID);
+
+    // A choice that stops resolving reads back as none.
+    const impl = user as unknown as { env: Cloudflare.Env };
+    impl.env = {
+      ...impl.env,
+      BLUEPRINTS: {
+        get: async () => serializeAdminConfig({ ...DEFAULT_ADMIN_CONFIG, ...DISABLED }),
+      } as unknown as KVNamespace,
+    };
     expect(await user.getQuickModel()).toBeNull();
     expect((await user.getChatContext(null)).quickModel).toEqual(fallback);
   }));
@@ -247,9 +256,9 @@ describe("UserDurableObject gateway model modes", () => {
     await user.setQuickModel(null);
   }));
 
-  it("falls back to the deployment's quick model when the chosen one is disabled",
+  it("rejects a disabled model as a new quick model choice",
       () => inGatewayUser(async user => {
-    await user.setQuickModel(ENABLED_ID);
+    await expect(user.setQuickModel(ENABLED_ID)).rejects.toThrow("No such model");
     expect(await user.getQuickModel()).toBeNull();
     expect((await user.getChatContext(null)).quickModel?.provider).toBe("cloudflare");
   }, DISABLED));

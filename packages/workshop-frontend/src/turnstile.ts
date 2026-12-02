@@ -105,7 +105,7 @@ export function embedSnippet(sitekey: string): string {
   ].join('\n')
 }
 
-/** A minimal gadget shape — only what the live DEPTH band reads (from listGadgets). */
+/** A minimal gadget shape — only what the live DEPTH band reads (from listWorkspaces). */
 export type GadgetLike = { title: string }
 
 export type TurnstileOwnersSummary = {
@@ -115,7 +115,7 @@ export type TurnstileOwnersSummary = {
 }
 
 /**
- * Summarize the user's REAL gadgets (AuthenticatedApi.listGadgets) into the live DEPTH band that deepens
+ * Summarize the user's REAL gadgets (AuthenticatedApi.listWorkspaces) into the live DEPTH band that deepens
  * this surface's sample widget list: each gadget can protect its forms with a Turnstile widget, so these
  * are the workspaces whose widgets you'd actually see here (vs the SAMPLE widgets below). The
  * BOT-PROTECTION lens on the user's workspaces — DISTINCT from /gatekeepers' ACCESS-GATE lens. Fail-soft:

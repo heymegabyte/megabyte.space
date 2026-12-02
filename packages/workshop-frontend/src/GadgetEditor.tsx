@@ -2487,7 +2487,7 @@ export default function GadgetEditor() {
             </div>
 
             <div className={activeTab === 'resources' ? 'h-full overflow-auto' : 'hidden'}>
-              <ResourcesPanel height={RIGHT_CONTENT_H} />
+              <ResourcesPanel height="100%" />
             </div>
 
             </div>

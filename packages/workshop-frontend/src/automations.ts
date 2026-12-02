@@ -8,7 +8,7 @@
  * slice. DEPTH (fire-220): a LIVE band reads the REAL connectable integrations (listGatekeeperVendors —
  * the third-party services this account can act through) above the sample schedules; the honest hybrid
  * chip "Live integrations · sample schedules". listGatekeeperVendors is a NEW RPC family for the DEPTH
- * bands (spreads live coverage past whoami/listGadgets/getCloudflareUsage/listConnectedAccounts).
+ * bands (spreads live coverage past whoami/listWorkspaces/getCloudflareUsage/listConnectedAccounts).
  */
 
 export type Automation = { name: string; trigger: string; next: string; status: 'Active' | 'Paused' }

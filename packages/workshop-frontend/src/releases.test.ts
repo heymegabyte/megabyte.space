@@ -78,7 +78,7 @@ describe('metadata', () => {
   })
 })
 
-describe('summarizeReleaseGadgets (DEPTH — the live "your deployments" band off listGadgets)', () => {
+describe('summarizeReleaseGadgets (DEPTH — the live "your deployments" band off listWorkspaces)', () => {
   it('loading before the gadgets resolve', () => {
     const s = summarizeReleaseGadgets(null, false)
     expect(s.state).toBe('loading')

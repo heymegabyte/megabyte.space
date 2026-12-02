@@ -40,7 +40,7 @@ function ProvenancePage() {
   const [action, setAction] = useState<ProvenanceAction | 'all'>('all')
   const [query, setQuery] = useState('')
 
-  // DEPTH: the live "tracked subjects" band — the user's REAL gadgets (listGadgets) are the subjects
+  // DEPTH: the live "tracked subjects" band — the user's REAL gadgets (listWorkspaces) are the subjects
   // whose every change this trail records, fail-soft. Deepens the sample audit trail below without
   // faking history (augment-not-replace). Pure summary (summarizeProvenanceSubjects, unit-proven).
   const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
@@ -48,7 +48,7 @@ function ProvenancePage() {
   useEffect(() => {
     let cancelled = false
     authenticatedApi
-      .listGadgets()
+      .listWorkspaces()
       .then((g) => {
         if (!cancelled) {
           setLiveGadgets(g.map((x) => ({ title: x.title })))
@@ -116,7 +116,7 @@ function ProvenancePage() {
         </div>
       </header>
 
-      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets) are the subjects whose changes this
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listWorkspaces) are the subjects whose changes this
           trail records (augment-not-replace: the sample before→after diffs below stay sample). AA-safe:
           the brand dot is graphical, "Live" is a neutral high-contrast token (kumo-accent-text-not-aa). */}
       <section aria-label="Tracked subjects" className="mb-5 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">

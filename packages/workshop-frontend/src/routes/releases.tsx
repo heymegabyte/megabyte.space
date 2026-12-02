@@ -36,15 +36,15 @@ function ReleasesPage() {
   // Local, demo-only action result keyed by release id.
   const [actioned, setActioned] = useState<Record<string, 'rolled-back' | 'promoted'>>({})
 
-  // DEPTH: the live "your deployments" band — the user's REAL gadgets (listGadgets), each a published
+  // DEPTH: the live "your deployments" band — the user's REAL gadgets (listWorkspaces), each a published
   // Worker (the literal subject of this surface), fail-soft. Leads the sample release history; the
-  // versioned rollback/promote data stays sample (listGadgets carries no versions). Augment-not-replace.
+  // versioned rollback/promote data stays sample (listWorkspaces carries no versions). Augment-not-replace.
   const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
   const [gadgetsLoaded, setGadgetsLoaded] = useState(false)
   useEffect(() => {
     let cancelled = false
     authenticatedApi
-      .listGadgets()
+      .listWorkspaces()
       .then((g) => {
         if (!cancelled) {
           setLiveGadgets(g.map((x) => ({ title: x.title })))
@@ -87,7 +87,7 @@ function ReleasesPage() {
         </span>
       </header>
 
-      {/* DEPTH: the LIVE band — the user's REAL deployed gadgets (listGadgets), each a published Worker,
+      {/* DEPTH: the LIVE band — the user's REAL deployed gadgets (listWorkspaces), each a published Worker,
           leading the sample release history (augment-not-replace). AA-safe: the brand dot is graphical;
           "Live" is a neutral high-contrast token (per the kumo-accent-text-not-aa lesson). */}
       <section aria-label="Live deployments" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">

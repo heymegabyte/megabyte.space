@@ -35,7 +35,7 @@ import {
  * The signature interactions: a lifecycle filter + search narrow the list (pure filterEnvironments), and
  * "Stop idle" autostops every idle env (pure applyStops — the Coder cost-governance action).
  *
- * HYBRID + HONEST: the "Live workspaces" band is REAL — the user's actual gadgets (listGadgets), each of
+ * HYBRID + HONEST: the "Live workspaces" band is REAL — the user's actual gadgets (listWorkspaces), each of
  * which runs in a governed environment — while the governance list below (lifecycle · quota · budget ·
  * autostop) is SAMPLE (real provisioning + idle timers + quota metering are a later slice). Augment-not-
  * replace so the demo stays full even with few real gadgets. Derived logic (counts, quota/budget, autostop
@@ -65,7 +65,7 @@ function EnvironmentsPage() {
   useEffect(() => {
     let cancelled = false
     // LIVE: the user's REAL workspaces (gadgets). Each runs in a governed environment. Fail-soft.
-    authenticatedApi.listGadgets()
+    authenticatedApi.listWorkspaces()
       .then((g) => { if (!cancelled) { setWs(summarizeWorkspaces(g)); setWsLoaded(true) } })
       .catch(() => { if (!cancelled) setWsLoaded(true) })
     return () => { cancelled = true }
@@ -132,7 +132,7 @@ function EnvironmentsPage() {
         </div>
       </header>
 
-      {/* LIVE workspaces band — REAL gadgets (listGadgets), each runs in a governed environment. Fail-soft;
+      {/* LIVE workspaces band — REAL gadgets (listWorkspaces), each runs in a governed environment. Fail-soft;
           augments the sample governance below (which stays, so the demo is full even with few real gadgets). */}
       <section aria-label="Live workspaces" className="rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
         <div className="flex items-center gap-1.5">

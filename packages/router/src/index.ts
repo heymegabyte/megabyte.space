@@ -220,7 +220,7 @@ export default {
 
     // Version-stamped health probe (ESTATE #9 apex half) — public, BEFORE the force-login gate so
     // monitoring + verify-prod can read the LIVE deployed apex version. Mirrors the standalone workers.
-    if (req.method === "GET" && url.pathname === "/health") {
+    if (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/api/health")) {
       return Response.json(
         { ok: true, service: "megabyte-os", version: env.CF_VERSION ?? null, ts: new Date().toISOString() },
         { headers: { "cache-control": "no-store" } },

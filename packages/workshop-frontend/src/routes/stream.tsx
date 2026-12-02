@@ -58,14 +58,14 @@ function StreamPage() {
   const [query, setQuery] = useState('')
   const [selectedUid, setSelectedUid] = useState(SAMPLE_VIDEOS[0].uid)
 
-  // DEPTH: the live "your workspaces delivering video" band — the user's REAL gadgets (listGadgets),
+  // DEPTH: the live "your workspaces delivering video" band — the user's REAL gadgets (listWorkspaces),
   // fail-soft. Deepens the sample library below (augment-not-replace). Pure summary (summarizeStreamOwners).
   const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
   const [gadgetsLoaded, setGadgetsLoaded] = useState(false)
   useEffect(() => {
     let cancelled = false
     authenticatedApi
-      .listGadgets()
+      .listWorkspaces()
       .then((g) => {
         if (!cancelled) {
           setLiveGadgets(g.map((x) => ({ title: x.title })))
@@ -114,7 +114,7 @@ function StreamPage() {
         </span>
       </header>
 
-      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets). AA-safe: brand dot is graphical;
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listWorkspaces). AA-safe: brand dot is graphical;
           "Live" is a neutral high-contrast token (per kumo-accent-text-not-aa). */}
       <section aria-label="Live video owners" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
         <div className="flex items-center gap-1.5">

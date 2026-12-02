@@ -8,6 +8,10 @@ describe('resolveAdminTab', () => {
     expect(resolveAdminTab('audit', { updatesAvailable: false, auditAvailable: true })).toBe('audit')
   })
 
+  it.each(['platform', 'metrics', 'permissions', 'provenance', 'flags'])('keeps the %s tab selected from the URL', (tab) => {
+    expect(resolveAdminTab(tab, { updatesAvailable: false, auditAvailable: false })).toBe(tab)
+  })
+
   it('shows General for no tab or an unknown one', () => {
     expect(resolveAdminTab(undefined, { updatesAvailable: true, auditAvailable: true })).toBe('general')
     expect(resolveAdminTab('billing', { updatesAvailable: true, auditAvailable: true })).toBe('general')

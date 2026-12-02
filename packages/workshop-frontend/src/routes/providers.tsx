@@ -57,8 +57,9 @@ function ModelRow({
       <button
         type="button"
         onClick={onSetQuick}
-        title={isQuick ? 'Quick model. Click to clear' : 'Click to set as quick model'}
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+        disabled={!onSetQuick}
+        title={onSetQuick ? (isQuick ? 'Quick model. Click to clear' : 'Click to set as quick model') : undefined}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left disabled:cursor-default"
       >
       {/* Neutral monogram — matches the sidebar/workspaces treatment */}
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-kumo-fill text-[12px] font-medium text-kumo-subtle">

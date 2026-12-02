@@ -1,5 +1,17 @@
 import { RpcStub } from "capnweb";
-import { GadgetMetadataWithTimestamps, AiChatAuthorInfo, AiModelConfig, SUGGESTED_MODELS, CollaboratorRole, ConnectedAccountsSubscriber, ConnectedAccountSummary, ConnectedAccountsFilter, GatekeeperVendorFilter, GadgetMetadata, BlueprintMetadata, BlueprintLibrarySummary, BlueprintSource, BlueprintUserSummary, BLUEPRINT_SCREENSHOT_R2_PREFIX, GatekeeperVendorInfo, BlueprintOutput, OutputSummary, WorkpieceId, ListOutputsResult, AUTH_ERROR_CODES, createAuthError, PendingApproval, NewApprovalInput } from '@gadgets/workshop-shared/api';
+import {
+  ADMIN_ACCESS_ERROR_CODES, createAdminAccessError, modelKind, validateCommitEmail,
+  type AdminUserView, type ChatReadState, type ChatTimelineHead, type ConnectFlowStart,
+  type DeviceSessionHandoffStart, type ModelKind, type NotificationMute, type NotificationSubscriber,
+  type RedactedAiModelConfig, type UnreadStateScope, type UnreadStateSubscriber, type UnreadThread,
+  type UserNotification, type UserUnreadState, type UserUnreadSummary, type WebPushSubscription,
+  type WorkspaceUnreadSummary,
+} from "@gadgets/workshop-shared/api";
+import {
+  findResourceType, getResourceTypeId, type ActionDescription, type ConnectHandoff,
+  type GatekeeperUserSelection, type GatekeeperUserSelectionExchange, type RedeemedGatekeeperUserSelection,
+} from "@gadgets/workshop-shared/gatekeeper";
+import { WorkspaceMetadataWithTimestamps, AiChatAuthorInfo, AiModelConfig, SUGGESTED_MODELS, CollaboratorRole, ConnectedAccountsSubscriber, ConnectedAccountSummary, ConnectedAccountsFilter, GatekeeperVendorFilter, WorkspaceMetadata, BlueprintMetadata, BlueprintLibrarySummary, BlueprintSource, BlueprintUserSummary, BLUEPRINT_SCREENSHOT_R2_PREFIX, GatekeeperVendorInfo, BlueprintOutput, OutputSummary, WorkpieceId, ListOutputsResult, AUTH_ERROR_CODES, createAuthError, PendingApproval, NewApprovalInput } from '@gadgets/workshop-shared/api';
 import { Gatekeeper, GatekeeperUser, GatekeeperUserVerifier, GatekeeperVendor, AccountDescription, VendorDescription, GatekeeperConnectCallback, SupportedResource, ResourceConfiguratorFrame, AppUiContext, GatekeeperUiFrame } from "@gadgets/workshop-shared/gatekeeper";
 import { shouldAutoProvisionAccount, ambientGatekeeperMode } from "./provisioning-policy.js";
 import { CloudflareGatekeeperUser } from "@gadgets/workshop-shared/cloudflare-gatekeeper";
@@ -19,7 +31,8 @@ import { getGatewayModels, type GatewayModels } from "./ai-gateway.js";
 import { utcDayKey, nextUtcMidnightIso, DailyQuotaResult } from "./ai-gateway-billing/limits/config.js";
 import { isCloudflareLimitsEnabled } from "./ai-gateway-billing/config.js";
 import type { AdminSettings } from "./admin-settings.js";
-import { isReservedBlueprintKey, readBlueprintKvRecord } from "./blueprint-archive.js";
+import { deleteBlueprintContent } from "./blueprint-archive.js";
+import { isReservedBlueprintKey, readBlueprintKvRecord } from "./storage-schema/blueprints-kv.js";
 import { isStorableOpportunityId, addDismissed, removeDismissed, addSnooze, removeSnooze, pruneSnoozes } from "./opportunityStore.js";
 import { addApproval, removeApproval, findApproval, isStorableApprovalId, classifyNewApproval } from "./approvalStore.js";
 import { filterEnabledResources, isResourceDisabled, readAdminConfig } from "./admin-config.js";
@@ -270,95 +283,6 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 
   return result === 0;
 }
-
-function makeUserStorage(storage: DurableObjectStorage) {
-  return createTypedStorage(storage, {
-    collections: {
-      aiModels: collection<UserAiModelRecord>()({
-        primaryKey: record => record.profile.id,
-      }),
-      gadgets: collection<GadgetRecord>()({
-        primaryKey: "id"
-      }),
-      connectedAccounts: collection<ConnectedAccountRecord>()({
-        primaryKey: "id"
-      }),
-      sessions: collection<LoginSessionRecord>()({
-        primaryKey: "tokenId",
-      }),
-      blueprints: collection<BlueprintUserRecord>()({
-        primaryKey: "id",
-      }),
-      libraryBlueprints: collection<LibraryBlueprintRecord>()({
-        primaryKey: "id",
-      }),
-      // Outputs of every workspace in `gadgets`, mirrored here by each workspace's Overseer so the
-      // Outputs page is one cheap read of the user's own DO. Entries are meaningful only while the
-      // corresponding `gadgets` record exists; `syncWorkspaceOutputs()` and the `gadgets` deletion
-      // paths keep the two in step.
-      outputs: collection<OutputRecord>()({
-        primaryKey: record => `${record.workspaceId}:${record.workpieceId}`,
-        nonUniqueIndexes: {
-          byWorkspace(record: OutputRecord) { return record.workspaceId; },
-        },
-      }),
-    },
-    singletons: {
-      // AI Gateway billing state (selected account + cached balance) for the optional top-up flow;
-      // null until a Cloudflare account is connected and resolved.
-      cloudflareBilling: <CloudflareBilling | null>null,
-
-      created: false,
-      profile: <AiChatAuthorInfo>{
-        type: "user",
-        name: "User",
-        id: "user@example.com",
-      },
-      quickModel: <string | null>null,
-      preferredModel: <string | null>null,
-      onboardingCompleted: false,
-
-      // Set once the user's pre-existing workspaces have been asked to populate the outputs index
-      // (see #backfillOutputs()). Workspaces created since push on their own.
-      outputsBackfilled: false,
-
-      // How far that catch-up has got: the last workspace id examined. The sweep runs a page at a
-      // time and resumes here on the next visit.
-      outputsBackfillCursor: "",
-
-      nextAccountId: 0,
-      pinnedBlueprints: <string[]>[],
-
-      // Ids of Pulse opportunities the user has dismissed. Persisted per-user (not localStorage) so
-      // a dismissal syncs across devices and survives a browser-storage clear. Most-recent first.
-      dismissedOpportunities: <string[]>[],
-
-      // Pulse opportunities the user has SNOOZED → the epoch-ms until which each stays hidden. Same
-      // per-user persistence rationale as dismissedOpportunities; expired entries are pruned lazily
-      // on read so the opportunity re-surfaces on its own once the snooze lapses.
-      snoozedOpportunities: <Record<string, number>>{},
-
-      // Durable APPROVAL BUS: the pending human-in-the-loop decisions an agent/automation is blocked on
-      // (raised via addApproval — e.g. a Pulse opportunity escalated to "Require approval"). listApprovals
-      // feeds the /approvals live queue; decideApproval removes a resolved item (the decision is terminal,
-      // so the queue holds only what's still awaiting a human). Bounded (count + field lengths) in
-      // approvalStore so a buggy/hostile client can't grow this user's DO storage without limit.
-      pendingApprovals: <PendingApproval[]>[],
-
-      // Per-user free-tier daily LLM-call counter (only used when ENABLE_CLOUDFLARE_LIMITS is on).
-      // Stores the current UTC day and the calls made that day; a stale `day` implicitly resets the
-      // count. Folds the former standalone RateLimitDO into the user object.
-      dailyLlmCount: <{ day: string; count: number } | null>null,
-
-      // `passwordHash` value as passed to `login()`, but with an extra round of SHA-256 applied.
-      //
-      // null = password disabled (e.g. because some other auth mechanism is used)
-      passwordHashHash: <Uint8Array | null>null,
-    }
-  });
-}
-
-type UserStorage = ReturnType<typeof makeUserStorage>;
 
 function unavailableGatekeeperVendorInfo(id: string): GatekeeperVendorInfo {
   return {
@@ -1656,15 +1580,18 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
   // Reject a model id that resolves to neither a user-configured model nor a gateway model, so a
   // setter never persists an arbitrary/garbage/oversized client string (input-validation at the
   // per-user write boundary). `null` (clearing the setting) is always allowed.
-  #assertModelExists(id: string | null): void {
+  async #assertModelExists(id: string | null): Promise<void> {
     if (id === null) return;
-    let gwConfig = getAiGatewayConfig(this.env);
-    let exists = !!this.storage.aiModels.get(id) || !!gwConfig?.resolveModel(id);
+    const exists = this.#resolveModel(id, await getGatewayModels(this.env));
     if (!exists) throw new Error(`No such model: ${id}`);
   }
 
   async setQuickModel(id: string | null): Promise<void> {
-    this.#assertModelExists(id);
+    if (id !== null && isCloudflareLimitsEnabled(this.env)) {
+      throw new Error("Quick tasks run on the deployment's own model while it applies " +
+          "Cloudflare usage limits.");
+    }
+    await this.#assertModelExists(id);
     this.storage.quickModel.put(id);
   }
 
@@ -1686,7 +1613,7 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
   }
 
   async setPreferredModel(id: string | null): Promise<void> {
-    this.#assertModelExists(id);
+    await this.#assertModelExists(id);
     this.storage.preferredModel.put(id);
   }
 

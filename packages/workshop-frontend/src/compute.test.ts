@@ -116,7 +116,7 @@ describe('metadata', () => {
   })
 })
 
-describe('summarizeComputeWorkers (DEPTH — the live "your workers" band off listGadgets)', () => {
+describe('summarizeComputeWorkers (DEPTH — the live "your workers" band off listWorkspaces)', () => {
   it('reads "loading" before the RPC resolves (never a misleading 0)', () => {
     const s = summarizeComputeWorkers(null, false)
     expect(s.state).toBe('loading')

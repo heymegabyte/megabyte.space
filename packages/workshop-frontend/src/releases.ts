@@ -70,7 +70,7 @@ export function canPromote(r: Release): boolean {
   return r.env === 'preview' && r.status !== 'building' && r.status !== 'failed'
 }
 
-/** A minimal gadget shape — only what the live DEPTH band reads (from AuthenticatedApi.listGadgets). */
+/** A minimal gadget shape — only what the live DEPTH band reads (from AuthenticatedApi.listWorkspaces). */
 export type GadgetLike = { title: string }
 
 export type ReleaseGadgetsSummary = {
@@ -80,10 +80,10 @@ export type ReleaseGadgetsSummary = {
 }
 
 /**
- * Summarize the user's REAL deployed gadgets (listGadgets) into the live DEPTH band that LEADS the
+ * Summarize the user's REAL deployed gadgets (listWorkspaces) into the live DEPTH band that LEADS the
  * sample release history. Every gadget is a published Worker — the literal subject of this surface —
  * so the band proves the real deploy wiring while the versioned history (rollback / promote / change
- * manifest) stays honest sample (augment-not-replace; listGadgets carries no version/rollback data).
+ * manifest) stays honest sample (augment-not-replace; listWorkspaces carries no version/rollback data).
  * A third distinct lens on the gadget primitive (runtime=/compute, governance=/environments,
  * release=/releases). Fail-soft: loading → unavailable → empty → deployed. Pure; unit-proven.
  */

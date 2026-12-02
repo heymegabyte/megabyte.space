@@ -156,7 +156,7 @@ describe('metadata + sample data', () => {
   })
 })
 
-describe('summarizeStreamOwners (DEPTH — the live "your workspaces delivering video" band off listGadgets)', () => {
+describe('summarizeStreamOwners (DEPTH — the live "your workspaces delivering video" band off listWorkspaces)', () => {
   it('reads "loading" before the RPC resolves (never a misleading 0)', () => {
     const s = summarizeStreamOwners(null, false)
     expect(s.state).toBe('loading')

@@ -22,7 +22,7 @@ import {
   type AiChatAuthorInfo,
   type AiModelProvider,
   type CloudflareUsageInfo,
-  type GadgetMetadataWithTimestamps,
+  type WorkspaceMetadataWithTimestamps,
   type NewApprovalInput,
 } from '@gadgets/workshop-shared/api'
 import { useAuthenticatedApi } from '../AuthContext'
@@ -34,7 +34,7 @@ import { useDocumentTitle } from '../useDocumentTitle'
 // blank prompt waiting for an instruction, Pulse proactively surfaces the next worthwhile move.
 //
 // HONEST + REAL (frontend-only, existing RPCs — no new backend): on mount we fetch the user's
-// available models (`listModels()`) and gadgets (`listGadgets()`), then COMPUTE the opportunities.
+// available models (`listModels()`) and gadgets (`listWorkspaces()`), then COMPUTE the opportunities.
 // `SUGGESTED_MODELS` is the full known catalog (9); `listModels()` is what's actually usable
 // (currently ~2 Cloudflare). We only ever render an opportunity that is GENUINELY TRUE for this
 // workspace — never fabricated, never padded. Fails SOFT: an RPC error leaves a calm empty state,
@@ -131,7 +131,7 @@ function formatNameList(names: readonly string[]): string {
  */
 export function computeOpportunities(
   availableModels: readonly AiChatAuthorInfo[],
-  gadgets: readonly GadgetMetadataWithTimestamps[],
+  gadgets: readonly WorkspaceMetadataWithTimestamps[],
   preferredModel: string | null,
   connectedAccountCount: number,
   expiredConnections: readonly string[],
@@ -399,7 +399,7 @@ function PulseRoute() {
   // The two signals Pulse computes from, fetched once on mount. Fails SOFT: an RPC error leaves a
   // calm empty state (handled below), never a crash.
   const [availableModels, setAvailableModels] = useState<AiChatAuthorInfo[]>([])
-  const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>([])
+  const [gadgets, setGadgets] = useState<WorkspaceMetadataWithTimestamps[]>([])
   const [preferredModel, setPreferred] = useState<string | null>(null)
   const [connectedCount, setConnectedCount] = useState(0)
   const [expiredConnections, setExpiredConnections] = useState<string[]>([])
@@ -415,7 +415,7 @@ function PulseRoute() {
       try {
         const [models, list, preferred, dismissedIds, snoozedMap, accounts, usageInfo] = await Promise.all([
           authenticatedApi.listModels(),
-          authenticatedApi.listGadgets(),
+          authenticatedApi.listWorkspaces(),
           authenticatedApi.getPreferredModel(),
           authenticatedApi.getDismissedOpportunities(),
           authenticatedApi.getSnoozedOpportunities(),

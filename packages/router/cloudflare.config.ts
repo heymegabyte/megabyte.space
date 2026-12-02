@@ -6,18 +6,10 @@ export default defineGadgetsWorker({
   name: "router",
   entrypoint: "src/index.ts",
 
-  // The router owns the public origin for customer instances, so it serves the frontend.
-  // `runWorkerFirst` keeps API and gatekeeper prefixes on the worker; everything else falls
-  // through to static assets with SPA fallback.
+  // Route HTML navigation through the auth gate and serve bundled assets directly.
   assets: {
     notFoundHandling: "single-page-application",
-    runWorkerFirst: [
-      "/api",
-      "/api/*",
-      "/blueprint-screenshot",
-      "/blueprint-screenshot/*",
-      "/gatekeeper/*",
-    ],
+    runWorkerFirst: ["/*", "!/assets/*"],
   },
 
   env: {
@@ -26,6 +18,7 @@ export default defineGadgetsWorker({
     // the static backend binding is checked in.
     WORKSHOP_BACKEND: bindings.worker({ worker: "workshop-backend" }),
     ASSETS: bindings.assets(),
+    CF_VERSION: bindings.versionMetadata(),
   },
 
   observability: OBSERVABILITY,
@@ -33,4 +26,5 @@ export default defineGadgetsWorker({
 
 export const wrangler = {
   assetsDirectory: "../workshop-frontend/dist",
+  flagship: [{ binding: "FLAGS", app_id: "83ba3cf1-c6ae-4858-9a22-380fd0589661" }],
 } satisfies WranglerExtras;

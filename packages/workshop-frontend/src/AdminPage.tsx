@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef, type ChangeEvent } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { RpcStub } from 'capnweb'
-import { Switch, Textarea, Input, Button, Tabs, useKumoToastManager } from '@cloudflare/kumo'
-import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Images, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, Sparkle, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, Wallet, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
+import { Switch, Textarea, Input, Button, Tabs, Loader, useKumoToastManager } from '@cloudflare/kumo'
+import { AddressBook, ArrowsClockwise, Bell, Binoculars, BookOpen, Brain, Broadcast, Browser, CalendarCheck, Cards, ChartBar, ChartLineUp, ChartScatter, ClipboardText, ClockCounterClockwise, CloudArrowDown, Code, Cpu, Cube, Database, EnvelopeSimple, Eye, Flag, Flask, FlowArrow, Gauge, Gavel, Globe, GraduationCap, HardDrives, Hexagon, Images, Kanban, Key, Lightning, ListChecks, MagnifyingGlass, Megaphone, Plugs, PlugsConnected, Pulse, Queue, Receipt, RocketLaunch, SealCheck, Shapes, ShareNetwork, ShieldCheck, ShieldWarning, Sparkle, SquaresFour, Stack, StackSimple, Target, Terminal, Tray, UserPlus, UsersThree, VideoCamera, Wrench, Wallet, Lock, Faders, Blueprint, type Icon } from '@phosphor-icons/react'
 import { useAuthenticatedApi } from './AuthContext'
 import { useUiFeatureFlags } from './FeatureFlagsContext'
-import { AdminApi, AdminFormat, AdminResourceVendor, AmbientGatekeeperMode, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
+import { AdminApi, AdminFormat, AdminResourceVendor, AdminSettingsView, AmbientGatekeeperMode, DeploymentUpdateStatus, MAX_INSTANCE_INSTRUCTIONS_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_SITE_NAME_LENGTH, DEFAULT_SITE_NAME, BannerColor, BANNER_COLORS, DEFAULT_BANNER_COLOR } from '@gadgets/workshop-shared/api'
 import { applyAccentColor, DEFAULT_ACCENT_COLOR } from './theme'
 import { cacheBustSiteLogoUrl, prepareSiteLogo } from './siteLogoUtils'
 import SiteLogo from './components/SiteLogo'
@@ -210,8 +210,33 @@ export default function AdminPage() {
   const [resourceVendors, setResourceVendors] = useState<AdminResourceVendor[]>([])
   const [resourceBusy, setResourceBusy] = useState<Set<string>>(new Set())
 
-  const [activeTab, setActiveTab] = useState('general')
+  // The update status of a deployment the deploy flow installed, null for any other deployment.
+  // Loaded beside the settings but never holding them up, so it may still be pending.
+  const [updateStatus, setUpdateStatus] = useState<DeploymentUpdateStatus | null | 'pending'>('pending')
+  // Only the latest re-read applies, and a setting whose re-read a later one replaced is shown as
+  // saved only once that later one has applied.
+  const [reloadUpdateStatus] = useState(() => latestReads<DeploymentUpdateStatus | null>(setUpdateStatus))
+
+  // The admin access level and audit retention, null while the backend is older than the admin
+  // audit log and has no Audit tab.
+  const [auditSettings, setAuditSettings] = useState<AuditSettings | null>(null)
+  // Only the latest re-read applies (see latestReads).
+  const [reloadAuditSettings] = useState(() =>
+    latestReads<AdminSettingsView>((view) => setAuditSettings(auditSettingsOf(view))))
+
+  // The tab lives in the URL so the notice can link to one, and so do the Audit tab's filters;
+  // changing either replaces the history entry on the same route, which keeps this component and
+  // its drafts.
   const navigate = useNavigate()
+  const { tab: requestedTab, ...auditFilter } = useSearch({ from: '/admin' })
+  const activeTab = resolveAdminTab(requestedTab, {
+    updatesAvailable: updateStatus === 'pending' ? 'pending' : updateStatus !== null,
+    auditAvailable: auditSettings !== null,
+  })
+  const handleTabChange = (tab: string) => {
+    if (isAdminTab(tab)) void navigate({ to: '/admin', search: { tab }, replace: true })
+  }
+
   const { flags: uiFlags, loading: flagsLoading } = useUiFeatureFlags()
 
   // Promoted output formats, in menu order (see AdminFormatsPanel).
@@ -608,6 +633,34 @@ export default function AdminPage() {
             : []),
         ]}
       />
+
+      {/* Deploy-flow updates */}
+      {activeTab === 'updates' && (
+        updateStatus === 'pending' || updateStatus === null
+          ? (
+            <div className="flex justify-center py-16">
+              <Loader size="lg" />
+            </div>
+          )
+          : (
+            <AdminUpdatesPanel
+              admin={admin.api}
+              status={updateStatus}
+              onChanged={() => reloadUpdateStatus(() => admin.api.getUpdateStatus())}
+            />
+          )
+      )}
+
+      {/* Admin audit log, inspection access and retention */}
+      {activeTab === 'audit' && auditSettings !== null && (
+        <AdminAuditPanel
+          admin={admin.api}
+          settings={auditSettings}
+          onSettingsChanged={() => reloadAuditSettings(() => admin.api.getSettings())}
+          filter={auditFilter}
+          onFilterChange={(filter) => void navigate({ to: '/admin', search: { tab: 'audit', ...filter }, replace: true })}
+        />
+      )}
 
       {/* Platform — a glanceable demo of every capability (live / preview / coming). */}
       {activeTab === 'platform' && (

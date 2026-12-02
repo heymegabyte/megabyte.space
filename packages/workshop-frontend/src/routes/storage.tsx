@@ -80,7 +80,7 @@ function StoragePage() {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(SAMPLE_STORAGE[0].id)
 
-  // DEPTH: the live "your workspaces provisioning storage" band — the user's REAL gadgets (listGadgets),
+  // DEPTH: the live "your workspaces provisioning storage" band — the user's REAL gadgets (listWorkspaces),
   // each of which provisions durable D1/KV/R2, fail-soft. Deepens the sample "Stores" strip below; the
   // per-store detail stays sample (augment-not-replace). Pure summary (summarizeStorageOwners, unit-proven).
   const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
@@ -88,7 +88,7 @@ function StoragePage() {
   useEffect(() => {
     let cancelled = false
     authenticatedApi
-      .listGadgets()
+      .listWorkspaces()
       .then((g) => {
         if (!cancelled) {
           setLiveGadgets(g.map((x) => ({ title: x.title })))
@@ -147,7 +147,7 @@ function StoragePage() {
         </span>
       </header>
 
-      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets), each provisioning durable storage,
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listWorkspaces), each provisioning durable storage,
           deepening the sample "Stores" strip below (augment-not-replace). AA-safe: the brand dot is graphical;
           "Live" is a neutral high-contrast token (per the kumo-accent-text-not-aa lesson). */}
       <section aria-label="Live storage owners" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">

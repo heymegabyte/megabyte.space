@@ -61,7 +61,7 @@ export function filterAudit(entries: AuditEntry[], action: ProvenanceAction | 'a
 }
 
 // ── DEPTH: the live "provenance subjects" band ──────────────────────────────────────────────────
-// The user's REAL gadgets (AuthenticatedApi.listGadgets) are the subjects whose every change this
+// The user's REAL gadgets (AuthenticatedApi.listWorkspaces) are the subjects whose every change this
 // audit trail records — so surfacing them live deepens the (still sample) trail below without
 // implying a fake history. This is the GOVERNANCE/PROVENANCE lens on the user's workspaces —
 // DISTINCT from /compute's RUNTIME lens + /environments' lifecycle lens on the same gadgets.

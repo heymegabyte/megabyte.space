@@ -58,6 +58,7 @@ function flattenModels(): ModelRow[] {
 /** Human-friendly provider label for the empty/ollama case and the Provider column. */
 const PROVIDER_LABEL: Record<AiModelProvider, string> = {
   cloudflare: 'Cloudflare',
+  'cloudflare-auto-router': 'Cloudflare Auto Router',
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   google: 'Google',

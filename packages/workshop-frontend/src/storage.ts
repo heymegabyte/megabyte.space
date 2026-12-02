@@ -89,7 +89,7 @@ export function filterStorage(resources: StorageResource[], type: StorageType | 
   })
 }
 
-/** A minimal gadget shape — only what the live DEPTH band reads (from listGadgets). */
+/** A minimal gadget shape — only what the live DEPTH band reads (from listWorkspaces). */
 export type GadgetLike = { title: string }
 
 export type StorageOwnersSummary = {
@@ -99,7 +99,7 @@ export type StorageOwnersSummary = {
 }
 
 /**
- * Summarize the user's REAL gadgets (AuthenticatedApi.listGadgets) into the live DEPTH band that deepens
+ * Summarize the user's REAL gadgets (AuthenticatedApi.listWorkspaces) into the live DEPTH band that deepens
  * this surface's own "Stores" stat: each gadget provisions durable storage (D1 / KV / R2), so these are
  * the workspaces whose stores you'd actually see here (vs the SAMPLE D1/KV/R2 rows below). This is the
  * STORAGE-OWNER lens on the user's workspaces — DISTINCT from /compute's RUNTIME lens and /environments'

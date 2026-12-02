@@ -136,7 +136,7 @@ describe('metadata', () => {
   })
 })
 
-describe('summarizeStorageOwners (DEPTH — the live "your workspaces provisioning storage" band off listGadgets)', () => {
+describe('summarizeStorageOwners (DEPTH — the live "your workspaces provisioning storage" band off listWorkspaces)', () => {
   it('reads "loading" before the RPC resolves (never a misleading 0)', () => {
     const s = summarizeStorageOwners(null, false)
     expect(s.state).toBe('loading')

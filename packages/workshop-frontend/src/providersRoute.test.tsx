@@ -72,10 +72,11 @@ describe('ProvidersPage quick model', () => {
     await renderPage()
     expect(document.body.textContent).toContain('Quick model:')
 
-    expect(nameOf('Decision model').closest('[role="button"]')).toBeNull()
-    await act(async () => nameOf('Decision model').click())
+    const decisionButton = nameOf('Decision model').closest('button')!
+    expect(decisionButton.disabled).toBe(true)
+    await act(async () => decisionButton.click())
     expect(api.setQuickModel).not.toHaveBeenCalled()
-    await act(async () => nameOf('Chat model').closest<HTMLElement>('[role="button"]')!.click())
+    await act(async () => nameOf('Chat model').closest('button')!.click())
     expect(api.setQuickModel).toHaveBeenCalledWith('chat-model')
 
     const [chatMenu, decisionMenu] = document.body.querySelectorAll<HTMLElement>('[aria-label="Provider actions"]')

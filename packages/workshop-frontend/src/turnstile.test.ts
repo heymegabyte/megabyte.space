@@ -138,7 +138,7 @@ describe('metadata + sample data', () => {
   })
 })
 
-describe('summarizeTurnstileOwners (DEPTH — the live "workspaces protected by Turnstile" band off listGadgets)', () => {
+describe('summarizeTurnstileOwners (DEPTH — the live "workspaces protected by Turnstile" band off listWorkspaces)', () => {
   it('reads "loading" before the RPC resolves (never a misleading 0)', () => {
     const s = summarizeTurnstileOwners(null, false)
     expect(s.state).toBe('loading')

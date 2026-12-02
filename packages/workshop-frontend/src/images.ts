@@ -199,7 +199,7 @@ export function describeTransform(opts: TransformOptions): string {
   return `${dim} · ${opts.fit ?? 'scale-down'} · ${fmt}`
 }
 
-/** A minimal gadget shape — only what the live DEPTH band reads (from listGadgets). */
+/** A minimal gadget shape — only what the live DEPTH band reads (from listWorkspaces). */
 export type GadgetLike = { title: string }
 
 export type ImageOwnersSummary = {
@@ -209,7 +209,7 @@ export type ImageOwnersSummary = {
 }
 
 /**
- * Summarize the user's REAL gadgets (AuthenticatedApi.listGadgets) into the live DEPTH band that
+ * Summarize the user's REAL gadgets (AuthenticatedApi.listWorkspaces) into the live DEPTH band that
  * deepens this surface's own sample gallery: each gadget can store + deliver images, so these are the
  * workspaces whose images you'd actually see here (vs the SAMPLE images below). The IMAGE-DELIVERY lens
  * on the user's workspaces — DISTINCT from /storage's STORE lens + /compute's RUNTIME lens on the same

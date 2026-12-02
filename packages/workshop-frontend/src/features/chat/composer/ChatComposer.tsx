@@ -100,6 +100,7 @@ export const ChatComposer = ({
   offerFormats = false,
   autoFocus = false,
   minRows = 2,
+  placeholder,
   seedText,
   seedNonce,
   draftStorageKey,
@@ -148,6 +149,7 @@ export const ChatComposer = ({
   autoFocus?: boolean;
   /** Minimum number of textarea rows at rest. Defaults to 2. */
   minRows?: number;
+  placeholder?: string;
   /** Optional starter text to drop into the composer (e.g. a Home task suggestion). Applied
    * whenever `seedNonce` changes, so the same text can be re-seeded by bumping the nonce. */
   seedText?: string;
@@ -893,9 +895,7 @@ export const ChatComposer = ({
                   ? blockedReason
                   : isAgentActive
                     ? "Message the agent while it works…"
-                    : newChat
-                      ? "Start a new conversation…"
-                      : "Ask a follow-up…"
+                    : placeholder ?? (newChat ? "Start a new conversation…" : "Ask a follow-up…")
               }
               autoFocus={autoFocus}
               rows={minRows}

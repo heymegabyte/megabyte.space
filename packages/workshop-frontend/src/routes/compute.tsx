@@ -41,7 +41,7 @@ function ComputePage() {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(SAMPLE_WORKERS[0].id)
 
-  // DEPTH: the live "your workers" band — the user's REAL gadgets (listGadgets), each deployed as a
+  // DEPTH: the live "your workers" band — the user's REAL gadgets (listWorkspaces), each deployed as a
   // Cloudflare Worker, fail-soft. Deepens the sample "Workers" stat below; the per-worker runtime
   // metrics stay sample (augment-not-replace). Pure summary (summarizeComputeWorkers, unit-proven).
   const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
@@ -49,7 +49,7 @@ function ComputePage() {
   useEffect(() => {
     let cancelled = false
     authenticatedApi
-      .listGadgets()
+      .listWorkspaces()
       .then((g) => {
         if (!cancelled) {
           setLiveGadgets(g.map((x) => ({ title: x.title })))
@@ -109,7 +109,7 @@ function ComputePage() {
         </span>
       </header>
 
-      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets), each deployed as a Cloudflare Worker,
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listWorkspaces), each deployed as a Cloudflare Worker,
           deepening the sample "Workers" stat below (augment-not-replace). AA-safe: the brand dot is graphical;
           "Live" is a neutral high-contrast token (per the kumo-accent-text-not-aa lesson). */}
       <section aria-label="Live workers" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">

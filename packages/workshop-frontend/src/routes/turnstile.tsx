@@ -51,14 +51,14 @@ function TurnstilePage() {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(SAMPLE_WIDGETS[0].id)
 
-  // DEPTH: the live "workspaces protected by Turnstile" band — the user's REAL gadgets (listGadgets),
+  // DEPTH: the live "workspaces protected by Turnstile" band — the user's REAL gadgets (listWorkspaces),
   // fail-soft. Deepens the sample list below (augment-not-replace). Pure summary (summarizeTurnstileOwners).
   const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
   const [gadgetsLoaded, setGadgetsLoaded] = useState(false)
   useEffect(() => {
     let cancelled = false
     authenticatedApi
-      .listGadgets()
+      .listWorkspaces()
       .then((g) => {
         if (!cancelled) {
           setLiveGadgets(g.map((x) => ({ title: x.title })))
@@ -108,7 +108,7 @@ function TurnstilePage() {
         </span>
       </header>
 
-      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets). AA-safe: brand dot is graphical;
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listWorkspaces). AA-safe: brand dot is graphical;
           "Live" is a neutral high-contrast token (per kumo-accent-text-not-aa). */}
       <section aria-label="Live widget owners" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">
         <div className="flex items-center gap-1.5">

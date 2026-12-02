@@ -11,53 +11,28 @@
       "invocation_logs": false
     }
   },
+  "version_metadata": {
+    "binding": "CF_VERSION"
+  },
   "services": [
     {
       "binding": "WORKSHOP_BACKEND",
       "service": "workshop-backend"
     }
   ],
-
-  // Cloudflare Flagship feature-flag binding (estate idea #5). Evaluated at the edge in src/index.ts
-  // (/api/flags) with automatic fallback to the provided default. app_id = the "megabyte-os" Flagship
-  // app (provisioned via the REST API). This key survives config generation (deploy.ts structuredClones
-  // this base + only overwrites name/route/services/vars), so it reaches the generated prod config.
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/*",
+      "!/assets/*"
+    ],
+    "directory": "../workshop-frontend/dist"
+  },
   "flagship": [
     {
       "binding": "FLAGS",
       "app_id": "83ba3cf1-c6ae-4858-9a22-380fd0589661"
     }
-  ],
-
-  // The router owns the public origin for customer instances, so it serves the frontend.
-  // `run_worker_first` runs the worker for EVERY HTML navigation (`/*`) so the BA-4 auth-on-action
-  // edge gate (src/index.ts) can intercept anonymous navs once the Cloudflare Access edge gate is
-  // relaxed; only hashed assets (`/assets/*`) bypass the worker and are served straight from the
-  // asset layer. Without `/*` the asset layer serves index.html for `/` WITHOUT invoking the worker,
-  // so the gate silently never fires (the asset-layer-bypasses-worker class — megabyte.space CLAUDE.md
-  // § Gotchas). The worker routes `/api`, `/blueprint-screenshot` and `/gatekeeper/*` internally
-  // (src/index.ts), so explicit positive entries for them are REDUNDANT under `/*` — wrangler ≥4.120
-  // rejects the deploy with "rule '/*' makes it redundant", so the list is intentionally just
-  // `/*` + `!/assets/*`. Do NOT re-add the per-prefix positives. Non-nav root files (favicon.svg)
-  // still resolve via the worker's `env.ASSETS.fetch` fall-through.
-  "assets": {
-    "binding": "ASSETS",
-    "directory": "../workshop-frontend/dist",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": [
-      "/*",
-      "!/assets/*"
-    ]
-  },
-
-  // CF version-metadata binding — the deployed router version {id,tag,timestamp}, surfaced at GET
-  // /health so monitoring + verify-prod can assert the LIVE apex version (ESTATE #9 apex half).
-  // Survives config generation (deploy.ts structuredClones this base).
-  "version_metadata": { "binding": "CF_VERSION" },
-
-  "observability": {
-    "enabled": true,
-    "head_sampling_rate": 1,
-    "logs": { "invocation_logs": false }
-  }
+  ]
 }

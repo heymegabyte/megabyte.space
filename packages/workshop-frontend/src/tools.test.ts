@@ -113,7 +113,7 @@ describe('enabledProviderCount', () => {
     expect(enabledProviderCount({ enabled: false } as AiGatewayInfo)).toBe(0)
   })
   it('counts the enabled providers', () => {
-    expect(enabledProviderCount({ enabled: true, enabledProviders: ['anthropic', 'openai', 'google'] })).toBe(3)
-    expect(enabledProviderCount({ enabled: true, enabledProviders: [] })).toBe(0)
+    expect(enabledProviderCount({ enabled: true, enabledProviders: ['anthropic', 'openai', 'google'], builtInModelIds: [], userModelsEnabled: true })).toBe(3)
+    expect(enabledProviderCount({ enabled: true, enabledProviders: [], builtInModelIds: [], userModelsEnabled: true })).toBe(0)
   })
 })

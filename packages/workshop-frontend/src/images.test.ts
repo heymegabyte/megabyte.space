@@ -152,7 +152,7 @@ describe('CF_VARIANTS + metadata', () => {
   })
 })
 
-describe('summarizeImageOwners (DEPTH — the live "your workspaces delivering images" band off listGadgets)', () => {
+describe('summarizeImageOwners (DEPTH — the live "your workspaces delivering images" band off listWorkspaces)', () => {
   it('reads "loading" before the RPC resolves (never a misleading 0)', () => {
     const s = summarizeImageOwners(null, false)
     expect(s.state).toBe('loading')

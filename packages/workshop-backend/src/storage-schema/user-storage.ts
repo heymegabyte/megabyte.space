@@ -7,7 +7,7 @@
 import { createTypedStorage, collection } from "@gadgets/typed-storage";
 import type {
   AiChatAuthorInfo, AiModelConfig, BlueprintMetadata, BlueprintOutput,
-  WorkspaceMetadata, WorkpieceId, UserNotification, ChatTimelineHead,
+  WorkspaceMetadata, WorkpieceId, UserNotification, ChatTimelineHead, PendingApproval,
 } from "@gadgets/workshop-shared/api";
 import { chatKey } from "./overseer-storage.js";
 import type { AccountDescription, GatekeeperUser } from "@gadgets/workshop-shared/gatekeeper";
@@ -332,6 +332,22 @@ export function makeUserStorage(storage: DurableObjectStorage) {
 
       nextAccountId: 0,
       pinnedBlueprints: <string[]>[],
+
+      // Ids of Pulse opportunities the user has dismissed. Persisted per-user (not localStorage) so
+      // a dismissal syncs across devices and survives a browser-storage clear. Most-recent first.
+      dismissedOpportunities: <string[]>[],
+
+      // Pulse opportunities the user has SNOOZED → the epoch-ms until which each stays hidden. Same
+      // per-user persistence rationale as dismissedOpportunities; expired entries are pruned lazily
+      // on read so the opportunity re-surfaces on its own once the snooze lapses.
+      snoozedOpportunities: <Record<string, number>>{},
+
+      // Durable APPROVAL BUS: the pending human-in-the-loop decisions an agent/automation is blocked on
+      // (raised via addApproval — e.g. a Pulse opportunity escalated to "Require approval"). listApprovals
+      // feeds the /approvals live queue; decideApproval removes a resolved item (the decision is terminal,
+      // so the queue holds only what's still awaiting a human). Bounded (count + field lengths) in
+      // approvalStore so a buggy/hostile client can't grow this user's DO storage without limit.
+      pendingApprovals: <PendingApproval[]>[],
 
       // Per-user free-tier daily LLM-call counter (only used when ENABLE_CLOUDFLARE_LIMITS is on).
       // Stores the current UTC day and the calls made that day; a stale `day` implicitly resets the

@@ -61,7 +61,7 @@ function ImagesPage() {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(SAMPLE_IMAGES[0].id)
 
-  // DEPTH: the live "your workspaces delivering images" band — the user's REAL gadgets (listGadgets),
+  // DEPTH: the live "your workspaces delivering images" band — the user's REAL gadgets (listWorkspaces),
   // each able to store + deliver images, fail-soft. Deepens the sample gallery below (augment-not-replace).
   // Pure summary (summarizeImageOwners, unit-proven).
   const [liveGadgets, setLiveGadgets] = useState<GadgetLike[] | null>(null)
@@ -69,7 +69,7 @@ function ImagesPage() {
   useEffect(() => {
     let cancelled = false
     authenticatedApi
-      .listGadgets()
+      .listWorkspaces()
       .then((g) => {
         if (!cancelled) {
           setLiveGadgets(g.map((x) => ({ title: x.title })))
@@ -119,7 +119,7 @@ function ImagesPage() {
         </span>
       </header>
 
-      {/* DEPTH: the LIVE band — the user's REAL gadgets (listGadgets), each able to deliver images,
+      {/* DEPTH: the LIVE band — the user's REAL gadgets (listWorkspaces), each able to deliver images,
           deepening the sample gallery below. AA-safe: the brand dot is graphical; "Live" is a neutral
           high-contrast token (per kumo-accent-text-not-aa). */}
       <section aria-label="Live image owners" className="mb-4 rounded-2xl border border-kumo-brand/30 bg-kumo-brand/5 p-4">

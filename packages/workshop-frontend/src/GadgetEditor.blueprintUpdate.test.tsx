@@ -112,6 +112,8 @@ const mocks = vi.hoisted(() => {
     authenticatedApi: {
       whoami: async () => ({ type: 'user', id: 'dev', name: 'Dev' }),
       listWorkspaces: async () => [],
+      listModels: async () => [],
+      listConnectedAccounts: async () => [],
     },
   }
 })

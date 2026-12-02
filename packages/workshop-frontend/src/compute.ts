@@ -79,7 +79,7 @@ export function filterCompute(workers: WorkerCompute[], status: ComputeStatus | 
   })
 }
 
-/** A minimal gadget shape — only what the live DEPTH band reads (from listGadgets). */
+/** A minimal gadget shape — only what the live DEPTH band reads (from listWorkspaces). */
 export type GadgetLike = { title: string }
 
 export type ComputeWorkersSummary = {
@@ -89,7 +89,7 @@ export type ComputeWorkersSummary = {
 }
 
 /**
- * Summarize the user's REAL gadgets (AuthenticatedApi.listGadgets) into the live DEPTH band that deepens
+ * Summarize the user's REAL gadgets (AuthenticatedApi.listWorkspaces) into the live DEPTH band that deepens
  * this surface's own "Workers" stat: each gadget is deployed as a Cloudflare Worker, so these are the
  * workers that ACTUALLY run (vs the sample per-worker runtime metrics below). This is the RUNTIME lens on
  * the user's workspaces — DISTINCT from /environments' GOVERNANCE lens on the same gadgets. Fail-soft:

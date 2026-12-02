@@ -18,6 +18,7 @@ vi.mock('./useAuth', () => ({
     isAuthenticated: testState.authenticatedApi !== null,
     authenticatedApi: testState.authenticatedApi,
     isLoading: testState.isLoading,
+    isAnonymous: !testState.isLoading && testState.authenticatedApi === null,
     login: vi.fn<(token: string) => void>(),
     logout: vi.fn<() => void>(),
   })),

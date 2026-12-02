@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Clock, CurrencyDollar, GridFour, PencilSimple, Star, Trash } from '@phosphor-icons/react'
 import { useKumoToastManager } from '@cloudflare/kumo'
-import type { GadgetMetadataWithTimestamps } from '@gadgets/workshop-shared/api'
+import type { WorkspaceMetadataWithTimestamps } from '@gadgets/workshop-shared/api'
 import DataTable, { type DataTableColumn } from '../components/DataTable'
 import DeleteConfirmationDialog from '../components/DeleteConfirmationDialog'
 import { getGradient } from '../components/BlueprintCard'
@@ -12,7 +12,7 @@ import { useDocumentTitle } from '../useDocumentTitle'
 
 // The Gadgets table — a Notion/Airtable-style listing of every workspace the user has built, the
 // second projectsites-absorption slice (reuses the generic `DataTable` primitive). FRONTEND-ONLY:
-// on mount we fetch the user's gadgets via the existing `authenticatedApi.listGadgets()` RPC; there
+// on mount we fetch the user's gadgets via the existing `authenticatedApi.listWorkspaces()` RPC; there
 // is no new backend. Gated behind the `gadgets-table` UI flag (dev:true → visible locally;
 // default:true → a benign read-only view, flag kept as a killswitch). Authed routes render inside
 // AppShell automatically; this just supplies the page body.
@@ -152,10 +152,10 @@ function EditableGadgetTitle({
   onTogglePin,
   onDelete,
 }: {
-  gadget: GadgetMetadataWithTimestamps
-  onRename: (g: GadgetMetadataWithTimestamps, nextTitle: string) => void
-  onTogglePin: (g: GadgetMetadataWithTimestamps) => void
-  onDelete: (g: GadgetMetadataWithTimestamps) => void
+  gadget: WorkspaceMetadataWithTimestamps
+  onRename: (g: WorkspaceMetadataWithTimestamps, nextTitle: string) => void
+  onTogglePin: (g: WorkspaceMetadataWithTimestamps) => void
+  onDelete: (g: WorkspaceMetadataWithTimestamps) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(g.title || '')
@@ -235,12 +235,12 @@ function GadgetsRoute() {
 
   // The user's gadgets, fetched once on mount. Fails SOFT: a network/RPC error leaves a clear error
   // state, never a crash. `loading` covers the in-flight fetch; `loadError` the failure.
-  const [gadgets, setGadgets] = useState<GadgetMetadataWithTimestamps[]>([])
+  const [gadgets, setGadgets] = useState<WorkspaceMetadataWithTimestamps[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   // Delete-confirm state — mirrors GadgetList: a trash click sets the target (opens the dialog);
-  // confirm runs the same owner→dismissShared / else openGadget().deleteSelf() flow.
-  const [deleteTarget, setDeleteTarget] = useState<GadgetMetadataWithTimestamps | null>(null)
+  // confirm runs the same owner→dismissShared / else openWorkspace().deleteSelf() flow.
+  const [deleteTarget, setDeleteTarget] = useState<WorkspaceMetadataWithTimestamps | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
 
   useEffect(() => {
@@ -248,7 +248,7 @@ function GadgetsRoute() {
     setLoading(true)
     setLoadError(false)
     authenticatedApi
-      .listGadgets()
+      .listWorkspaces()
       .then((list) => {
         if (cancelled) return
         setGadgets(list)
@@ -269,17 +269,14 @@ function GadgetsRoute() {
   // mirrors GadgetList.handleTogglePin). A pinned gadget appears in the sidebar's FAVORITES list.
   // Reverts the optimistic flip if the RPC fails.
   const handleTogglePin = useCallback(
-    async (g: GadgetMetadataWithTimestamps) => {
+    async (g: WorkspaceMetadataWithTimestamps) => {
       const newPinned = !g.pinned
       setGadgets((prev) => prev.map((x) => (x.id === g.id ? { ...x, pinned: newPinned } : x)))
-      const stub = authenticatedApi.openGadget(g.id)
       try {
-        await stub.setPinned(newPinned)
+        await authenticatedApi.setWorkspacePinned(g.id, newPinned)
       } catch (err) {
         console.error('Failed to update favorite:', err)
         setGadgets((prev) => prev.map((x) => (x.id === g.id ? { ...x, pinned: g.pinned } : x)))
-      } finally {
-        ;(await stub)[Symbol.dispose]()
       }
     },
     [authenticatedApi],
@@ -288,10 +285,10 @@ function GadgetsRoute() {
   // Rename a gadget: optimistic title swap + persist via the gadget stub's setTitle (mirrors
   // handleTogglePin), reverting the optimistic title if the RPC fails.
   const handleRename = useCallback(
-    async (g: GadgetMetadataWithTimestamps, nextTitle: string) => {
+    async (g: WorkspaceMetadataWithTimestamps, nextTitle: string) => {
       const prevTitle = g.title
       setGadgets((prev) => prev.map((x) => (x.id === g.id ? { ...x, title: nextTitle } : x)))
-      const stub = authenticatedApi.openGadget(g.id)
+      const stub = authenticatedApi.openWorkspace(g.id)
       try {
         await stub.setTitle(nextTitle)
       } catch (err) {
@@ -305,18 +302,18 @@ function GadgetsRoute() {
   )
 
   // Delete: a trash click opens the confirm dialog; confirm runs the SAME flow as GadgetList
-  // (owner/shared → dismiss; otherwise openGadget().deleteSelf()), then drops the row + toasts.
-  const handleDelete = useCallback((g: GadgetMetadataWithTimestamps) => setDeleteTarget(g), [])
+  // (owner/shared → dismiss; otherwise openWorkspace().deleteSelf()), then drops the row + toasts.
+  const handleDelete = useCallback((g: WorkspaceMetadataWithTimestamps) => setDeleteTarget(g), [])
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!deleteTarget) return
     setIsDeleting(true)
     try {
       if (deleteTarget.owner) {
-        await authenticatedApi.dismissSharedGadget(deleteTarget.id)
+        await authenticatedApi.dismissSharedWorkspace(deleteTarget.id)
         toasts.add({ title: 'Workspace removed from list', variant: 'success' })
       } else {
-        const stub = authenticatedApi.openGadget(deleteTarget.id)
+        const stub = authenticatedApi.openWorkspace(deleteTarget.id)
         try {
           await stub.deleteSelf()
         } finally {
@@ -334,7 +331,7 @@ function GadgetsRoute() {
     }
   }, [authenticatedApi, deleteTarget, toasts])
 
-  const columns = useMemo<DataTableColumn<GadgetMetadataWithTimestamps>[]>(
+  const columns = useMemo<DataTableColumn<WorkspaceMetadataWithTimestamps>[]>(
     () => [
       {
         key: 'title',
@@ -450,7 +447,7 @@ function GadgetsRoute() {
                 lastActiveMs={summary.lastActiveMs}
               />
             )}
-            <DataTable<GadgetMetadataWithTimestamps>
+            <DataTable<WorkspaceMetadataWithTimestamps>
               columns={columns}
               rows={gadgets}
               rowKey={(g) => g.id}

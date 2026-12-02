@@ -131,7 +131,7 @@ export function fmtUsd(n: number): string {
 }
 
 /**
- * Summarize the user's REAL workspaces (gadgets from listGadgets) into the live band: count + total AI
+ * Summarize the user's REAL workspaces (gadgets from listWorkspaces) into the live band: count + total AI
  * spend-to-date + titles. Each real gadget runs in a governed environment; this is the DEPTH data point
  * (real) above the sample governance list. Div-0/undefined-safe. Pure — unit-proven in the test.
  */

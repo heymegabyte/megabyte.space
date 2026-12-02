@@ -9,7 +9,7 @@ import {
   type AiChatAuthorInfo,
   type AiModelProvider,
   type CloudflareUsageInfo,
-  type GadgetMetadataWithTimestamps,
+  type WorkspaceMetadataWithTimestamps,
 } from '@gadgets/workshop-shared/api'
 import { computeOpportunities, hiddenOpportunities, hiddenSummary } from './routes/pulse'
 
@@ -31,10 +31,10 @@ const DAY = 24 * 60 * 60 * 1000
 // cast stand-ins exercise every branch faithfully. (No `lastActive` ⇒ never stale.)
 const models = (n: number): AiChatAuthorInfo[] =>
   Array.from({ length: n }, (_, i) => ({ type: 'ai', name: `m${i}`, id: `m${i}` }) as unknown as AiChatAuthorInfo)
-const gadget = (over: { pinned?: boolean; totalCost?: number; lastActive?: Date | number } = {}): GadgetMetadataWithTimestamps =>
-  ({ id: 'g', title: 'G', ...over }) as unknown as GadgetMetadataWithTimestamps
+const gadget = (over: { pinned?: boolean; totalCost?: number; lastActive?: Date | number } = {}): WorkspaceMetadataWithTimestamps =>
+  ({ id: 'g', title: 'G', ...over }) as unknown as WorkspaceMetadataWithTimestamps
 const ids = (
-  osGadgets: GadgetMetadataWithTimestamps[],
+  osGadgets: WorkspaceMetadataWithTimestamps[],
   m = models(2),
   pref: string | null = null,
   connected = 0,
@@ -145,15 +145,15 @@ describe('computeOpportunities — honesty contract (never padded)', () => {
       [
         { id: 'a', title: 'Older', lastActive: new Date(NOW - 30 * DAY) },
         { id: 'b', title: 'Newer', lastActive: new Date(NOW - 16 * DAY) },
-      ] as unknown as GadgetMetadataWithTimestamps[],
+      ] as unknown as WorkspaceMetadataWithTimestamps[],
       'm0', 0, [], NOW,
     ).find((x) => x.id === 'stale-gadget')
     expect(o?.title).toContain('Older')
   })
 
   it('cost-spike appears only when one gadget dominates a non-trivial spend across ≥2 gadgets (fire-119)', () => {
-    const mk = (title: string, cost: number): GadgetMetadataWithTimestamps =>
-      ({ id: title, title, totalCost: cost, pinned: true }) as unknown as GadgetMetadataWithTimestamps
+    const mk = (title: string, cost: number): WorkspaceMetadataWithTimestamps =>
+      ({ id: title, title, totalCost: cost, pinned: true }) as unknown as WorkspaceMetadataWithTimestamps
     // Dominant: $0.08 of $0.09 ≈ 89% ≥ 60% → fires and names the priciest gadget.
     const spike = computeOpportunities(models(2), [mk('Pricey', 0.08), mk('Cheap', 0.01)], 'm0', 0, [], NOW).find(
       (o) => o.id === 'cost-spike',

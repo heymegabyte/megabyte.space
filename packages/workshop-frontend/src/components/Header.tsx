@@ -26,8 +26,8 @@ export default function Header() {
     if (item.id.startsWith('app:')) {
       return (
         <Link
-          to="/gatekeepers/$appId"
-          params={{ appId: item.id.slice(4) }}
+          to="/gatekeepers/$appId/$"
+          params={{ appId: item.id.slice(4), _splat: '' }}
           className={navLinkClass}
           activeProps={{ className: navLinkActiveClass }}
         >

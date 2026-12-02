@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { parse, type ParseError } from "jsonc-parser";
-import { aiGatewayPlan, buildCommands, generateConfigs, validateConfig } from "./deploy.ts";
+import { aiGatewayPlan, buildCommands, generateConfigs, generatePrivateWorkers, validateConfig } from "./deploy.ts";
 import type {
   BaseConfigs,
   DeploymentConfig,
@@ -28,6 +28,31 @@ const integrationServices = [
   { binding: "GATEKEEPER_MCP_PORTAL", service: "acme-cloudflare-os-mcp-portal" },
   { binding: "GATEKEEPER_ZOOMINFO", service: "acme-cloudflare-os-zoominfo" },
 ];
+
+test("deploys the private PDF renderer before its Google consumer", async () => {
+  const renderer = await baseConfig("../cloudflare-os/packages/pdf-renderer/wrangler.jsonc");
+  const prefix = `${validConfig.workers.router.name}-`;
+  const gatekeepers = Object.fromEntries(await Promise.all(integrationServices.map(async ({ service }) => {
+    const key = service.slice(prefix.length);
+    return [key, await baseConfig(`../cloudflare-os/packages/gatekeeper-${key}/wrangler.jsonc`)] as const;
+  })));
+  const workers = generatePrivateWorkers(validConfig, renderer, gatekeepers);
+  const [pdf] = workers;
+  assert.equal(pdf.dir, "cloudflare-os/packages/pdf-renderer");
+  assert.equal(pdf.config.name, "acme-cloudflare-os-pdf-renderer");
+  assert.equal(pdf.config.workers_dev, false);
+  assert.equal(pdf.config.preview_urls, false);
+  assert.equal(pdf.config.routes, undefined);
+  assert.deepEqual(pdf.config.limits, renderer.limits);
+  assert.equal(pdf.config.account_id, validConfig.accountId);
+  assert.deepEqual(workers[2].config.services?.find(({ binding }) => binding === "PDF_RENDERER"), {
+    binding: "PDF_RENDERER", service: pdf.config.name, entrypoint: "PdfRenderer",
+  });
+  assert.equal(gatekeepers.google.services?.[0].service, "pdf-renderer");
+  assert.throws(() => generatePrivateWorkers(validConfig, renderer, {
+    ...gatekeepers, google: { ...gatekeepers.google, services: [] },
+  }), /PDF_RENDERER/);
+});
 
 const validConfig: DeploymentConfig = {
   accountId: "0123456789abcdef0123456789abcdef",

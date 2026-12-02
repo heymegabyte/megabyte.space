@@ -53,7 +53,7 @@ const EXTRA_GATEKEEPERS: readonly { key: string; pkg: string }[] = [
 ];
 const gatekeeperBinding = (key: string) => "GATEKEEPER_" + key.toUpperCase().replace(/-/g, "_");
 const gatekeeperDir = (key: string) => `cloudflare-os/packages/gatekeeper-${key}`;
-const gatekeeperGeneratedPath = (key: string) => join(root, gatekeeperDir(key), generatedName);
+const pdfRendererDir = "cloudflare-os/packages/pdf-renderer";
 const gatekeeperWorkerName = (config: DeploymentConfig, key: string) =>
   `${config.workers.router.name}-${key}`;
 
@@ -455,6 +455,31 @@ function setCommon(
   };
 }
 
+/** Configure service-only Workers in dependency order, before either public-facing Worker. */
+export function generatePrivateWorkers(
+  config: DeploymentConfig,
+  rendererBase: ProdWranglerConfig,
+  gatekeeperBases: Record<string, ProdWranglerConfig>,
+): { dir: string; config: ProdWranglerConfig }[] {
+  const renderer = structuredClone(rendererBase);
+  const rendererName = `${config.workers.router.name}-pdf-renderer`;
+  setCommon(renderer, config, rendererName);
+
+  const gatekeepers = EXTRA_GATEKEEPERS.map(({ key }) => {
+    const worker = structuredClone(gatekeeperBases[key]);
+    setCommon(worker, config, gatekeeperWorkerName(config, key));
+    if (key === "google") {
+      const binding = worker.services?.find(({ binding }) => binding === "PDF_RENDERER");
+      if (!binding || binding.entrypoint !== "PdfRenderer") {
+        throw new Error("Google gatekeeper must declare the PDF_RENDERER service entrypoint");
+      }
+      binding.service = rendererName;
+    }
+    return { dir: gatekeeperDir(key), config: worker };
+  });
+  return [{ dir: pdfRendererDir, config: renderer }, ...gatekeepers];
+}
+
 export function generateConfigs(config: DeploymentConfig, bases: BaseConfigs): GeneratedConfigs {
   validateConfig(config);
   const router = structuredClone(bases.router);
@@ -657,6 +682,7 @@ export function buildCommands(config: DeploymentConfig): BuildCommand[] {
     { args: submoduleBuild("@gadgets/gatekeeper-scheduler") },
     // Each extra gatekeeper builds its configurator UI; wrangler's own capnweb-validate build.command
     // then generates the worker entry at deploy time (see EXTRA_GATEKEEPERS).
+    { args: submoduleBuild("@gadgets/pdf-renderer") },
     ...EXTRA_GATEKEEPERS.map((g) => ({ args: submoduleBuild(g.pkg, "build:configurator") })),
     { args: ownBuild("custom-gatekeeper") },
     ...(config.errorReporting.enabled ? [{ args: ownBuild("error-reporter") }] : []),
@@ -776,13 +802,13 @@ async function main(): Promise<void> {
     customGatekeeper: await readJsonc(join(root, packageDirs.customGatekeeper, "wrangler.jsonc")),
     errorReporter: await readJsonc(join(root, packageDirs.errorReporter, "wrangler.jsonc")),
   });
-  // Each extra gatekeeper's generated config = its base (migrations, compat flags, capnweb-validate
-  // build.command, rules) with the common block (account, derived name, no public route) applied.
-  const gatekeepers = await Promise.all(EXTRA_GATEKEEPERS.map(async (g) => {
-    const base = await readJsonc<ProdWranglerConfig>(join(root, gatekeeperDir(g.key), "wrangler.jsonc"));
-    setCommon(base, config, gatekeeperWorkerName(config, g.key));
-    return { key: g.key, config: base };
-  }));
+  const gatekeeperBases = Object.fromEntries(await Promise.all(EXTRA_GATEKEEPERS.map(async ({ key }) =>
+    [key, await readJsonc<ProdWranglerConfig>(join(root, gatekeeperDir(key), "wrangler.jsonc"))] as const)));
+  const privateWorkers = generatePrivateWorkers(
+    config,
+    await readJsonc<ProdWranglerConfig>(join(root, pdfRendererDir, "wrangler.jsonc")),
+    gatekeeperBases,
+  );
   reportAiGateway(config);
 
   try {
@@ -791,8 +817,8 @@ async function main(): Promise<void> {
         generatedPaths[name as keyof typeof generatedPaths],
         JSON.stringify(generatedConfig, null, 2) + "\n");
     }
-    for (const g of gatekeepers) {
-      await writeFile(gatekeeperGeneratedPath(g.key), JSON.stringify(g.config, null, 2) + "\n");
+    for (const worker of privateWorkers) {
+      await writeFile(join(root, worker.dir, generatedName), JSON.stringify(worker.config, null, 2) + "\n");
     }
     const check = process.argv.includes("--check");
     if (check) run(["test"]);
@@ -805,14 +831,14 @@ async function main(): Promise<void> {
     deployWorker(packageDirs.scheduler, deployArgs);
     deployWorker(packageDirs.customGatekeeper, deployArgs);
     // Extra gatekeepers before the backend + router, which bind them by service name.
-    for (const g of gatekeepers) deployWorker(gatekeeperDir(g.key), deployArgs);
+    for (const worker of privateWorkers) deployWorker(worker.dir, deployArgs);
     deployWorker(packageDirs.workshop, deployArgs);
     // Last: it binds every one of the above.
     deployWorker(packageDirs.router, deployArgs);
   } finally {
     await Promise.all([
       ...Object.values(generatedPaths),
-      ...EXTRA_GATEKEEPERS.map((g) => gatekeeperGeneratedPath(g.key)),
+      ...privateWorkers.map((worker) => join(root, worker.dir, generatedName)),
     ].map((path) => rm(path, { force: true })));
   }
 }

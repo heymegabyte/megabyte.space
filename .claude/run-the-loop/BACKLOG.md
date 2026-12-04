@@ -710,7 +710,14 @@ DEEPSEEK_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY.
   binding/deprecation review, and run frozen installs + `pnpm check` against the selected candidate
   and wrapper before protected evaluation. No release/pilot acceptance until source and production
   gates pass; see `docs/MIGRATION.md` §§ 9–43 for historical evidence and outstanding boundaries.
-  Latest inventory (fire-397): `73919572..062d82c4` is two commits and 11 paths
+  Latest inventory (fire-401): `c09a7f9a..7b28386c` is six commits and 74 paths
+  across Google, Workshop and GitLab. Rehearse the lost-reply discard no-op,
+  Drive `canRename` and shortcut renames, GitLab confidential items and
+  feature-gated reads, and coalesced app-metadata refresh. See migration §50.
+  Previous inventory (fire-400): `062d82c4..c09a7f9a` is one commit and ten
+  Google Gatekeeper paths. Rehearse native exports, existing binary download
+  permissions, stream termination and same-file approvals. See migration §49.
+  Previous inventory (fire-397): `73919572..062d82c4` is two commits and 11 paths
   in the Google Gatekeeper. Rehearse moved Doc runs and selective list reads
   against full-tab output, plus shared-mint cancellation and Gmail/BigQuery
   deadline boundaries. See migration §47.
@@ -725,6 +732,10 @@ DEEPSEEK_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY.
   Investigate the Workshop frontend type errors recorded at `c3973908`.
   Include live RPC recovery in the protected rehearsal scoped in
   [migration §46](../../docs/MIGRATION.md#46-published-fork-pin-c3973908-fire-395).
+- [ ] Verify the legacy fork's packaged-release path. Resolve how the Router
+  gets an account-specific Flagship binding or uses its default without one,
+  then verify the manifest fixture and deploy-side renderer. See
+  [migration §48](../../docs/MIGRATION.md#48-legacy-fork-packaged-release-check-fire-398).
 - [ ] Rehearse the Context sync fix in the `aad703ec` candidate. Verify recovery of an
   emptied collection, same-named branch and tag resolution, and deletion behavior for
   genuinely empty or unresolved branches. See migration §40 for the Workshop boundaries.

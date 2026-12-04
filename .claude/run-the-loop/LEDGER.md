@@ -5076,3 +5076,39 @@ fork still serves `c3973908`; exact-pin preflight and independent remote
 verification passed. Focused fork, resolvability and bookkeeping tests passed
 44/44. The prior wrapper log records Workshop frontend type errors. Candidate
 fixtures, full wrapper dry-run, deployment and protected acceptance remain open.
+
+## fire-400 — Recover release evidence and review official Drive exports (2026-11-28 UTC)
+
+Recovered the unpublished legacy release review in `09e11b48`. The current
+checkout and the declared remote both verified the exact `c3973908` pin.
+The fork manifest fixture reproduced 5 passes and 10 failures at the
+unsupported Router `flagship` key. The previous wrapper build and install-order
+failures remain separate gates. No complete wrapper rerun or deployment.
+
+`b0f4d56e` records the one-commit, ten-path official `062d82c4..c09a7f9a`
+inventory and Drive export review. The loop now records shared-package tool
+resolution by install order. Fork, provenance and bookkeeping fixtures passed
+44/44. No pin change or visual pass. Candidate and legacy demo acceptance stay open.
+
+## fire-401 — Recover unpublished release review and inventory official `7b28386c` (2026-11-30 UTC)
+
+Recovered the unpublished fire-398/399/400 chain (`09e11b48`, `b0f4d56e`,
+`e42b34a3`) from the retained fleet worktree; none were ancestors of
+`origin/main` (`afa4861d`). The recovered tree adds the packaged-release
+manifest gate, the Drive-export review, the shared-package tool-resolution
+note and the fire-400 bookkeeping, with their tracked `.ai` evidence.
+
+Fresh verification in this worktree: the pinned submodule initialized at
+`c3973908`, `check-fork-workspace` matched the gitlink exactly,
+`check-submodule-resolvable` fetched the pin from its declared remote, and the
+focused script suite passed 141/141.
+
+`c4c942d9` records the bounded official `c09a7f9a..7b28386c` inventory: six
+commits, 74 paths. Rehearsal cases: lost-reply reject no-op, Drive `canRename`
+and shortcut renames, GitLab confidential/feature-gated observer reads, and
+coalesced app-metadata refresh. Loop improvement: a fork-only clone does not
+carry official candidate SHAs until the official upstream remote is fetched.
+
+No pin move, no deployment, no visual pass. Candidate rehearsal, the packaged
+manifest fix, the Workshop frontend type errors, the full wrapper dry-run and
+protected acceptance remain open.

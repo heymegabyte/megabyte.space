@@ -74,6 +74,11 @@ throughout §§0–11. Execute exactly one iteration inside the assigned isolate
   bundle flags and verify symbolication against the observed version. Packaged releases
   can omit maps even when direct Wrangler uploads use them. Require a matching module
   digest before using a reconstructed map.
+  For Worker config changes, run the packaged release manifest fixture independently
+  of the standalone wrapper dry-run. A base key can survive config cloning while
+  the package generator rejects it. Keep the generator's strict key check and
+  verify renderer behavior and account-specific binding semantics before updating
+  the golden manifest.
 - **Commit labels are not build evidence.** Before crediting source correlation, use
   the execution contract in `docs/deployment-provenance.md`: immutable build inputs,
   actual artifact/config identity, per-Worker version/allocation read-back and durable
@@ -114,9 +119,13 @@ throughout §§0–11. Execute exactly one iteration inside the assigned isolate
   Keep `tests` scoped to checks executed in this iteration. Record historical failing
   checks in `warnings` with their original run and outcome, and link retained evidence;
   recovery must not imply either a fresh failure or fresh build acceptance.
-  Create an initial report after orientation and update it after terminal checks and before
-  closing. Reopen the final report and check required fields before releasing the
-  lease. A clean worktree and successful agent exit do not supply that report.
+  Resolve the exact report path from the incoming log directory (or `AI_FLEET_REPORT`)
+  and write the initial report before the first network wait, delegated task, or
+  recovery commit. Update it after terminal checks and before closing. If a retry
+  resumes this run, reopen that same report and reconcile it with the current
+  worktree and completed checks. Reopen the final report and check required
+  fields before releasing the lease. A clean worktree and successful agent exit
+  do not supply that report.
   Mark active checks incomplete; a checkpoint preserves observed evidence if the
   backend is interrupted, but never turns a running check into successful acceptance.
   Review retained tracked diffs as well as commits. Keep prepared frontier edits in a
@@ -129,7 +138,10 @@ throughout §§0–11. Execute exactly one iteration inside the assigned isolate
   error does not distinguish a private repository from an absent one; report that
   access as unverified rather than claiming the declared repository was deleted.
   Stop this run's stalled queries before closing. See the bootstrap diagnostic
-  evidence table in `docs/deployment-provenance.md`.
+  evidence table in `docs/deployment-provenance.md`. A fork-only clone proves
+  the fork pin, not official-candidate reachability: when an official candidate
+  SHA is absent, add the declared official upstream remote and fetch `main`
+  before concluding the object is unavailable.
 - **Keep nested package-manager execution pinned.** A successful direct
   `node <pinned-pnpm-entry> install` does not prove that nested scripts can resolve
   `pnpm` on PATH. Before the full wrapper check, verify the pinned launcher AND
@@ -173,6 +185,11 @@ throughout §§0–11. Execute exactly one iteration inside the assigned isolate
   Budget the full wrapper from prior terminal timings and reached build stages;
   do not repeat a short timeout that only reaches the first build. Reserve time
   for terminal evidence, bookkeeping and clean-tree release before the fleet deadline.
+  When starter and fork installs share package directories, record install
+  order and check the tool version resolved by the shared package before the
+  test sweep. At `c3973908`, installing the starter last selects Vitest
+  4.1.10 for fork error-reporting and rejects its Vitest 5 flag. Installing
+  the fork last restores Vitest 5.1.0 and lets the wrapper reach later gates.
   If a frontend build reports JavaScript heap exhaustion, inspect Node's heap limit,
   available host memory and the inherited cgroup memory budget before a bounded
   process-local heap retry. Host free memory alone does not establish fleet headroom.

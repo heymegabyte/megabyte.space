@@ -917,3 +917,78 @@ Candidate rehearsal should cover Docs positional and list context as well as
 cancellation during a shared mint, before certifying the Gmail and BigQuery
 deadline behavior. See the [source review](../.ai/runs/heymegabyte--megabyte.space-46083970333-1/codex-research.md)
 for the boundaries and test cases. The candidate has source evidence only.
+
+## 48. Legacy fork packaged-release check (fire-398)
+
+The pinned fork `c3973908` passes the exact-checkout preflight and both
+frozen installs. Its release manifest suite exits 1 with 5 of 15 tests
+passing. The manifest generator rejects the legacy Router's `flagship` key
+before it can render the manifest. The standalone wrapper clones the Router
+configuration and preserves that binding, so this fixture result applies
+specifically to the packaged-release path.
+
+Before selecting this fork for packaged releases, verify customer-account
+Flagship provisioning or the Router's defaults without the binding, then
+exercise the deploy-side renderer and golden fixture. See the
+[fire-398 evidence](../.ai/runs/heymegabyte--megabyte.space-46110064266-1/codex-research.md).
+The official candidate remains `062d82c4`; its acceptance is still open.
+
+The retained fire-398 standalone wrapper log also reached a terminal failure.
+The Workshop frontend build reported TypeScript errors, including callers
+that still use the removed `listGadgets` method. This is a separate gate from
+the packaged-release manifest. Both must pass independently before using a
+reviewed fork revision for the legacy demo.
+
+Fire 399 reproduced the packaged-release result after a fresh exact-pin
+checkout and frozen fork install with pnpm 11.17.0. The source preflight
+passed. The manifest suite again passed 5 of 15 tests and rejected the
+Router's `flagship` key in the remaining 10.
+
+## 49. Official Drive export increment at `c09a7f9a` (fire-400)
+
+An exact upstream fetch found one commit across ten Google Gatekeeper paths
+since `062d82c4`. It adds streaming native document exports and requires
+explicit download permission for existing binary reads. Rehearse real
+provider exports alongside delayed headers, stalled bodies, consumer
+cancellation and binary-range regression. Check same-file approval in flight
+against the returned revision metadata. See the
+[fire-400 review](../.ai/runs/heymegabyte--megabyte.space-46193331391-1/codex-research.md).
+The candidate remains under review. The legacy fork's manifest failure was
+reproduced in a fresh exact-pin checkout with its locked parser dependency.
+
+## 50. Official upstream `c09a7f9a..7b28386c` (fire-401)
+
+An exact bounded fetch of the declared official remote resolves six commits
+across 74 paths since the candidate `c09a7f9a`. The declared fork serves the
+exact `c3973908` gitlink; the fork-only clone does not carry official candidate
+SHAs until the `upstream` remote is added and fetched.
+
+- `79084bb6` makes discarding a Doc edit or Chat action a no-op when the
+  gatekeeper no longer holds the record, because an apply may already have
+  reached Google and lost its reply. Rehearse apply → lost reply → reject: the
+  overseer must not infer "nothing was written", and in-flight applies must
+  still refuse rejection.
+- `98a8ccec` adds approval-backed Drive renames behind a new `canRename`
+  capability, reusing `oneLineFileName` with creation (256 UTF-16 units, no
+  control or line separators), and reads `name` only for the one rename target.
+  A rename is not fenced on the queuing account (like comments and edits);
+  sharing and moves remain fenced. Rehearse an absent `canRename`, shortcut
+  targets, and the minimized name read.
+- `7b28386c` gates GitLab observer reads by project visibility, feature
+  availability and confidential items: issues now carry `confidential`, notes
+  `internal`/`confidential`, `isReadable` treats 403/404 as false, the test
+  report moves to GraphQL `pipeline.testSuite(buildIds:)`, and `includeRetried`
+  is removed from job lists. Rehearse confidential issue/note exclusion,
+  disabled-feature 403 and private-project 404.
+- `f192c360` refreshes auto-provisioned account metadata during app discovery,
+  coalescing concurrent refreshes and re-reading admin config; failures log
+  without response bodies. Disabled gatekeepers are filtered from the app list
+  but not from the singleton reconciliation list.
+- `1da0761d` suggests GPT-6.2 Sol and hides GPT-6.1 Sol; `99289cc7` stops
+  re-attaching the focus chip to follow-up messages (frontend only).
+
+Fresh in this fire: the pinned fork initialized at `c3973908`, the workspace
+preflight matched the gitlink, `check-submodule-resolvable` fetched the pin
+from its declared remote, and the focused script suite passed 141/141. No pin
+move and no deployment; the full wrapper dry-run and protected acceptance
+remain open. See the [fire-401 review](../.ai/runs/heymegabyte--megabyte.space-46539308147-1/codex-research.md).

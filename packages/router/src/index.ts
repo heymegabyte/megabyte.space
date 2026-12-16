@@ -116,6 +116,11 @@ const LOGIN_HTML = `<!doctype html>
   .status[data-kind=error]{color:#ff7a7a}
   .status[data-kind=ok]{color:var(--cyan)}
   .foot{margin-top:26px;color:rgba(255,255,255,.34);font-size:11.5px}
+  .note{margin-top:22px;padding:12px 14px;border:1px solid var(--line);border-left:2px solid rgba(0,229,255,.55);border-radius:10px;background:rgba(0,229,255,.05);color:rgba(255,255,255,.72);font-size:12.5px;line-height:1.55;text-align:left}
+  .note strong{color:var(--fg);font-weight:650}
+  .note a{color:var(--cyan);text-decoration:none;font-weight:600;white-space:nowrap}
+  .note a:hover{text-decoration:underline}
+  .note a:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:3px}
   button[data-loading]{opacity:.6}
   @media (prefers-reduced-motion: reduce){.btn{transition:none}}
 </style>
@@ -141,6 +146,7 @@ const LOGIN_HTML = `<!doctype html>
     </form>
     <p id="mb-status" class="status" role="status" aria-live="polite"></p>
     <div id="mb-ok" hidden></div>
+    <p class="note" role="note">This is a sample UI built on <strong>Cloudflare OS</strong>. Visit <a href="https://home.megabyte.space">home.megabyte.space</a> for a directory of all the applications under development.</p>
     <p class="foot">Secured by Better Auth · you must sign in to continue</p>
   </main>
   <script>

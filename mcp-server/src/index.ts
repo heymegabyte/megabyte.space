@@ -104,6 +104,24 @@ const TOOLS = [
   },
 ];
 
+// Advertised tool metadata (handlers/_meta stripped) for the GET /.well-known/mcp.json server card.
+const TOOL_CARDS = TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+
+// The MCP server card served at GET /.well-known/mcp.json — matches the @theme.tools/mcp-worker card
+// shape (name/version/description/protocolVersion/capabilities/tools/transport) so discovery is uniform
+// across the estate. Additive, read-only, static — never touches the live JSON-RPC surface.
+function serverCard(selfUrl: string): Record<string, unknown> {
+  return {
+    name: SERVER.name,
+    version: SERVER.version,
+    description: `${OS_INFO.name} as MCP tools — read-only: about the OS, live feature flags, integrations.`,
+    protocolVersion: DEFAULT_PROTOCOL,
+    capabilities: { tools: {} },
+    tools: TOOL_CARDS,
+    transport: { type: "streamable-http", endpoint: selfUrl },
+  };
+}
+
 // --- Tool implementations (each returns { text, structured }). -----------------------------------
 async function runTool(name: string, origin: string): Promise<{ text: string; structured: unknown }> {
   switch (name) {
@@ -265,12 +283,21 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
     if (req.method === "GET") {
+      const path = new URL(req.url).pathname;
       // Version-stamped health probe — monitoring (Uptime Kuma) can assert the LIVE deployed version.
-      if (new URL(req.url).pathname === "/health") {
+      if (path === "/health") {
         return Response.json(
           { ok: true, service: SERVER.name, version: env.CF_VERSION ?? null, protocol: DEFAULT_PROTOCOL, ts: new Date().toISOString() },
           { headers: { ...CORS, ...SEC, "cache-control": "no-store" } },
         );
+      }
+      // MCP server card — advertises server identity, capabilities, tools, and the streamable-HTTP
+      // endpoint so clients/registries can discover this server. The endpoint is this server's own
+      // root URL (so it is correct behind any host: os.mcp.megabyte.space or the workers.dev fallback).
+      if (path === "/.well-known/mcp.json") {
+        return Response.json(serverCard(new URL(req.url).origin + "/"), {
+          headers: { ...CORS, ...SEC, "cache-control": "public, max-age=300" },
+        });
       }
       // Only the MCP SSE-stream probe (Accept: text/event-stream) gets 405 — this server is
       // request/response only, no server-initiated stream. EVERY other GET (browsers, uptime

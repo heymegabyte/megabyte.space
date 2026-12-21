@@ -1,6 +1,6 @@
 import { logRpcFailure } from '../rpcErrors'
 import { useState, useEffect, lazy, Suspense } from 'react'
-import { createRootRoute, Outlet, useMatch, useRouterState, useNavigate } from '@tanstack/react-router'
+import { createRootRoute, Outlet, useMatch, useRouterState } from '@tanstack/react-router'
 import { TooltipProvider, Toasty } from '@cloudflare/kumo'
 import { RpcStub } from 'capnweb'
 import { AuthenticatedApi } from '@gadgets/workshop-shared/api'
@@ -13,6 +13,7 @@ import { NativeOsModeProvider } from '../NativeOsModeContext'
 import Header from '../components/Header'
 import LoginPage from '../LoginPage'
 import LandingHomepage from '../components/LandingHomepage'
+import PublicHomepage from '../components/PublicHomepage'
 import { NotificationBridge } from '../features/notifications/NotificationBridge'
 import { BrowserPushBridge } from '../features/notifications/BrowserPushBridge'
 import { UnreadStateBridge } from '../features/notifications/UnreadStateBridge'
@@ -40,19 +41,11 @@ function RootComponent() {
   const connectionLost = useConnectionLost()
   const { isAuthenticated, isAnonymous, authenticatedApi, isLoading, error, logout, login } = useAuth(rpcStub)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const navigate = useNavigate()
   const workspace = useMatch({ from: '/workspace/$id', shouldThrow: false })
 
-  // Homepage shown ONCE (Brian): a returning ANONYMOUS visitor who already dismissed the first-view
-  // homepage skips straight to sign-in on a protected route — the homepage never shows up again. (The
-  // authed first-view is persisted separately in AuthenticatedShell via the same megabyteOS_entered flag.)
-  useEffect(() => {
-    if (!isAnonymous || !CF_ACCESS_MODE) return
-    const isPublic = pathname === '/signin' || pathname === '/signup' || pathname.startsWith('/blueprint/')
-    let entered = false
-    try { entered = localStorage.getItem('megabyteOS_entered') === '1' } catch { /* storage blocked */ }
-    if (entered && !isPublic) navigate({ to: '/signin' })
-  }, [isAnonymous, pathname])
+  // Public front door (Brian 2026-12-20): an anonymous visitor to any non-auth route gets the public
+  // Megabyte Labs marketing homepage (PublicHomepage) — no force-redirect to sign-in. Signing in is an
+  // explicit action (the Log in button → /login). Authenticated visitors get the OS shell unchanged.
 
   // Routes that don't require auth (public routes)
   const isSignup = pathname === '/signup'
@@ -103,22 +96,11 @@ function RootComponent() {
     )
   }
 
-  // BA-4b (anonymous preview + auth-on-action): once the auth probe settles with no session, an
-  // anonymous visitor on a protected route gets the preview shell — the Megabyte OS landing — NOT
-  // a login wall and NOT an endless "Authenticating…" spinner. "Enter the OS" (or Esc/Skip) routes
-  // to our Better Auth /signin: the protected action that prompts sign-in. A signed-in user never
-  // reaches here (isAuthenticated is true), so this is strictly the anonymous path. Rendering the
-  // splash fires ZERO authed RPC, so there are no "Not authenticated"/handshake console errors.
+  // Anonymous → the gorgeous public Megabyte Labs homepage (permanent; no "enter once" flag, no
+  // redirect). Rendering it fires ZERO authed RPC, so there are no "Not authenticated" console errors.
+  // Signed-in visitors never reach here (isAuthenticated is true) and get the OS shell below.
   if (isAnonymous && CF_ACCESS_MODE && !standalone) {
-    let enteredOnce = false
-    try { enteredOnce = localStorage.getItem('megabyteOS_entered') === '1' } catch { /* storage blocked */ }
-    // Already dismissed once → the effect above is redirecting to /signin; don't flash the homepage.
-    if (enteredOnce) return null
-    // First visit: the full homepage first-view. "Enter the OS" persists the once-flag + goes to sign-in.
-    return <LandingHomepage onEnter={() => {
-      try { localStorage.setItem('megabyteOS_entered', '1') } catch { /* storage blocked */ }
-      navigate({ to: '/signin' })
-    }} />
+    return <PublicHomepage />
   }
 
   // Non-Access mode only: not authenticated and not a public route — show the legacy login page.

@@ -33,15 +33,6 @@ export interface Env {
   [key: string]: unknown;
 }
 
-/** Whether this is a top-level HTML navigation that participates in the login gate. */
-function isHtmlNav(req: Request): boolean {
-  if (req.method !== "GET") return false;
-  const { pathname } = new URL(req.url);
-  if (pathname === "/api" || pathname.startsWith("/api/") || pathname.startsWith("/assets/") || pathname === "/login") return false;
-  if (!(req.headers.get("accept") || "").includes("text/html")) return false; // favicon/img/etc. send other Accepts
-  return true;
-}
-
 /** Validate the cookie with Better Auth instead of trusting that a token-shaped cookie exists.
  *  Stale/revoked cookies must fail closed onto /login, otherwise the SPA can expose its legacy
  *  fallback login after the edge mistakenly admits the visitor. */
@@ -195,7 +186,7 @@ const CSP =
   "style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob: https:; " +
   "font-src 'self' data: https:; " +
-  "connect-src 'self' wss://megabyte.space https://vitals.megabyte.space https://static.cloudflareinsights.com https://cloudflareinsights.com; " +
+  "connect-src 'self' https://home.megabyte.space wss://megabyte.space https://vitals.megabyte.space https://static.cloudflareinsights.com https://cloudflareinsights.com; " +
   "worker-src 'self' blob:; " +
   "frame-src 'self' srcdoc: blob: data:; " +
   "base-uri 'self'; form-action 'self' https:; object-src 'none'; frame-ancestors 'none'";
@@ -275,13 +266,12 @@ export default {
     // `/gatekeeper/<name>/oauth` (handled by the loop above) — there are no backend /auth
     // callbacks.
 
-    // FORCE-LOGIN GATE (Brian 2026-10-06 — SUPERSEDES the earlier BA-4 "anonymous preview" model):
-    // an ANONYMOUS visitor's first-load HTML IS a full-screen, undismissable login screen, inlined
-    // RIGHT HERE so it paints INSTANTLY (no SPA/React boot, no asset dependency). Served ONLY to anon
-    // — the Better Auth session cookie being present means we serve the OS SPA instead, so an authed
-    // user never sees a login flash. The app IS the login screen until you sign in; the real DATA
-    // boundary stays at /api (backend session validation). BA_GATE is the kill-switch: set it to "0"
-    // to disable the inlined gate and fall back to the SPA's own client-side force-login.
+    // PUBLIC FRONT DOOR (Brian 2026-12-20 — SUPERSEDES the 2026-10-06 force-login gate): an ANONYMOUS
+    // visitor is NOT redirected to /login. Anonymous navigations fall through to the SPA (below), which
+    // renders the public Megabyte Labs homepage for anon and the OS shell for an authenticated session.
+    // /login stays the explicit sign-in surface (the "Log in" button target), serving the inlined
+    // Better Auth gate so it paints instantly; the real DATA boundary stays at /api (backend session
+    // validation). BA_GATE="0" disables the inlined /login gate (the SPA then handles sign-in itself).
     if (url.pathname === "/signin" || url.pathname === "/signup") {
       return Response.redirect(new URL("/login", req.url).toString(), 302);
     }
@@ -290,11 +280,6 @@ export default {
       return new Response(LOGIN_HTML, {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", [CSP_HEADER]: CSP },
       });
-    }
-    if (env.ASSETS && env.BA_GATE !== "0" && isHtmlNav(req)) {
-      if (!await hasValidBetterAuthSession(req, env)) {
-        return Response.redirect(new URL("/login", req.url).toString(), 302);
-      }
     }
 
     if (env.ASSETS) {

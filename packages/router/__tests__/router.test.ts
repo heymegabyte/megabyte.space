@@ -39,9 +39,11 @@ describe('router fetch', () => {
     const env = makeEnv({ ASSETS: stubFetcher('assets'), BA_GATE: '1' });
     const navigation = { headers: { Accept: 'text/html' }, redirect: 'manual' as const };
 
+    // Public front door: an anonymous navigation to / is NOT force-redirected — it falls through to
+    // the SPA (ASSETS), which renders the public Megabyte Labs homepage.
     const root = await router.fetch!(new Request('https://example.com/', navigation), env, {} as ExecutionContext);
-    expect(root.status).toBe(302);
-    expect(root.headers.get('location')).toBe('https://example.com/login');
+    expect(root.status).toBe(200);
+    expect(await root.text()).toBe('assets');
 
     const login = await router.fetch!(new Request('https://example.com/login', navigation), env, {} as ExecutionContext);
     const html = await login.text();
@@ -78,9 +80,11 @@ describe('router fetch', () => {
     expect(login.status).toBe(200);
     expect(await login.text()).toContain('Continue with Google');
 
+    // A stale cookie is not admitted to the OS at the edge: / serves the public SPA (anon), and the
+    // real session check happens at /api. The edge no longer force-redirects to /login.
     const app = await router.fetch!(new Request('https://example.com/', navigation), env, {} as ExecutionContext);
-    expect(app.status).toBe(302);
-    expect(app.headers.get('location')).toBe('https://example.com/login');
+    expect(app.status).toBe(200);
+    expect(await app.text()).toBe('assets');
   });
 
   it('collapses legacy auth pages onto /login without a cache-sticky permanent redirect', async () => {

@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * fire-90 repro + proof: an ANONYMOUS visitor (no BA session, cleared storage) to the apex must be
- * FORCED to sign in before the OS, with ZERO console errors. Captures console.error + pageerror on
- * the first anonymous load. Pre-fix this is RED (the fire-86 global CommandPaletteHost mount calls
- * the throwing useAuthenticatedApi() with no AuthProvider on the anonymous path); post-fix GREEN.
- * No creds needed — this is the anonymous path.
+ * PUBLIC-FRONT-DOOR proof: an ANONYMOUS visitor (no BA session, cleared storage) to the apex now
+ * lands on the PUBLIC "Megabyte Labs" marketing homepage with ZERO console errors — and the OS shell
+ * must NOT leak pre-login (the sidebar nav never renders for an anonymous visitor). Captures
+ * console.error + pageerror on the first anonymous load. No creds needed — this is the anonymous path.
  */
 import { chromium } from 'playwright'
 
@@ -29,14 +28,14 @@ await page.addInitScript((entered) => {
 await page.goto(`${APEX}${PATH}`, { waitUntil: 'domcontentloaded', timeout: 40000 })
 await page.waitForTimeout(3500) // let the shell settle + any authed-RPC attempts fire
 
-const bodyText = (await page.locator('body').innerText().catch(() => '')).slice(0, 200).replace(/\s+/g, ' ')
+const fullBodyText = await page.locator('body').innerText().catch(() => '')
+const bodyText = fullBodyText.slice(0, 200).replace(/\s+/g, ' ')
 const url = page.url().replace(APEX, '')
-// Is a sign-in affordance forced/visible? (landing "Enter" or the /signin surface).
-const signInVisible = await page
-  .locator('text=/sign in|signin|enter the os|continue with|magic link|log ?in/i')
-  .first()
-  .isVisible()
-  .catch(() => false)
+// Did the PUBLIC "Megabyte Labs" homepage render for the anonymous visitor? (.mbh-root root node OR
+// the "MEGABYTE LABS" brand text in the rendered DOM — a combined CSS+text locator mis-resolves, so
+// check the root node's presence and the rendered body text independently.)
+const mbhRootPresent = (await page.locator('.mbh-root').count().catch(() => 0)) > 0
+const homepageVisible = mbhRootPresent || /MEGABYTE LABS/i.test(fullBodyText)
 // Did the raw OS shell leak in anonymously? (the sidebar nav should NOT render pre-login.)
 const osShellLeaked = await page.locator('aside nav').first().isVisible().catch(() => false)
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth).catch(() => 0)
@@ -44,13 +43,15 @@ const overflow = await page.evaluate(() => document.documentElement.scrollWidth 
 await page.screenshot({ path: `scripts/.anon-console-proof${MOBILE ? '-mobile' : ''}.png` })
 await browser.close()
 
-console.log(JSON.stringify({ url, viewport: MOBILE ? '390' : '1440', signInVisible, osShellLeaked, overflow, consoleErrors: errors.length, bodyPreview: bodyText }, null, 2))
+console.log(JSON.stringify({ url, viewport: MOBILE ? '390' : '1440', homepageVisible, mbhRootPresent, osShellLeaked, overflow, consoleErrors: errors.length, bodyPreview: bodyText }, null, 2))
 if (errors.length) console.log('\nERRORS:\n' + errors.map((e, i) => `  ${i + 1}. ${e}`).join('\n').slice(0, 1200))
 
 let ok = true
 if (errors.length) { console.log(`\n❌ FAIL: ${errors.length} console error(s) on the anonymous load`); ok = false }
 else console.log('\n✅ PASS: 0 console errors on the anonymous load')
-if (osShellLeaked) { console.log('❌ FAIL: the OS shell (sidebar nav) rendered WITHOUT login — force-login not enforced'); ok = false }
+if (!homepageVisible) { console.log('❌ FAIL: the public "Megabyte Labs" homepage did not render for the anonymous visitor'); ok = false }
+else console.log('✅ PASS: the public homepage rendered for the anonymous visitor')
+if (osShellLeaked) { console.log('❌ FAIL: the OS shell (sidebar nav) rendered for an anonymous visitor — OS must not leak pre-login'); ok = false }
 else console.log('✅ PASS: the OS shell did not leak pre-login')
 if (overflow > 2) { console.log(`❌ FAIL: horizontal overflow ${overflow}px at ${MOBILE ? '390' : '1440'}px`); ok = false }
 else console.log(`✅ PASS: no horizontal overflow (${overflow}px)`)

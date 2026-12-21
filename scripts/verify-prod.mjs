@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 // Post-deploy production verification for the megabyte.space Cloudflare OS estate.
 //
-// POST-FLIP topology (fire-64, the apex flip):
-//   https://megabyte.space/        → the `megabyte-os` router SERVES THE CLOUDFLARE OS at the apex.
-//                                    Auth is AUTH-ON-ACTION (Better Auth, baked into the apex at
-//                                    /api/auth/*): an ANONYMOUS HTML navigation is 302'd to OUR
-//                                    same-origin /signin (NOT to cloudflareaccess.com); an
-//                                    ALLOWLISTED/authed navigation (session cookie) PASSES THROUGH
-//                                    to the OS shell (200). The OS Better Auth sign-in page is
-//                                    served at /signin, with GitHub + Google SSO wired.
-//   https://megabyte.space/signin  → 200, the OS Better Auth sign-in surface (body: "Cloudflare OS").
+// PUBLIC-FRONT-DOOR topology (the apex went from force-login to a public marketing homepage):
+//   https://megabyte.space/        → 200, the `megabyte-os` router SERVES THE PUBLIC "Megabyte Labs"
+//                                    marketing homepage SPA to an anonymous visitor (NOT a 302 to
+//                                    /login or /signin, NOT the OS shell). Rendered-DOM markers:
+//                                    selector .mbh-root; text "MEGABYTE LABS". An ALLOWLISTED/authed
+//                                    navigation (session cookie) still gets the OS shell (200).
+//   https://megabyte.space/login   → 200, the inlined Better Auth sign-in gate (body: "Continue with
+//                                    Google"), with GitHub + Google SSO wired.
 //   https://megabyte.space/api/auth/ok → 200 {ok:true}  (Better Auth rail on the apex).
 //   https://www.megabyte.space/    → 301 to the apex.
 //
@@ -67,27 +66,28 @@ const getSetCookies = (res) =>
     ? res.headers.getSetCookie()
     : [res.headers.get("set-cookie")].filter(Boolean);
 
-// 1. The apex SERVES THE CLOUDFLARE OS (not the old homepage, not Access). Auth-on-action means an
-//    anonymous HTML nav to "/" is 302'd to OUR same-origin /signin, and /signin itself is a 200 OS
-//    surface whose body says "Cloudflare OS". Assert both: the gate redirects same-origin (never to
-//    cloudflareaccess.com) AND the served surface is the OS, not the retired `megabyte-home` page.
+// 1. The apex is a PUBLIC FRONT DOOR (NOT a force-login redirect, NOT the OS shell, NOT Access). An
+//    anonymous HTML nav to "/" must return 200 and SERVE THE SPA SHELL (`id="root"`), which React
+//    renders into the public "Megabyte Labs" marketing homepage (rendered-DOM markers `.mbh-root` /
+//    "MEGABYTE LABS" are checked in a real browser by verify-anon-console.mjs — they are NOT in the
+//    raw first-load bytes). The raw "/" must NOT be the inlined login gate and must NOT 302 to
+//    /login or /signin. (The OS still renders for an authed session — assertion #5.)
 {
   const root = await tryFetch(`${APEX}/`, { redirect: "manual", headers: NAV });
-  const signin = await tryFetch(`${APEX}/signin`, { redirect: "manual", headers: NAV });
-  if (root.error || signin.error) {
-    record("apex serves the Cloudflare OS", false, `fetch failed: ${root.error || signin.error}`);
+  if (root.error) {
+    record("apex serves the public homepage (SPA shell, no force-login)", false, `fetch failed: ${root.error}`);
   } else {
+    const body = root.status === 200 ? await root.text() : "";
     const rootLoc = root.headers.get("location") || "";
-    const rootSameOrigin = rootLoc === "" || rootLoc.startsWith(APEX + "/");
-    const rootNotAccess = !rootLoc.includes(ACCESS_HOST);
-    const body = signin.status === 200 ? await signin.text() : "";
-    const isOS = /megabyte os/i.test(body);
-    const notOldHome = !body.includes('id="app"') && !/megabyte-home/i.test(body);
-    const pass = signin.status === 200 && isOS && notOldHome && rootSameOrigin && rootNotAccess && body.length > 500;
+    const is200 = root.status === 200;
+    const noLoginRedirect = !/\/(login|signin)\b/.test(rootLoc);
+    const servesShell = /id="root"/.test(body);
+    const notLoginGate = !/data-testid="login-gate"/.test(body);
+    const pass = is200 && noLoginRedirect && servesShell && notLoginGate && body.length > 500;
     record(
-      "apex serves the Cloudflare OS",
+      "apex serves the public homepage (SPA shell, no force-login)",
       pass,
-      `root=${root.status}→${rootLoc.replace(APEX, "") || "(none)"} signin=${signin.status} os=${isOS} notOldHome=${notOldHome} bytes=${body.length}`,
+      `root=${root.status}${rootLoc ? `→${rootLoc.replace(APEX, "")}` : ""} shell=${servesShell} notLoginGate=${notLoginGate} bytes=${body.length}`,
     );
   }
 }
@@ -111,15 +111,20 @@ const getSetCookies = (res) =>
   }
 }
 
-// 3. The OS Better Auth sign-in page is served at /signin → 200 HTML.
+// 3. /login still serves the inlined Better Auth sign-in gate → 200 HTML whose body offers
+//    "Continue with Google". (/signin may be served as 200 by the asset layer rather than 302'd, so
+//    the authoritative gate assertion is on /login — the stable sign-in surface under the
+//    public-front-door contract.)
 {
-  const res = await tryFetch(`${APEX}/signin`, { redirect: "manual", headers: NAV });
+  const res = await tryFetch(`${APEX}/login`, { redirect: "manual", headers: NAV });
   if (res.error) {
-    record("/signin → 200 (BA sign-in page)", false, `fetch failed: ${res.error}`);
+    record("/login → BA sign-in gate (Continue with Google)", false, `fetch failed: ${res.error}`);
   } else {
     const type = res.headers.get("content-type") || "";
-    const pass = res.status === 200 && type.includes("text/html");
-    record("/signin → 200 (BA sign-in page)", pass, `status=${res.status} type=${type.split(";")[0] || "(none)"}`);
+    const body = res.status === 200 ? await res.text() : "";
+    const hasGate = /Continue with Google/i.test(body);
+    const pass = res.status === 200 && type.includes("text/html") && hasGate;
+    record("/login → BA sign-in gate (Continue with Google)", pass, `status=${res.status} type=${type.split(";")[0] || "(none)"} gate=${hasGate}`);
   }
 }
 

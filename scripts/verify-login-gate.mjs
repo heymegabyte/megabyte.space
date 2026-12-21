@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
- * verify-login-gate — Brian 2026-10-06: an ANONYMOUS visitor's FIRST-LOAD HTML is a full-screen,
- * undismissable login screen, inlined by the router (paints instantly, no SPA/React boot), offering
- * Better Auth Google + GitHub + magic-link. An AUTHED visitor (session cookie) gets the OS SPA, not
- * the gate (no flash). Pure HTTP against the RAW HTML — proves the login is in the first-load bytes,
- * not JS-rendered. Authed leg needs BA_E2E_EMAIL / BA_E2E_PASSWORD.
+ * verify-login-gate — PUBLIC-FRONT-DOOR contract: the apex is NO LONGER a force-login front door.
+ * An ANONYMOUS visitor's "/" now returns 200 and SERVES THE SPA SHELL (`id="root"`) — which React
+ * renders into the public "Megabyte Labs" marketing homepage (rendered-DOM markers `.mbh-root` /
+ * "MEGABYTE LABS" are asserted in the browser by verify-anon-console.mjs; they are NOT in the raw
+ * first-load bytes). The raw "/" must NOT be the inlined login gate and must NOT 302 to /login or
+ * /signin. The Better Auth sign-in gate still lives at /login (body: "Continue with Google"). An
+ * AUTHED visitor (session cookie) gets the OS SPA. Pure HTTP against the RAW HTML. Authed leg needs
+ * BA_E2E_EMAIL / BA_E2E_PASSWORD.
  */
 const APEX = 'https://megabyte.space'
 const email = process.env.BA_E2E_EMAIL, password = process.env.BA_E2E_PASSWORD
@@ -19,25 +22,28 @@ async function getHtml(path, cookie) {
   return { status: res.status, ctype: res.headers.get('content-type') || '', body: await res.text() }
 }
 
-// 1. ANON / → the inlined full-screen login gate, with all three methods, in the RAW HTML.
+// 1. ANON / → serves the SPA shell (public front door), NOT the inlined login gate, NOT a redirect.
+//    React renders this shell into the public "Megabyte Labs" homepage (verify-anon-console.mjs
+//    asserts the rendered-DOM `.mbh-root` / "MEGABYTE LABS" markers in a real browser).
 {
-  const { status, ctype, body } = await getHtml('/')
-  rec('anon / → 200 text/html', status === 200 && /text\/html/.test(ctype), `status=${status}`)
-  rec('anon / → inlined login-gate in raw HTML', /data-testid="login-gate"/.test(body))
-  rec('anon / → full-screen (fixed / inset:0 / 100dvh)', /position:\s*fixed|inset:\s*0|100dvh|100vh/i.test(body))
-  rec('anon / → Google SSO (Better Auth social)', /Google/i.test(body) && /sign-in\/social/.test(body))
-  rec('anon / → GitHub SSO', /GitHub/i.test(body))
-  rec('anon / → magic-link email', /type="email"/i.test(body) && /sign-in\/magic-link/.test(body))
-  rec('anon / → Megabyte OS brand', /megabyte os/i.test(body))
-  rec('anon / → IS the login, not the SPA shell', !/id="root"/.test(body))
+  const res = await fetch(APEX + '/', { headers: { accept: 'text/html,application/xhtml+xml' }, redirect: 'manual' })
+  const ctype = res.headers.get('content-type') || ''
+  const loc = res.headers.get('location') || ''
+  const body = await res.text()
+  rec('anon / → 200 text/html', res.status === 200 && /text\/html/.test(ctype), `status=${res.status}`)
+  rec('anon / → serves the SPA shell (id="root"), not a static page', /id="root"/.test(body))
+  rec('anon / → NOT the inlined login gate', !/data-testid="login-gate"/.test(body))
+  rec('anon / → NOT a 302 to /login or /signin', !/\/(login|signin)\b/.test(loc), `loc=${loc || '(none)'}`)
 }
 
-// 2. ANON /signin (and a deep route) → same gate (undismissable everywhere pre-auth).
+// 2. ANON /login → the inlined Better Auth sign-in gate (Google + GitHub + magic-link), in RAW HTML.
 {
-  const a = await getHtml('/signin')
-  rec('anon /signin → login-gate', a.status === 200 && /data-testid="login-gate"/.test(a.body), `status=${a.status}`)
-  const b = await getHtml('/logs')
-  rec('anon /logs (deep) → login-gate', b.status === 200 && /data-testid="login-gate"/.test(b.body), `status=${b.status}`)
+  const { status, body } = await getHtml('/login')
+  rec('anon /login → 200', status === 200, `status=${status}`)
+  rec('anon /login → inlined login-gate in raw HTML', /data-testid="login-gate"/.test(body))
+  rec('anon /login → Google SSO (Better Auth social)', /Continue with Google/i.test(body) && /sign-in\/social/.test(body))
+  rec('anon /login → GitHub SSO', /GitHub/i.test(body))
+  rec('anon /login → magic-link email', /type="email"/i.test(body) && /sign-in\/magic-link/.test(body))
 }
 
 // 3. AUTHED / → the OS SPA, NOT the gate (no authed flash).

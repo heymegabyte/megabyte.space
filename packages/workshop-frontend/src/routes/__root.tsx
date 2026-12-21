@@ -43,6 +43,15 @@ function RootComponent() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const workspace = useMatch({ from: '/workspace/$id', shouldThrow: false })
 
+  // Double-click the OS logo (Sidebar/Header brand) → peek at the public homepage (Brian 2026-12-20).
+  // A window CustomEvent decouples the deep-in-the-tree logo from this root gate.
+  const [previewHome, setPreviewHome] = useState(false)
+  useEffect(() => {
+    const open = () => setPreviewHome(true)
+    window.addEventListener('mb:preview-home', open)
+    return () => window.removeEventListener('mb:preview-home', open)
+  }, [])
+
   // Public front door (Brian 2026-12-20): an anonymous visitor to any non-auth route gets the public
   // Megabyte Labs marketing homepage (PublicHomepage) — no force-redirect to sign-in. Signing in is an
   // explicit action (the Log in button → /login). Authenticated visitors get the OS shell unchanged.
@@ -139,6 +148,11 @@ function RootComponent() {
   // behind it while the browser is returning credentials to the app.
   if (hasDeviceSessionParameters(window.location.search)) {
     return <DeviceSessionHandoff authenticatedApi={authenticatedApi} />
+  }
+  // Authed "peek at the public homepage" (double-click the OS logo). Renders the real homepage
+  // full-page with a floating "Exit preview" control (Esc also exits) → back to the OS shell.
+  if (previewHome) {
+    return <PublicHomepage previewMode onExit={() => setPreviewHome(false)} />
   }
   return (
     <AuthProvider authenticatedApi={authenticatedApi} onLogout={logout}>

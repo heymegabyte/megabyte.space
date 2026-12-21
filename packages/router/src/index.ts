@@ -183,7 +183,7 @@ const CSP =
   // runs at load — can't hash (dynamic) + must not block (it's the CF RUM field source). External scripts
   // stay allowlist-restricted (self + the two beacons), so external-script injection is still blocked.
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://vitals.megabyte.space; " +
-  "style-src 'self' 'unsafe-inline'; " +
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
   "img-src 'self' data: blob: https:; " +
   "font-src 'self' data: https:; " +
   "connect-src 'self' https://home.megabyte.space wss://megabyte.space https://vitals.megabyte.space https://static.cloudflareinsights.com https://cloudflareinsights.com; " +

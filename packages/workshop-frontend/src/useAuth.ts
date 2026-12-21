@@ -199,8 +199,13 @@ export function useAuth(publicApi: RpcStub<PublicApi>) {
     localStorage.removeItem('authToken')
     forgetModelSelection()
 
+    // Public-front-door (BA-5): Cloudflare Access is no longer in the human path, so the old
+    // /cdn-cgi/access/logout redirect was stale — it landed on an Access page that no longer gates
+    // anything. End the Better Auth session server-side, then land on the public homepage (/).
     if (CF_ACCESS_MODE) {
-      void releasePush.then(() => window.location.assign('/cdn-cgi/access/logout'))
+      void releasePush
+        .then(() => fetch('/api/auth/sign-out', { method: 'POST', credentials: 'include' }).catch(() => {}))
+        .finally(() => window.location.assign('/'))
       return
     }
   }

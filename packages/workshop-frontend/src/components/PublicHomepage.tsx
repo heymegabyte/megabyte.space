@@ -277,7 +277,9 @@ function useScrollReveal(): void {
 
 // ───────────────────────────── the page ─────────────────────────────
 
-export default function PublicHomepage(): ReactNode {
+export default function PublicHomepage(
+  { previewMode = false, onExit }: { previewMode?: boolean; onExit?: () => void } = {},
+): ReactNode {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -307,6 +309,16 @@ export default function PublicHomepage(): ReactNode {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [menuOpen])
+
+  // Preview mode (an authed user double-clicked the OS logo): Esc returns to the OS shell.
+  useEffect(() => {
+    if (!previewMode || !onExit) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !menuOpen) onExit()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [previewMode, onExit, menuOpen])
 
   const items = catalog.items
   const facets = useMemo(() => catalogFacets(items), [items])
@@ -376,6 +388,16 @@ export default function PublicHomepage(): ReactNode {
 
   return (
     <div className="mbh-root min-h-full bg-kumo-base text-kumo-default">
+      {previewMode && onExit && (
+        <button
+          type="button"
+          onClick={onExit}
+          className="mbh-preview-exit fixed right-4 top-4 z-[60] inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold"
+        >
+          <X size={15} weight="bold" />
+          Exit preview
+        </button>
+      )}
       <SiteNavbar
         className="app-header mbh-nav sticky top-0 z-50 min-h-14 px-4 sm:px-6 backdrop-blur-md border-b border-kumo-line"
         headerProps={{ style: { backgroundColor: 'color-mix(in srgb, var(--color-kumo-base) 72%, transparent)' } }}
@@ -384,7 +406,7 @@ export default function PublicHomepage(): ReactNode {
             <span className="mbh-brand-mark grid h-7 w-7 place-items-center rounded-lg">
               <Hexagon size={18} weight="bold" className="text-kumo-brand" />
             </span>
-            <span className="text-[15px] font-semibold tracking-tight">MEGABYTE&nbsp;LABS</span>
+            <span className="mbh-wordmark text-[15px] tracking-tight">MEGABYTE&nbsp;LABS</span>
           </a>
         }
         primaryItems={navItems}
@@ -692,7 +714,7 @@ export default function PublicHomepage(): ReactNode {
             <span className="mbh-brand-mark grid h-7 w-7 place-items-center rounded-lg">
               <Hexagon size={16} weight="bold" className="text-kumo-brand" />
             </span>
-            <span className="text-sm font-semibold tracking-tight">MEGABYTE LABS</span>
+            <span className="mbh-wordmark text-sm tracking-tight">MEGABYTE LABS</span>
           </div>
           <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-kumo-subtle">
             <a href={BLOG_URL} target="_blank" rel="noopener noreferrer" className="hover:text-kumo-default">Blog</a>

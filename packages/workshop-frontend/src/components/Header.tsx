@@ -66,7 +66,15 @@ export default function Header() {
       brand={(
         <>
           <TopBarNotice />
-          <Link to="/" className="flex items-center gap-2">
+          <Link
+            to="/"
+            className="flex items-center gap-2"
+            title="Double-click to preview the public homepage"
+            onDoubleClick={(e) => {
+              e.preventDefault()
+              window.dispatchEvent(new CustomEvent('mb:preview-home'))
+            }}
+          >
             <SiteLogo size={22} className="shrink-0">
               <Hexagon size={22} className="text-kumo-brand" weight="bold" />
             </SiteLogo>

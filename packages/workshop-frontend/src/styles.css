@@ -1407,7 +1407,38 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
   --mbh-violet: #7c3aed;
   --mbh-ink: #060610;
   --mbh-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: 'Space Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: -0.006em;
+  /* Scroll fix (Brian 2026-12-20): the OS shell pins body{overflow:hidden} + a height:100% chain for its
+     own internal scroll regions, and a no-id provider wrapper between #root and .mbh-root breaks any
+     height-chain un-clip (body/#root collapse to 0 — verified). Robust fix: .mbh-root IS the scroll
+     container, pinned to the viewport via position:fixed (independent of every ancestor's height), so the
+     tall homepage — and its authed double-click preview — scrolls. */
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
+
+/* Stylish Megabyte Labs wordmark — heavier Sora display cut. */
+.mbh-wordmark {
+  font-family: 'Sora', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.004em;
+}
+
+/* Floating "exit preview → OS" control shown when an authed user double-clicks the OS logo. */
+.mbh-preview-exit {
+  color: var(--mbh-ink);
+  background: linear-gradient(135deg, var(--mbh-cyan), var(--mbh-cyan-2));
+  box-shadow: 0 8px 30px -10px color-mix(in srgb, var(--mbh-cyan) 75%, transparent);
+  transition: transform 0.15s var(--mbh-ease), box-shadow 0.333s var(--mbh-ease), filter 0.2s var(--mbh-ease);
+}
+.mbh-preview-exit:hover { filter: brightness(1.06); box-shadow: 0 12px 38px -10px color-mix(in srgb, var(--mbh-cyan) 90%, transparent); }
+.mbh-preview-exit:active { transform: translateY(1px); }
+.mbh-preview-exit:focus-visible { outline: 2px solid var(--mbh-cyan); outline-offset: 2px; }
 .mbh-nav { transition: background-color 0.333s var(--mbh-ease); }
 .mbh-brand-mark {
   background: linear-gradient(135deg, color-mix(in srgb, var(--mbh-cyan) 22%, transparent), color-mix(in srgb, var(--mbh-violet) 22%, transparent));
@@ -1444,7 +1475,7 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
 .mbh-mega-note { display: block; font-size: 0.78rem; font-weight: 400; color: var(--color-kumo-subtle); margin-top: 1px; }
 
 /* Hero */
-.mbh-hero { background: radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--mbh-violet) 16%, transparent), transparent 60%), var(--mbh-ink); }
+.mbh-hero { position: relative; background: radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--mbh-violet) 16%, transparent), transparent 60%), var(--mbh-ink); }
 .mbh-hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; opacity: 0.9; }
 .mbh-hero-veil { position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: radial-gradient(900px 500px at 50% 20%, transparent, color-mix(in srgb, var(--mbh-ink) 72%, transparent) 70%),
@@ -1453,7 +1484,7 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
 .mbh-eyebrow { display: inline-flex; align-items: center; gap: 0.5rem; font: 600 11px/1 ui-monospace, monospace; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-kumo-subtle);
   padding: 0.4rem 0.8rem; border: 1px solid var(--color-kumo-line); border-radius: 999px; background: color-mix(in srgb, var(--mbh-cyan) 5%, transparent); }
 .mbh-eyebrow-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--mbh-cyan); box-shadow: 0 0 10px var(--mbh-cyan); animation: mbhPulse 2.4s var(--mbh-ease) infinite; }
-.mbh-h1 { font-size: clamp(2.6rem, 7vw, 5rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.02; text-wrap: balance; }
+.mbh-h1 { font-family: 'Sora', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif; font-size: clamp(2.6rem, 7vw, 5rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1.0; text-wrap: balance; }
 .mbh-h1-accent { background: linear-gradient(110deg, var(--mbh-cyan), var(--mbh-cyan-2) 45%, var(--mbh-violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .mbh-lede { font-size: clamp(1.02rem, 1.6vw, 1.22rem); line-height: 1.6; color: var(--color-kumo-subtle); text-wrap: pretty; }
 
@@ -1468,12 +1499,12 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
 /* Stats */
 .mbh-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.25rem 2rem; width: 100%; max-width: 46rem; }
 @media (min-width: 640px) { .mbh-stats { grid-template-columns: repeat(4, 1fr); } }
-.mbh-stat-value { font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 700; letter-spacing: -0.02em; background: linear-gradient(135deg, #fff, var(--mbh-cyan-2)); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
+.mbh-stat-value { font-family: 'Sora', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif; font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 800; letter-spacing: -0.02em; background: linear-gradient(135deg, #fff, var(--mbh-cyan-2)); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
 .mbh-stat-label { margin-top: 0.25rem; font: 500 0.72rem/1.2 ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-kumo-subtle); }
 
 /* Section headings */
 .mbh-section-eyebrow { font: 600 11px/1 ui-monospace, monospace; letter-spacing: 0.16em; text-transform: uppercase; color: var(--mbh-cyan); }
-.mbh-h2 { font-size: clamp(1.7rem, 3.6vw, 2.6rem); font-weight: 700; letter-spacing: -0.025em; line-height: 1.08; text-wrap: balance; }
+.mbh-h2 { font-family: 'Sora', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif; font-size: clamp(1.7rem, 3.6vw, 2.6rem); font-weight: 800; letter-spacing: -0.028em; line-height: 1.06; text-wrap: balance; }
 
 /* Pills */
 .mbh-pill { display: inline-flex; align-items: center; gap: 0.3rem; font: 500 0.7rem/1 ui-monospace, monospace; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.3rem 0.55rem; border-radius: 999px; }

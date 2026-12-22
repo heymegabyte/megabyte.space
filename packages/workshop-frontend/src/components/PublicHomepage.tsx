@@ -403,9 +403,7 @@ export default function PublicHomepage(
         headerProps={{ style: { backgroundColor: 'color-mix(in srgb, var(--color-kumo-base) 72%, transparent)' } }}
         brand={
           <a href="#top" onClick={onNavClick('#top')} className="flex items-center gap-2">
-            <span className="mbh-brand-mark grid h-7 w-7 place-items-center rounded-lg">
-              <Hexagon size={18} weight="bold" className="text-kumo-brand" />
-            </span>
+            <Hexagon size={26} weight="bold" className="mbh-hex shrink-0" aria-hidden="true" />
             <span className="mbh-wordmark text-[15px] tracking-tight">MEGABYTE&nbsp;LABS</span>
           </a>
         }
@@ -711,9 +709,7 @@ export default function PublicHomepage(
       <footer className="mbh-footer">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <span className="mbh-brand-mark grid h-7 w-7 place-items-center rounded-lg">
-              <Hexagon size={16} weight="bold" className="text-kumo-brand" />
-            </span>
+            <Hexagon size={22} weight="bold" className="mbh-hex shrink-0" aria-hidden="true" />
             <span className="mbh-wordmark text-sm tracking-tight">MEGABYTE LABS</span>
           </div>
           <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-kumo-subtle">

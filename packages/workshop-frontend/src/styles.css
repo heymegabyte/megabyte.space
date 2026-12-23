@@ -7,6 +7,13 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 1.5rem;
+  /* Vertically center the logo + nav items + buttons in the bar (Brian 2026-12-23). The SiteNavbar
+     emits an EMPTY `.tt-site-navbar-utilities` cell that auto-flows to a 2nd implicit grid row, and the
+     shorthand `gap` put a 24px ROW-gap below the real row — dead space that pushed every item ~12px
+     above center AND left no slack for align-content. row-gap:0 removes it; align-content:center then
+     centers the content row in the min-h-14 bar. */
+  row-gap: 0;
+  align-content: center;
 }
 .app-header .tt-site-navbar-brand { display: flex; align-items: center; }
 .app-header .tt-site-navbar-navigation { display: flex; align-items: center; gap: .25rem; }

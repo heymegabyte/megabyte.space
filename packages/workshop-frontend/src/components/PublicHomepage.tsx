@@ -403,13 +403,13 @@ export default function PublicHomepage(
         headerProps={{ style: { backgroundColor: 'color-mix(in srgb, var(--color-kumo-base) 72%, transparent)' } }}
         brand={
           <a href="#top" onClick={onNavClick('#top')} className="flex items-center gap-2">
-            <Hexagon size={26} weight="bold" className="mbh-hex shrink-0" aria-hidden="true" />
+            <Hexagon size={30} weight="bold" className="mbh-hex shrink-0" aria-hidden="true" />
             <span className="mbh-wordmark text-[15px] tracking-tight">MEGABYTE&nbsp;LABS</span>
           </a>
         }
         primaryItems={navItems}
         renderNavigationItem={(item) => (
-          <a href={item.href} onClick={onNavClick(item.href)} className="rounded-md px-3 py-1.5 text-sm text-kumo-subtle transition-colors hover:text-kumo-default">
+          <a href={item.href} onClick={onNavClick(item.href)} className="mbh-navlink rounded-md px-3 py-1.5 text-sm transition-colors">
             {item.label}
           </a>
         )}
@@ -420,12 +420,12 @@ export default function PublicHomepage(
               onClick={() => setMenuOpen((v) => !v)}
               aria-expanded={menuOpen}
               aria-haspopup="true"
-              className="mbh-menu-btn hidden items-center gap-1.5 rounded-lg border border-kumo-line px-3 py-1.5 text-sm text-kumo-default transition-colors hover:border-kumo-brand/50 sm:flex"
+              className="mbh-menu-btn hidden items-center gap-1.5 rounded-lg border border-kumo-line px-3 py-1.5 text-sm font-bold text-kumo-default transition-colors hover:border-kumo-brand/50 sm:flex"
             >
               {menuOpen ? <X size={16} weight="bold" /> : <List size={16} weight="bold" />}
               Menu
             </button>
-            <a href="/login" className="mbh-login-btn inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold">
+            <a href="/login" className="mbh-login-btn inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-bold">
               Log in
               <ArrowRight size={15} weight="bold" />
             </a>
@@ -435,7 +435,7 @@ export default function PublicHomepage(
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="w-full rounded-md px-3 py-2 text-left text-sm text-kumo-default hover:bg-kumo-tint"
+            className="w-full rounded-md px-3 py-2 text-left text-sm font-bold text-kumo-default hover:bg-kumo-tint"
           >
             Open menu
           </button>

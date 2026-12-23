@@ -1439,7 +1439,7 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
 .mbh-preview-exit:hover { filter: brightness(1.06); box-shadow: 0 12px 38px -10px color-mix(in srgb, var(--mbh-cyan) 90%, transparent); }
 .mbh-preview-exit:active { transform: translateY(1px); }
 .mbh-preview-exit:focus-visible { outline: 2px solid var(--mbh-cyan); outline-offset: 2px; }
-.mbh-nav { transition: background-color 0.333s var(--mbh-ease); }
+.mbh-nav { z-index: 86; transition: background-color 0.333s var(--mbh-ease); }
 /* Logo mark (Brian 2026-12-21): JUST the shape — a cyan hexagon, no box / border / gradient / violet —
    paired with the stylized Sora wordmark (.mbh-wordmark). Only cyan; a subtle cyan glow keeps it crisp
    on the dark nav/footer. */
@@ -1459,20 +1459,28 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
 .mbh-chip:focus-visible, .mbh-seg:focus-visible { outline: 2px solid var(--mbh-cyan); outline-offset: 2px; }
 .mbh-menu-btn { transition: border-color 0.2s var(--mbh-ease), background-color 0.2s var(--mbh-ease); }
 .mbh-menu-btn:hover { background: color-mix(in srgb, var(--mbh-cyan) 8%, transparent); }
+/* Top-nav links — ALWAYS heavy weight (estate rule: every navigation/menu item is font-weight 700). */
+.mbh-navlink { font-weight: 700; letter-spacing: -0.01em; color: color-mix(in srgb, var(--color-kumo-default) 80%, transparent); transition: color 0.2s var(--mbh-ease); }
+.mbh-navlink:hover { color: var(--color-kumo-default); }
 
 /* Mega menu */
-.mbh-mega-scrim { position: fixed; inset: 3.5rem 0 0; z-index: 40; background: color-mix(in srgb, var(--mbh-ink) 55%, transparent); backdrop-filter: blur(2px); border: 0; cursor: default; animation: mbhFade 0.2s var(--mbh-ease); }
+/* Scrim: near-opaque + strong blur so the page clearly sits BEHIND the menu (no bleed-through). */
+.mbh-mega-scrim { position: fixed; inset: 3.5rem 0 0; z-index: 80; background: color-mix(in srgb, var(--mbh-ink) 82%, transparent); backdrop-filter: blur(10px) saturate(1.05); border: 0; cursor: default; animation: mbhFade 0.2s var(--mbh-ease); }
 .mbh-mega {
-  position: fixed; top: 3.5rem; left: 0; right: 0; z-index: 45;
-  background: color-mix(in srgb, var(--mbh-ink) 94%, transparent);
+  position: fixed; top: 3.5rem; left: 0; right: 0; z-index: 85;
+  /* SOLID ink base (opaque — content can never show through) + a subtle cyan top-left glow + cyan top accent. */
+  background:
+    radial-gradient(900px 240px at 12% -45%, color-mix(in srgb, var(--mbh-cyan) 11%, transparent), transparent 70%),
+    var(--mbh-ink);
+  border-top: 1px solid color-mix(in srgb, var(--mbh-cyan) 32%, transparent);
   border-bottom: 1px solid var(--color-kumo-line);
-  box-shadow: 0 30px 60px -20px rgba(0,0,0,0.6);
+  box-shadow: 0 40px 90px -24px rgba(0, 0, 0, 0.85), inset 0 1px 0 color-mix(in srgb, var(--mbh-cyan) 14%, transparent);
   animation: mbhMenuIn 0.333s var(--mbh-ease);
 }
-.mbh-mega-grid { max-width: 72rem; margin: 0 auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.75rem 2.5rem; padding: 2rem 1.25rem 2.25rem; }
+.mbh-mega-grid { max-width: 72rem; margin: 0 auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.75rem 2.5rem; padding: 2.5rem 1.5rem 2.75rem; }
 @media (min-width: 768px) { .mbh-mega-grid { grid-template-columns: repeat(4, 1fr); } }
-.mbh-mega-head { font: 600 11px/1 ui-monospace, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mbh-cyan); margin-bottom: 0.75rem; }
-.mbh-mega-link { display: block; padding: 0.5rem 0; color: var(--color-kumo-default); font-size: 0.95rem; font-weight: 550; border-radius: 0.375rem; transition: color 0.2s var(--mbh-ease), transform 0.2s var(--mbh-ease); }
+.mbh-mega-head { font: 700 11px/1 ui-monospace, monospace; letter-spacing: 0.16em; text-transform: uppercase; color: var(--mbh-cyan); margin-bottom: 0.85rem; }
+.mbh-mega-link { display: block; padding: 0.4rem 0; color: var(--color-kumo-default); font-size: 0.98rem; font-weight: 700; letter-spacing: -0.01em; border-radius: 0.375rem; transition: color 0.2s var(--mbh-ease), transform 0.2s var(--mbh-ease); }
 .mbh-mega-link:hover { color: var(--mbh-cyan); transform: translateX(2px); }
 .mbh-mega-note { display: block; font-size: 0.78rem; font-weight: 400; color: var(--color-kumo-subtle); margin-top: 1px; }
 

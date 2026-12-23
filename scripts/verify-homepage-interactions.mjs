@@ -86,6 +86,19 @@ try {
     ok('MEGABYTE LABS wordmark = Sora @ 800', /sora/i.test(f.wmFamily) && f.wmWeight === '800', `${f.wmFamily.split(',')[0]} w=${f.wmWeight}`)
     ok('zero console errors (font CSP clean)', errors.length === 0, errors.slice(0, 2).join(' | '))
 
+    // Vertical-centering guard: logo + wordmark + nav links + Menu + Login must sit on the bar's
+    // vertical center. (A grid row-gap + an empty wrapped .tt-site-navbar-utilities cell once pushed
+    // every item ~12px above center; align-content:center + row-gap:0 fixed it.)
+    const vc = await page.evaluate(() => {
+      const nav = document.querySelector('.mbh-nav').getBoundingClientRect()
+      const navCy = (nav.top + nav.bottom) / 2
+      const off = (el) => (el ? Math.abs((el.getBoundingClientRect().top + el.getBoundingClientRect().bottom) / 2 - navCy) : 999)
+      const els = ['.mbh-hex', '.mbh-wordmark', '.mbh-menu-btn', '.mbh-login-btn'].map((s) => off(document.querySelector(s)))
+      const links = [...document.querySelectorAll('.mbh-navlink')].map((a) => off(a))
+      return { max: Math.round(Math.max(...els, ...links) * 10) / 10 }
+    })
+    ok('navbar: logo + nav items + buttons vertically centered in the bar', vc.max <= 2, `maxOffsetFromCenter=${vc.max}px`)
+
     // Mega-menu regression guard: it was translucent (ink 94% + 55% scrim) so the hero bled THROUGH it.
     // Assert an OPAQUE panel stacked on top of content.
     await page.locator('.mbh-menu-btn').first().click().catch(() => {})

@@ -85,6 +85,22 @@ try {
     ok('hero H1 = Sora @ 800 (bolder)', /sora/i.test(f.h1Family) && f.h1Weight === '800', `${f.h1Family.split(',')[0]} w=${f.h1Weight}`)
     ok('MEGABYTE LABS wordmark = Sora @ 800', /sora/i.test(f.wmFamily) && f.wmWeight === '800', `${f.wmFamily.split(',')[0]} w=${f.wmWeight}`)
     ok('zero console errors (font CSP clean)', errors.length === 0, errors.slice(0, 2).join(' | '))
+
+    // Mega-menu regression guard: it was translucent (ink 94% + 55% scrim) so the hero bled THROUGH it.
+    // Assert an OPAQUE panel stacked on top of content.
+    await page.locator('.mbh-menu-btn').first().click().catch(() => {})
+    await page.waitForTimeout(400)
+    const mega = await page.evaluate(() => {
+      const panel = document.querySelector('.mbh-mega')
+      if (!panel) return { ok: false, detail: 'no .mbh-mega' }
+      const cs = getComputedStyle(panel)
+      const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/)
+      const parts = m ? m[1].split(',').map((s) => s.trim()) : []
+      const opaque = parts.length < 4 || parts[3] === '1'
+      const z = parseInt(cs.zIndex, 10) || 0
+      return { ok: opaque && z >= 70, detail: `bg=${cs.backgroundColor} z=${z}` }
+    })
+    ok('mega menu: opaque panel on top (no content bleed-through)', mega.ok, mega.detail)
     await ctx.close()
   }
 

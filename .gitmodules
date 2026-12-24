@@ -1,4 +1,0 @@
-[submodule "cloudflare-os"]
-	path = cloudflare-os
-	url = https://github.com/heymegabyte/cloudflare-os.git
-	branch = megabyte-os

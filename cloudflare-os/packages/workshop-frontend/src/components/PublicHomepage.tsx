@@ -130,21 +130,18 @@ const PRINCIPLES: readonly string[] = [
   'Open by default',
 ]
 
-// Flagship properties to feature in the "incubating" grid, resolved against the live catalog so the
-// copy + links are always real. Unmatched entries are simply skipped (never fabricated).
-const FLAGSHIP_MATCH: readonly string[] = [
-  'voice.build',
-  'qubes',
-  'publish.engineer',
-  'post.vision',
-  'browse.tools',
-  'apply.help',
-  'gitl.ink',
-  'pdf.kitchen',
-  'questionl',
-  'give.place',
-  'oneprompt',
-  'dial.engineer',
+// Every brand with a crowned icon on home.megabyte.space (/icons/<host-with-dashes>.png) — the
+// "incubating" grid features ALL of them, each card showing that curated icon via the same same-origin
+// /api/app-icon proxy the directory uses. Hero consumer brands first, then the rest. Resolved by host
+// against the live catalog so copy + links are always real; a host absent from the catalog is skipped
+// (never fabricated). Keep this list in sync with the curated set served at home.megabyte.space/icons.
+const CURATED_BRAND_HOSTS: readonly string[] = [
+  // Hero consumer brands (shown first)
+  'voice.build', 'qubes.cloud', 'publish.engineer', 'post.vision', 'browse.tools', 'apply.help',
+  'gitl.ink', 'pdf.kitchen', 'questionl.ink', 'give.place', 'oneprompt.site', 'dial.engineer',
+  // The rest of the crowned estate brands + platforms
+  'browse.company', 'deskl.ink', 'desktop.company', 'desktop.tools', 'inbox.vision', 'radiant.website',
+  'status.charity', 'template.company', 'crawl.cheap', 'ghost.claims', 'bz.rocks', 'install.doctor', 'theme.tools',
 ]
 
 // ───────────────────────────── json-render catalog (the directory) ─────────────────────────────
@@ -370,17 +367,21 @@ export default function PublicHomepage(
   }, [items, query, tag, access])
 
   const flagships = useMemo(() => {
-    const out: CatalogItem[] = []
-    for (const needle of FLAGSHIP_MATCH) {
-      const hit = items.find((it) => it.url.includes(needle) || it.title.toLowerCase().includes(needle))
-      if (hit && !out.includes(hit)) out.push(hit)
+    const hostOf = (u: string): string => {
+      try {
+        return new URL(u).host.replace(/^www\./, '').toLowerCase()
+      } catch {
+        return ''
+      }
     }
-    // Backfill with production-tagged properties so the grid is always full + real.
+    const byHost = new Map<string, CatalogItem>()
     for (const it of items) {
-      if (out.length >= 8) break
-      if ((it.tags ?? []).includes('production') && !out.includes(it)) out.push(it)
+      const h = hostOf(it.url)
+      if (h && !byHost.has(h)) byHost.set(h, it)
     }
-    return out.slice(0, 8)
+    // Every curated brand (home.megabyte.space/icons) in priority order; skip any host missing from the
+    // live catalog so copy + links stay real (never fabricated). No cap — the whole crowned set shows.
+    return CURATED_BRAND_HOSTS.map((h) => byHost.get(h)).filter((x): x is CatalogItem => Boolean(x))
   }, [items])
 
   const navItems: ShellNavigationItem[] = [
@@ -604,25 +605,36 @@ export default function PublicHomepage(
               </button>
             </div>
             <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {flagships.map((b, i) => (
-                <a
-                  data-reveal
-                  key={b.id}
-                  href={b.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ transitionDelay: `${i * 60}ms` }}
-                  className="mbh-brand group"
-                >
-                  <Card className="h-full rounded-2xl border border-kumo-line bg-kumo-base/50 p-5 transition-colors">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-[15px] font-semibold text-kumo-default">{b.title}</h3>
-                      <ArrowUpRight size={16} weight="bold" className="text-kumo-subtle transition-transform group-hover:-translate-y-0.5 group-hover:text-kumo-brand" />
-                    </div>
-                    <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-kumo-subtle">{b.description}</p>
-                  </Card>
-                </a>
-              ))}
+              {flagships.map((b, i) => {
+                let host = b.url
+                try {
+                  host = new URL(b.url).host.replace(/^www\./, '')
+                } catch {
+                  /* keep raw */
+                }
+                return (
+                  <a
+                    data-reveal
+                    key={b.id}
+                    href={b.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ transitionDelay: `${Math.min(i, 11) * 55}ms` }}
+                    className="mbh-brand group"
+                  >
+                    <Card className="h-full rounded-2xl border border-kumo-line bg-kumo-base/50 p-5 transition-colors">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <AppIcon host={host} title={b.title} />
+                          <h3 className="truncate text-[15px] font-semibold text-kumo-default">{b.title}</h3>
+                        </div>
+                        <ArrowUpRight size={16} weight="bold" className="shrink-0 text-kumo-subtle transition-transform group-hover:-translate-y-0.5 group-hover:text-kumo-brand" />
+                      </div>
+                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-kumo-subtle">{b.description}</p>
+                    </Card>
+                  </a>
+                )
+              })}
             </div>
           </section>
         ) : null}

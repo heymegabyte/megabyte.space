@@ -211,8 +211,96 @@ function forwardToBackend(req: Request, env: Env): Promise<Response> {
   return env.WORKSHOP_BACKEND.fetch(new Request(req, {headers}));
 }
 
+/** The live directory catalog, used ONLY as the SSRF allow-list for the app-icon proxy below: the
+ *  proxy will only fetch an icon from a host that actually appears in the public directory. Cached
+ *  ~10 min in the isolate; a fetch failure falls back to the last good set (or empty ⇒ monogram). */
+const CATALOG_ICON_URL = "https://home.megabyte.space/api/catalog";
+let catalogHostCache: { hosts: Set<string>; at: number } | undefined;
+
+async function allowedIconHosts(): Promise<Set<string>> {
+  const now = Date.now();
+  if (catalogHostCache && now - catalogHostCache.at < 600_000) return catalogHostCache.hosts;
+  try {
+    const res = await fetch(CATALOG_ICON_URL, {
+      cf: { cacheTtl: 300, cacheEverything: true },
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = (await res.json()) as { items?: Array<{ url?: string }> };
+    const hosts = new Set<string>();
+    for (const item of data.items ?? []) {
+      try { hosts.add(new URL(item.url ?? "").host.replace(/^www\./, "").toLowerCase()); } catch { /* skip malformed url */ }
+    }
+    if (hosts.size > 0) catalogHostCache = { hosts, at: now };
+    return hosts;
+  } catch {
+    return catalogHostCache?.hosts ?? new Set<string>();
+  }
+}
+
+/** An on-brand cyan monogram tile — the guaranteed fallback so a directory card ALWAYS shows an icon
+ *  (SSO-gated apps whose icons sit behind Access, and any unreachable origin, resolve to this), never
+ *  a broken image. `maxAge` is short for the in-loop fallback so a transient origin outage self-heals. */
+function monogramIcon(seed: string, maxAge = 86400): Response {
+  const letter = (seed.replace(/[^a-z0-9]/gi, "")[0] ?? "?").toUpperCase();
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" role="img">` +
+    `<rect width="80" height="80" rx="18" fill="#0b0b18"/>` +
+    `<text x="40" y="52" text-anchor="middle" font-family="Sora,'Space Grotesk',ui-sans-serif,system-ui,sans-serif" font-size="38" font-weight="800" fill="#00e5ff">${letter}</text>` +
+    `</svg>`;
+  return new Response(svg, {
+    headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": `public, max-age=${maxAge}` },
+  });
+}
+
+/** Resolve a directory app's icon SERVER-SIDE and serve it same-origin. Only hosts in the live catalog
+ *  are fetched (SSRF guard). Tries the estate-curated icon, then the app's own apple-touch-icon/favicon,
+ *  accepting only real image bytes (which skips the soft-404 HTML home.megabyte.space serves for apps
+ *  with no curated icon). Every result is edge-cached so the ~70-card homepage burst stays cheap. */
+async function serveAppIcon(url: URL, ctx: ExecutionContext): Promise<Response> {
+  const host = (url.searchParams.get("host") ?? "").trim().toLowerCase().replace(/^www\./, "");
+  const wellFormed = /^[a-z0-9]([a-z0-9-]*\.)+[a-z]{2,}$/.test(host);
+  if (!wellFormed || !(await allowedIconHosts()).has(host)) return monogramIcon(host);
+
+  const cache = caches.default;
+  const cacheReq = new Request(`https://app-icon.megabyte.space/?host=${host}`);
+  const cached = await cache.match(cacheReq);
+  if (cached) return cached;
+
+  const slug = host.replace(/\./g, "-");
+  const candidates = [
+    `https://home.megabyte.space/icons/${slug}.png`, // estate-curated (crowned brands)
+    `https://${host}/apple-touch-icon.png`,
+    `https://${host}/apple-touch-icon-precomposed.png`,
+    `https://${host}/favicon.svg`,
+    `https://${host}/favicon.ico`,
+  ];
+  let out: Response | undefined;
+  for (const candidate of candidates) {
+    try {
+      const res = await fetch(candidate, {
+        cf: { cacheTtl: 604800, cacheEverything: true },
+        redirect: "follow",
+        signal: AbortSignal.timeout(4000),
+      });
+      const type = (res.headers.get("content-type") ?? "").toLowerCase();
+      if (res.ok && type.startsWith("image/")) {
+        const bytes = await res.arrayBuffer();
+        if (bytes.byteLength > 70) {
+          out = new Response(bytes, {
+            headers: { "content-type": type, "cache-control": "public, max-age=604800, s-maxage=2592000, immutable" },
+          });
+          break;
+        }
+      }
+    } catch { /* try the next candidate */ }
+  }
+  if (!out) out = monogramIcon(host, 3600); // short TTL so a transient origin outage self-heals
+  ctx.waitUntil(cache.put(cacheReq, out.clone()));
+  return out;
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
 
     // Version-stamped health probe (ESTATE #9 apex half) — public, BEFORE the force-login gate so
@@ -254,6 +342,15 @@ export default {
         { native_os_only: nativeOsOnly },
         { headers: { "cache-control": "no-store" } },
       );
+    }
+
+    // App-icon proxy (public-homepage directory): serve each listed app's icon SAME-ORIGIN so the
+    // homepage's ~70-card icon burst is HTTP/2-multiplexed + edge-cached. Fetching icons directly from
+    // the browser rate-limited the external origins (home.megabyte.space + Google's gstatic CDN both
+    // reset connections under the burst → console errors). Router-owned, so it MUST precede the
+    // /api → workshop proxy (/api/app-icon is a sub-path of /api). SSRF-guarded to live-catalog hosts.
+    if (req.method === "GET" && url.pathname === "/api/app-icon") {
+      return serveAppIcon(url, ctx);
     }
 
     if (url.pathname === "/api" || url.pathname.startsWith("/api/") ||

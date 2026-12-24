@@ -1566,6 +1566,20 @@ body:has([role="dialog"], [role="alertdialog"]) .app-header {
 .mbh-card:hover .mbh-card-inner { border-color: color-mix(in srgb, var(--mbh-cyan) 42%, transparent); transform: translateY(-2px); box-shadow: 0 18px 36px -22px color-mix(in srgb, var(--mbh-cyan) 50%, transparent); }
 .mbh-card-arrow { transition: transform 0.333s var(--mbh-ease), color 0.2s var(--mbh-ease); }
 .mbh-card:hover .mbh-card-arrow { transform: translate(2px, -2px); }
+/* App icon on each directory card (home.megabyte.space/icons/<slug>.png; cyan monogram fallback). */
+.mbh-card-icon {
+  width: 40px; height: 40px; flex-shrink: 0;
+  border-radius: 10px; object-fit: cover;
+  background: color-mix(in srgb, #fff 4%, transparent);
+  border: 1px solid var(--color-kumo-line);
+}
+.mbh-card-icon--fallback {
+  display: inline-grid; place-items: center;
+  font: 800 16px/1 'Sora', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  color: var(--mbh-cyan);
+  background: color-mix(in srgb, var(--mbh-cyan) 12%, transparent);
+  border-color: color-mix(in srgb, var(--mbh-cyan) 26%, transparent);
+}
 .mbh-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3.5rem 1rem; border: 1px dashed var(--color-kumo-line); border-radius: 1rem; text-align: center; }
 
 /* Contact */

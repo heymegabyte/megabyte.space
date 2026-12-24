@@ -164,6 +164,36 @@ const DIRECTORY_CATALOG: readonly JsonRenderCatalogEntry[] = [
   },
 ]
 
+/** Each app's icon, served SAME-ORIGIN through the router's /api/app-icon proxy. The proxy resolves the
+ *  estate-curated icon → the app's own favicon/apple-touch icon → an on-brand cyan monogram server-side
+ *  and edge-caches the result, so the ~70-card homepage burst is one HTTP/2-multiplexed origin with zero
+ *  external fan-out. (Fetching icons straight from the browser rate-limited home.megabyte.space + Google's
+ *  gstatic CDN under the burst → connection resets → console errors.) The proxy ALWAYS returns an image;
+ *  the client monogram is a backstop for a total proxy failure. */
+function AppIcon({ host, title }: { host: string; title: string }): ReactNode {
+  const [failed, setFailed] = useState(false)
+  if (failed || !host.includes('.')) {
+    return (
+      <span className="mbh-card-icon mbh-card-icon--fallback" aria-hidden="true">
+        {(title.trim()[0] ?? '?').toUpperCase()}
+      </span>
+    )
+  }
+  return (
+    <img
+      src={`/api/app-icon?host=${encodeURIComponent(host)}`}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      decoding="async"
+      width={40}
+      height={40}
+      className="mbh-card-icon"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 function SiteCardView(props: Record<string, unknown>): ReactNode {
   const title = String(props.title ?? '')
   const url = String(props.url ?? '#')
@@ -181,9 +211,12 @@ function SiteCardView(props: Record<string, unknown>): ReactNode {
     <a href={url} target="_blank" rel="noopener noreferrer" className="mbh-card group" aria-label={`${title} — open ${host}`}>
       <Card className="mbh-card-inner h-full rounded-2xl border border-kumo-line bg-kumo-base/60 p-5 transition-colors">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="truncate text-base font-semibold text-kumo-default">{title}</h3>
-            <p className="mt-0.5 truncate font-mono text-[11px] uppercase tracking-wider text-kumo-subtle">{host}</p>
+          <div className="flex min-w-0 items-start gap-3">
+            <AppIcon host={host} title={title} />
+            <div className="min-w-0">
+              <h3 className="truncate text-base font-semibold text-kumo-default">{title}</h3>
+              <p className="mt-0.5 truncate font-mono text-[11px] uppercase tracking-wider text-kumo-subtle">{host}</p>
+            </div>
           </div>
           <span className="mbh-card-arrow shrink-0 text-kumo-subtle transition-transform group-hover:text-kumo-brand">
             <ArrowUpRight size={18} weight="bold" />

@@ -1,0 +1,87 @@
+import { Link, type LinkProps, useRouterState } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import { useNativeOsMode } from '../../NativeOsModeContext'
+import { isNativeSidebarPath } from '../../nativeRoutes'
+
+/**
+ * A single nav row in the sidebar. Renders as a TanStack <Link>, whose active state (path only,
+ * ignoring search) styles both the row and its icon. When `collapsed` is true the label is hidden
+ * but kept in the DOM for screen readers / hover-tooltips.
+ */
+export type SidebarItemProps = {
+  icon: ReactNode
+  label: string
+  to: LinkProps['to']
+  params?: LinkProps['params']
+  trailing?: ReactNode
+  collapsed?: boolean
+  /** When true, match this item active when the current path is `to` or below it. */
+  matchPrefix?: boolean
+}
+
+export default function SidebarItem({
+  icon,
+  label,
+  to,
+  params,
+  trailing,
+  collapsed = false,
+  matchPrefix = false,
+}: SidebarItemProps) {
+  // Resolve the active path manually so we can style the icon as well as the row. For parameterized
+  // routes (e.g. "/gatekeepers/$appId"), substitute the params so the resolved path can match.
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  // "Native Cloudflare OS only" mode hides every custom surface we added — check the RAW `to`
+  // template (pre-param-substitution) against the native allow-set. Hooks above run unconditionally;
+  // the conditional return is below them (React rules of hooks).
+  const { nativeOsOnly } = useNativeOsMode()
+  if (nativeOsOnly && !isNativeSidebarPath(typeof to === 'string' ? to : '')) return null
+  let target = typeof to === 'string' ? to : ''
+  if (params) {
+    for (const [key, value] of Object.entries(params as Record<string, string>)) {
+      target = target.replaceAll(`$${key}`, String(value))
+    }
+  }
+  const isActive = matchPrefix
+    ? pathname === target || pathname.startsWith(target + '/')
+    : pathname === target
+
+  // Kept loose: the generated route-tree union is stricter than is convenient for a generic row.
+  const linkProps = { to, params } as unknown as LinkProps
+
+  return (
+    <Link
+      {...linkProps}
+      activeOptions={{ exact: !matchPrefix, includeSearch: false }}
+      title={collapsed ? label : undefined}
+      className={[
+        'group relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] leading-[18px] tracking-[-0.25px] transition-colors',
+        // Active row carries a glowing cyan left-accent rail (Megabyte brand
+        // emphasis) + the cyan icon below — so the current surface reads at a
+        // glance instead of the near-invisible neutral fill alone.
+        isActive
+          ? "bg-kumo-fill font-medium text-kumo-strong before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-kumo-brand before:shadow-[0_0_10px_var(--color-kumo-brand)] before:content-['']"
+          : 'font-normal text-kumo-default hover:bg-kumo-tint',
+      ].join(' ')}
+    >
+      {({ isActive }) => (
+        <>
+          <span
+            className={[
+              'flex h-5 w-5 shrink-0 items-center justify-center transition-colors',
+              isActive ? 'text-kumo-brand' : 'text-kumo-subtle group-hover:text-kumo-default',
+            ].join(' ')}
+          >
+            {icon}
+          </span>
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {trailing && <span className="shrink-0 text-kumo-inactive">{trailing}</span>}
+            </>
+          )}
+        </>
+      )}
+    </Link>
+  )
+}

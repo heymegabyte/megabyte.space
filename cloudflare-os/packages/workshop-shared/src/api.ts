@@ -1,0 +1,8027 @@
+// This file defines the API spoken between the Gadgets Workshop service and the front-end UI.
+//
+// The UI is a good old "fat client" SPA. Why not use SSR? Because:
+// - Users of this UI are likely to have it open often, maybe even all the time. Startup time is
+//   less of a concern than with sites you visit only briefly, and assets are likely to be in cache
+//   in any case.
+// - The Gadgets themselves are sandboxed on the client side in addition to the server side. This
+//   sandboxing requires running code in the browser. It is not plausible to server-side render
+//   a Gadget itself.
+// - By providing a really clean API boundary between client and server, we make it easier to build
+//   alternative clients.
+// - SPA is just easier to think about.
+//
+// The entire API between the client and server is an RPC API, using Cloudflare's JavaScript RPC,
+// which essentially allows natural JavaScript / TypeScript interfaces to be exposed over the
+// network.
+//
+// The RPC interface operates over a WebSocket, which the client starts immediately at startup and
+// keeps open for the entire lifetime of the session, reconnecting if needed.
+//
+// Gadgets run inside a sandboxed iframe which has no ability to talk to the outside world at all,
+// except postMessage() to the parent frame. Through postMessage() exchanges, the Gadget can speak
+// RPC to the Workshop. Among other things, through this interface, the Workshop provides the
+// Gadget a stub pointing to the Gadget's server-side Durable Object interface.
+
+import { RpcCompatible, RpcStub, RpcTarget } from "capnweb";
+import { AccountDescription, ActionKind, ActionDescription, AgentCatalog, AvatarImage, GatekeeperUiFrame, GatekeeperUserSelection, ObservationDescription, ResourceDescription, ResourceConfiguratorFrame, SupportedResource, VendorDescription, HookDescription } from "./gatekeeper.js";
+import type { BytesRef, CodeChange } from "./code-change.js";
+import type { GitOid } from "./gatekeeper.js";
+import type { UiFeatureFlags } from "./feature-flags.js";
+
+export const SERVICE_SALT = new Uint8Array([
+  0xd9, 0x4e, 0x54, 0x1d, 0x29, 0xc1, 0x03, 0x74, 0x73, 0x7e, 0xb3, 0xe3, 0x34, 0x6d, 0x8f, 0x21
+]);
+
+/**
+ * How a connect, reconnect, ensure-resources or sign-in flow starts, as returned by
+ * `AuthenticatedApi.connectAccount()` and its siblings. `url` is the gatekeeper's flow URL, which
+ * the Workshop opens as a disowned popup. `nonce` is a 64-lowercase-hex secret minted for this
+ * flow, which the Workshop writes into that popup's own sessionStorage before navigating it and
+ * nowhere else: sessionStorage is per top-level browsing context and per origin, so it survives the
+ * trip through the gatekeeper and the provider and is readable again once the popup is back on the
+ * Workshop's origin. When the flow finishes, the popup lands on the Workshop's /connect/handoff
+ * page, which presents the ticket from its URL fragment together with the nonce
+ * (`AuthenticatedApi.completeConnectHandoff()` / `PublicApi.confirmLogin()`). A handoff page opened
+ * any other way holds no nonce and redeems nothing. The nonce is single-use and dies with the flow:
+ * a connect's after CONNECT_FLOW_LIFETIME_MS (30 minutes, server-side), a sign-in's with its
+ * `PendingLogin` attempt.
+ */
+export type ConnectFlowStart = { url: string; nonce: string };
+
+/**
+ * A pending gatekeeper sign-in attempt, returned by `PublicApi.startGatekeeperLogin()`. Holding this
+ * stub is the capability to receive the resulting session token; dispose it to abandon the attempt.
+ */
+export interface LoginAttempt extends RpcTarget {
+  /**
+   * The session token (same format as `login()`; store it and pass it to `authenticate()`) once the
+   * sign-in popup has confirmed the attempt's ticket via `PublicApi.confirmLogin()`; null until
+   * then, so the caller polls. Throws with a user-facing message once the attempt has expired, the
+   * gatekeeper reported a failure, or the token was already received. Holding this stub alone never
+   * yields a token: the sign-in URL is a bearer capability, and only the popup this browser opened
+   * holds the nonce that confirms it.
+   */
+  receive(): Promise<string | null>;
+}
+
+/** Public API exposed to the internet. */
+export interface PublicApi extends RpcTarget {
+  /** Confirms that the RPC connection can round-trip without performing application work. */
+  ping(): Promise<void>;
+
+  /**
+   * Returns deployment-level configuration the client needs at boot (auth mode, available sign-in
+   * vendors, whether the Cloudflare limits flow is enabled). Contains no secrets.
+   */
+  getServerConfig(): Promise<ServerConfig>;
+
+  /**
+   * Begin a sign-in via an authentication gatekeeper (e.g. "google", "github", "cloudflare").
+   * Returns the `url` the client opens as a disowned popup, the `nonce` it writes into that popup's
+   * sessionStorage before navigating it (see `ConnectFlowStart`), and an `attempt` stub the client
+   * polls with `receive()` for the session token. When the flow finishes, the popup lands on the
+   * Workshop's own /connect/handoff page, which calls `confirmLogin(ticket, nonce)`. The vendor must
+   * be auth-capable and allowlisted (see ServerConfig.authVendors); throws otherwise.
+   *
+   * Dispose `attempt` to abandon the sign-in (e.g. the user closed the popup). Nothing is cancelled
+   * server-side: the browser just stops polling, and an unreceived token expires on its own.
+   */
+  startGatekeeperLogin(vendorId: string): Promise<{ url: string; nonce: string; attempt: RpcStub<LoginAttempt> }>;
+
+  /**
+   * Confirm a finished sign-in flow. Called by the /connect/handoff page in the sign-in popup, which
+   * has no session: `ticket` is the handoff ticket from the page's URL fragment and `nonce` the one
+   * `startGatekeeperLogin()` returned for the same flow, read from the popup's own sessionStorage.
+   * Marks the attempt's delivered result as confirmed, so that `LoginAttempt.receive()` releases the
+   * token to whoever holds the attempt stub; the popup itself never sees a token. Throws with a
+   * user-facing message when the attempt is unknown, expired, or failed, or the ticket is not the
+   * attempt's.
+   */
+  confirmLogin(ticket: string, nonce: string): Promise<void>;
+
+  /** Authenticates the user using an auth token (typically stored in localStorage). */
+  authenticate(token: string): Promise<AuthenticatedApi>;
+
+  /**
+   * Like authenticate() but the server is expected to be sitting behind Cloudflare Access, and the
+   * client is expected to have already authenticated with Access (before they could load the
+   * application in their browser at all). The credentials from the Cloudflare Access session will
+   * be used to authenticate the user.
+   */
+  authenticateFromCfAccess(): Promise<AuthenticatedApi>;
+
+  /**
+   * Login with username and password.
+   *
+   * Returns a token to store in local storage and pass to `authenticate()` in the future.
+   *
+   * Returns null if login failed (no such user or wrong password).
+   *
+   * `passwordHash` is derived from the user's password as follows:
+   *
+   *     argon2id({
+   *       password,
+   *       salt: SERVICE_SALT + encode(username, 'utf8'),
+   *       parallelism: 1,
+   *       iterations: 3,
+   *       memorySize: 64MiB,
+   *       hashLength: 32,
+   *     });
+   *
+   * Note that the `passwordHash` itself is NOT stored plaintext by the server -- additional
+   * hashing is performed server-side. The overall scheme achieves roughly the same security
+   * guarantees as traditional server-side password hashing, but with the added benefit that the
+   * server never sees the user's password at all, and also the benefit of performing the expensive
+   * hash on the client which tends to have more resources available than a busy server.
+   *
+   * This API may be disabled when the server uses SSO for authentication.
+   */
+  login(username: string, passwordHash: Uint8Array): Promise<string | null>;
+
+  /**
+   * Create a new account. Returns a token to store in local storage and pass to `authenticate()`
+   * in the future.
+   *
+   * Returns null if the username already exists. (Other kinds of errors may throw exceptions.)
+   *
+   * See login() (above) for an explanation of the password hashing algorithm.
+   *
+   * This API may be disabled when the server uses SSO for authentication.
+   */
+  createAccount(username: string, displayName: string, passwordHash: Uint8Array)
+      : Promise<string | null>;
+
+  /**
+   * Fetch blueprint metadata by ID, whose current release says if an update is available. A gadget
+   * following the blueprint has one when that release differs from the release it last took (see
+   * GadgetUpstream). Returns null if the blueprint doesn't exist. No authentication required
+   * (knowing the ID is sufficient, since a blueprint is "just data").
+   */
+  getBlueprint(id: string): Promise<BlueprintPublicInfo | null>;
+
+  /**
+   * Export a blueprint: download it as a `.gadget` archive stream. Another Workshop instance takes
+   * the archive in with AuthenticatedApi.importBlueprint(). It contains only BlueprintMetadata plus
+   * the current blueprint code snapshot, not the full KV record.
+   */
+  downloadBlueprint(id: string): Promise<ReadableStream<Uint8Array>>;
+}
+
+/** Subscription callback for AuthenticatedApi.subscribeConnectedAccounts(). */
+export interface ConnectedAccountsSubscriber {
+  /**
+   * If `credentialsValid` is false, the account's credentials are known to be expired, and the
+   * UI should call reconnectAccount() to fix this if the user tries to select this account.
+   */
+  add(id: number, description: AccountDescription, vendor: VendorDescription,
+      supportedResources: SupportedResource[], credentialsValid: boolean, vendorId: string): void;
+  remove(id: number): void;
+
+  /** Called after add() has been called for all accounts known so far. */
+  ready(): void;
+}
+
+/** A notification delivered to one authenticated user. */
+export type UserNotification = {
+  /** Stable identifier shared by the live and push delivery attempts. */
+  id: string;
+
+  /** Whether the task finished or is paused on a connection or action-approval prompt. */
+  kind: "taskCompleted" | "permissionRequested";
+
+  /** Workspace containing the task. */
+  workspaceId: string;
+
+  /** Chat containing the task. */
+  chatId: number;
+
+  /** Current human-readable chat title. */
+  chatTitle: string;
+};
+
+/** A browser's Web Push subscription: the endpoint its push service issued, and the keys that encrypt pushes to it. */
+export type WebPushSubscription = {
+  /** Push service URL the browser issued for this subscription. */
+  endpoint: string;
+  /** The browser's encryption keys, base64url-encoded as `PushSubscription.toJSON()` returns them. */
+  keys: { p256dh: string; auth: string };
+};
+
+/** How long a workspace's notifications stay muted: until a time, or until the user unmutes it. */
+export type NotificationMute = { until: Date, indefinite?: never } | { indefinite: true, until?: never };
+
+/** Callback used by `AuthenticatedApi.subscribeToNotifications()`. */
+export interface NotificationSubscriber extends RpcTarget {
+  /**
+   * Present a notification to the active user. Resolve only once the user has seen it, or is
+   * already viewing its chat; if no subscriber resolves promptly, the backend falls back to push to
+   * the user's registered devices and browsers.
+   */
+  notify(notification: UserNotification): Promise<void>;
+}
+
+// Unread tracking
+//
+// Every user has their own private read position in each chat; other users never see it. Unread
+// counts include only "visible" messages, meaning chat messages with text or attachments, from a
+// person or the agent. Tool calls, reasoning-only records, slash-command expansions and other
+// internal activity are never counted.
+//
+// Read positions are timeline sequence numbers (the same numbers as `AiChatMessage.sequence`), so
+// a client can pass the sequence of a message it is displaying. Messages written before unread
+// tracking was introduced always count as read.
+//
+// Unread state is tracked only for workspaces the user owns or can build in, not for use-only
+// workspaces. It is stored with the user's account and kept up to date by each workspace as
+// messages arrive. So the unread queries and subscriptions on `AuthenticatedApi` are cheap and
+// never need to open a workspace. Marking a single chat read or unread goes through that
+// workspace's `Overseer` session (`markChatRead()` / `markChatUnread()`), because only the
+// workspace can turn a sequence number into a count of visible messages. See
+// docs/user-unread-state.md for the full design.
+
+/** The current user's read state for one chat. */
+export type ChatReadState = {
+  /** Workspace containing the chat. */
+  workspaceId: string;
+  /** The chat's ID within its workspace. */
+  chatId: number;
+  /** Visible messages the user hasn't read, including in muted chats. Zero means fully read once catch-up completes. */
+  unreadMessageCount: number;
+  /**
+   * Sequence of the last timeline record the user has read, inclusive: any visible messages after
+   * it are unread. -1 means the user hasn't read anything in this chat yet. Use this, for example,
+   * to place a "new messages" divider, once `readStatePending` clears.
+   */
+  readThroughSequence: number;
+  /**
+   * True while initial enrollment catch-up is pending. Preferences and one-off approvals can
+   * create a row before ordinary updates are enrolled. Wait for catch-up before acknowledging
+   * the viewport. Absent after catch-up, an explicit read command, and on older servers.
+   */
+  readStatePending?: true;
+  /**
+   * Whether this chat appears in the unread inbox and contributes badges and completion alerts
+   * for this user. Approval alerts bypass the default-off state, but honor an explicit mute.
+   * Absent on older servers.
+   */
+  notificationsEnabled?: boolean;
+  /**
+   * The user's explicit notification preference. Absent when using the participation default,
+   * or on older servers. A false override suppresses approval alerts as well as completion alerts.
+   */
+  notificationsEnabledOverride?: boolean;
+};
+
+/**
+ * What a chat's most recent visible message looks like, used to display the chat in a list such as
+ * the unread inbox. It's the same for every user, regardless of what they've read.
+ */
+export type ChatTimelineHead = {
+  /** The chat's current title. */
+  chatTitle: string;
+  /** Sequence of the chat's latest visible message, or -1 if the chat has none. */
+  latestSequence: number;
+  /**
+   * Snippet of the latest visible message: its first line of text, cut off at 240 characters
+   * ("Attachment" if the message only has attachments). Empty if the chat has no visible messages.
+   * Absent when the server is older than this field.
+   */
+  latestMessagePreview?: string;
+  /**
+   * When the latest visible message was sent. Absent if the chat has no visible messages, or when
+   * the server is older than this field.
+   */
+  latestActivityAt?: Date;
+};
+
+/**
+ * One row of the user's unread inbox: a chat with notifications enabled and unread messages,
+ * plus what's needed to display it.
+ * Returned by `AuthenticatedApi.getUnreadThreads()`.
+ */
+export interface UnreadThread extends ChatReadState, ChatTimelineHead {}
+
+/** Unread totals excluding muted chats, e.g. for a badge next to a workspace. */
+export type WorkspaceUnreadSummary = {
+  /** The workspace these totals are for. */
+  workspaceId: string;
+  /** Number of unmuted chats in the workspace with at least one unread message. */
+  unreadChatCount: number;
+  /** Total unread messages in the workspace's unmuted chats. */
+  unreadMessageCount: number;
+};
+
+/** Unread badge totals excluding muted chats: overall and per workspace, without per-chat details. */
+export type UserUnreadSummary = {
+  /** Number of unmuted chats with unread messages across all of the user's workspaces. */
+  unreadChatCount: number;
+  /** Total unread messages in unmuted chats across all of the user's workspaces. */
+  unreadMessageCount: number;
+  /**
+   * Totals for each workspace with unread messages in unmuted chats. Workspaces with only muted
+   * unread chats or no unread messages are left out.
+   */
+  workspaces: WorkspaceUnreadSummary[];
+};
+
+/**
+ * Updated unread totals, sent to live subscribers when something changes. To keep updates small,
+ * this has the new overall totals but only the one workspace whose totals changed, not all of them.
+ */
+export type UnreadSummaryUpdate = {
+  /** Number of unmuted chats with unread messages across all of the user's workspaces. */
+  unreadChatCount: number;
+  /** Total unread messages in unmuted chats across all of the user's workspaces. */
+  unreadMessageCount: number;
+  /**
+   * New totals for the workspace that changed; replace your copy of that workspace's totals with
+   * these. Zero counts mean there are no unread messages in unmuted chats; drop the workspace
+   * from your `UserUnreadSummary.workspaces` list.
+   */
+  workspace: WorkspaceUnreadSummary;
+};
+
+/**
+ * Which chats an `AuthenticatedApi.subscribeToUnreadState()` subscription receives per-chat
+ * updates for. Every scope receives the overall and per-workspace totals. The scope only controls
+ * which chat rows are sent:
+ * - `"summary"`: no chats, only totals (e.g. for badges).
+ * - `"unread"`: chats with unread messages and notifications enabled (e.g. for the unread inbox).
+ * - `{workspaceId}`: the chats in one workspace, read or unread (e.g. for that workspace's chat
+ *   list).
+ */
+export type UnreadStateScope = "summary" | "unread" | {
+  /** The workspace whose chats to send. */
+  workspaceId: string;
+};
+
+/** A full snapshot for an unread-state subscription: the totals, plus the chats its scope asks for. */
+export interface UserUnreadState extends UserUnreadSummary {
+  /**
+   * The chats in the subscription's scope (see `UnreadStateScope`): none for `"summary"`, chats
+   * with unread messages for `"unread"`, or one workspace's chats for a workspace scope. Chats in
+   * that workspace that aren't listed have nothing unread.
+   */
+  chats: ChatReadState[];
+}
+
+/** Callback used by `AuthenticatedApi.subscribeToUnreadState()`. */
+export interface UnreadStateSubscriber extends RpcTarget {
+  /**
+   * Replace everything you have with this full snapshot. Called once right after subscribing, and
+   * again after changes that affect many chats at once (such as "mark all read", or losing access
+   * to a workspace).
+   */
+  updated(state: UserUnreadState): Promise<void>;
+  /**
+   * The totals changed because of a chat outside this subscription's scope. Apply the new totals;
+   * no chat rows are affected.
+   */
+  summaryUpdated(summary: UnreadSummaryUpdate): Promise<void>;
+  /**
+   * One chat in this subscription's scope changed. Replace your row for it with `chat`, or remove
+   * the row if `chat` is null (the chat was deleted, or, for the `"unread"` scope, it's now fully
+   * read). `summary` has the updated totals, just like `summaryUpdated()`.
+   */
+  chatUpdated(workspaceId: string, chatId: number, chat: ChatReadState | null,
+    summary: UnreadSummaryUpdate): Promise<void>;
+}
+
+/**
+ * A one-shot, serializable snapshot of one connected gatekeeper account — the display data the
+ * subscription streams (`ConnectedAccountsSubscriber.add`), minus the live RPC stubs. Returned by
+ * `AuthenticatedApi.listConnectedAccounts()` for read-only inventory surfaces (the unified
+ * Connections view) that don't need a live subscription.
+ */
+export type ConnectedAccountSummary = {
+  id: number;
+  vendorId: string;
+  /** Human label: the account's display name, else its unique name (email/username), else vendorId. */
+  label: string;
+  /** False when credentials are known-expired (the UI should prompt a reconnect). */
+  credentialsValid: boolean;
+  /** True for Workshop-auto-provisioned accounts (protected from manual disconnect). */
+  autoProvisioned: boolean;
+};
+
+/**
+ * When listing gatekeeper vendors or connected accounts, you can filter to only vendors/accounts
+ * that support certain features. This type specifies the filter.
+ */
+export type GatekeeperVendorFilter = {
+  /** Filter for vendors that can connect to the given resource. */
+  resourceUrl?: string,
+};
+
+/** Options for subscribing to connected accounts. */
+export type ConnectedAccountsFilter = GatekeeperVendorFilter & {
+  /** Ensure and include auto-provisioned accounts forced by deployment policy. */
+  includeForcedAutoProvisionedAccounts?: boolean;
+};
+
+/**
+ * Identifies a workpiece within a workspace. A workpiece is a numbered thing the user (or agent)
+ * is working on inside the workspace -- currently a gadget or a gatekeeper (connection), with
+ * more types expected later. All workpiece types share one sequential per-workspace ID namespace,
+ * so a bare number unambiguously identifies a workpiece of any type, and derived names (facet
+ * names) can never collide across types.
+ */
+export type WorkpieceId = number;
+
+// Matches an ASCII JavaScript identifier, excluding `$`. Deliberately conservative: binding
+// names are typed by agents and rendered as `env.NAME`, so full Unicode identifier support buys
+// nothing; and while `$` is technically legal in identifiers, it is conventionally reserved for
+// special circumstances like code generators, so agents shouldn't be using it.
+const IDENTIFIER_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+// ECMAScript reserved words (including strict-mode reservations and literals), which are valid
+// per IDENTIFIER_REGEX but cannot follow `.` in all contexts and would confuse both agents and
+// humans as binding names.
+const RESERVED_WORDS = new Set([
+  "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do",
+  "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "import",
+  "in", "instanceof", "new", "null", "return", "super", "switch", "this", "throw", "true", "try",
+  "typeof", "var", "void", "while", "with",
+  // Strict-mode / contextual reservations.
+  "await", "implements", "interface", "let", "package", "private", "protected", "public",
+  "static", "yield",
+]);
+
+/**
+ * Validates a binding name, throwing a descriptive Error if it is unacceptable. This is the one
+ * shared validator applied at every chokepoint that writes a binding name (gadget binding edges,
+ * the workspace default binding list, chat binding maps, spawner env configs, and the agent
+ * tools), wherever the map is keyed.
+ *
+ * A valid name is a JavaScript identifier (see IDENTIFIER_REGEX; reserved words excluded) that is
+ * not a dangerous or confusing property name: anything that exists on `Object.prototype`
+ * (`__proto__`, `constructor`, `hasOwnProperty`, `toString`, etc.) or `prototype` is rejected,
+ * since binding maps are used as plain objects where such names would collide with inherited
+ * members -- or worse, mutate the prototype chain.
+ *
+ * ALL_CAPS_WITH_UNDERSCORES is style guidance only (recommended in tool descriptions and used by
+ * generated names), not enforced here.
+ */
+export function validateBindingName(name: string): void {
+  if (!IDENTIFIER_REGEX.test(name)) {
+    throw new Error(
+        `Invalid binding name "${name}": binding names must be JavaScript identifiers ` +
+        `(letters, digits, and '_', not starting with a digit).`);
+  }
+  if (RESERVED_WORDS.has(name)) {
+    throw new Error(`Invalid binding name "${name}": this is a reserved word in JavaScript.`);
+  }
+  if (name === "prototype" || name in Object.prototype) {
+    throw new Error(
+        `Invalid binding name "${name}": this name collides with a built-in object property.`);
+  }
+}
+
+/**
+ * Throws unless `email` is acceptable as `AiChatAuthorInfo.commitEmail`: `local@domain`, at most
+ * 254 characters, with no whitespace, control characters, or angle brackets. This is not full
+ * address validation; it exists so the value cannot break out of a git `Name <email>` header.
+ */
+export function validateCommitEmail(email: string): void {
+  if (email.length > 254 || !/^[^\p{Cc}\s<>@]+@[^\p{Cc}\s<>@]+$/u.test(email)) {
+    throw new Error(`Invalid commit email: expected an address like name@example.com.`);
+  }
+}
+
+/**
+ * Why a previously-configured observer binding failed verification on this open attempt. Attached to
+ * the ObserverBindingNeed the overseer re-prompts with, so the client can explain what went wrong
+ * instead of dead-ending the open.
+ */
+export type ObserverBindingFailure = {
+  /**
+   * The account that was tried and rejected (a ConnectedAccountRecord id in the opening user's own
+   * User DO). Re-authenticating it in place is usually the fix, so the client should pre-select it
+   * and aim its re-authenticate affordance at it. May no longer exist, if the user disconnected it.
+   */
+  accountId: number;
+  /**
+   * Human-readable explanation for display: either the error the gatekeeper threw when it refused
+   * the account, or a message the overseer authored itself for a cause it can see directly (e.g.
+   * the chosen account is no longer connected). Free text: MUST NOT be parsed or matched on.
+   */
+  reason: string;
+};
+
+/**
+ * Describes one connection a non-owner must verify using one of their own accounts. Passed to
+ * ObserverConfigCallback.configure() when the opening user needs to choose an account; its result
+ * echoes `gatekeeperId` in an ObserverAccountChoice.
+ */
+export type ObserverBindingNeed = {
+  /** The overseer-assigned gatekeeper id (a workpiece id). */
+  gatekeeperId: WorkpieceId;
+  /**
+   * The vendor the user must have a connected account for (e.g. "google"). The frontend filters
+   * the user's connected accounts by this to find candidates.
+   */
+  vendorId: string;
+  /** Human-readable resource title, for display in the configuration modal. */
+  resourceTitle: string;
+  /** Canonical resource URL, if known, for display. */
+  resourceUrl?: string;
+  /** Stable vendor-scoped type ID from the binding; authoritative over URL-based scope selection. */
+  resourceTypeId?: string;
+  /**
+   * Set only when this binding was already configured but its chosen account failed verification on
+   * this attempt (expired credentials, a revoked grant, an upstream outage, or a genuine denial).
+   * Absent for a binding that has simply never been configured. Deliberately carries no
+   * "credentials valid" flag: the client already has that live from subscribeConnectedAccounts, and
+   * a copy on the wire would go stale while the modal is open across an OAuth round trip.
+   */
+  failure?: ObserverBindingFailure;
+};
+
+/**
+ * The opening user's chosen account for a single gatekeeper binding. Returned from
+ * ObserverConfigCallback.configure().
+ */
+export type ObserverAccountChoice = {
+  /** Matches the ObserverBindingNeed.gatekeeperId being satisfied. */
+  gatekeeperId: WorkpieceId;
+  /** An account in the opening user's own User DO (a ConnectedAccountRecord id). */
+  accountId: number;
+};
+
+/**
+ * Provided by the client when opening a workspace, or a gadget within it (see
+ * Overseer.getGadget()). Invoked by the overseer ONLY if the user must choose connected accounts
+ * for one or more gatekeeper bindings before they can observe what they are opening. In the common
+ * case (owner, or an already-configured observer) this is never called and the open resolves
+ * without an extra round trip. The overseer does not resolve the open until this returns. If the
+ * user cannot or will not provide the needed accounts, the callback should reject, and the
+ * overseer denies the open.
+ *
+ * `configure()` may be called a second time within one open, for the subset of bindings that failed
+ * verification (each carrying an ObserverBindingNeed.failure). This lets the user repair a binding --
+ * typically by re-authenticating the account whose credentials expired -- without leaving the flow.
+ * The overseer bounds the number of such re-prompts, so a client that resubmits an account that
+ * keeps failing eventually gets a denial rather than an endless loop.
+ */
+export interface ObserverConfigCallback extends RpcTarget {
+  configure(needs: ObserverBindingNeed[]): Promise<ObserverAccountChoice[]>;
+}
+
+/** Builds the create/read helpers for a family of expected errors carrying stable
+ * machine-readable codes. The per-code messages double as the classification fallback for errors
+ * from older deployments that lost the code in transit, so changing one is a compatibility break. */
+function codedErrorFamily<Code extends string>(messages: Record<Code, string>) {
+  const codes = new Set<unknown>(Object.keys(messages));
+  return {
+    create: (code: Code): Error & { code: Code } =>
+        Object.assign(new Error(messages[code]), { code }),
+    getCode: (error: unknown): Code | undefined => {
+      const candidate = typeof error === "object" && error !== null && "code" in error
+          ? error.code : undefined;
+      return codes.has(candidate) ? candidate as Code : undefined;
+    },
+  };
+}
+
+/** Stable error codes attached to expected failures from `AuthenticatedApi.openWorkspace()`. */
+export const OPEN_WORKSPACE_ERROR_CODES = {
+  workspaceNotFound: "WORKSPACE_NOT_FOUND",
+  workspaceAccessDenied: "WORKSPACE_ACCESS_DENIED",
+  shareLinksDisabled: "SHARE_LINKS_DISABLED",
+} as const;
+
+/** An expected failure code from `AuthenticatedApi.openWorkspace()`. */
+export type OpenWorkspaceErrorCode =
+    typeof OPEN_WORKSPACE_ERROR_CODES[keyof typeof OPEN_WORKSPACE_ERROR_CODES];
+
+const openWorkspaceErrors = codedErrorFamily<OpenWorkspaceErrorCode>({
+  [OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound]: "Workspace not found.",
+  [OPEN_WORKSPACE_ERROR_CODES.workspaceAccessDenied]: "You don't have access to this workspace.",
+  [OPEN_WORKSPACE_ERROR_CODES.shareLinksDisabled]:
+      "Share links are disabled for this workspace because it contains sensitive data. " +
+      "The owner must add each person directly.",
+});
+
+/** Creates an expected `openWorkspace()` error with a machine-readable code. */
+export const createOpenWorkspaceError = openWorkspaceErrors.create;
+
+/** Reads the machine-readable code from an expected `openWorkspace()` error. */
+export const getOpenWorkspaceErrorCode = openWorkspaceErrors.getCode;
+
+/** Stable error codes attached to authentication failures. */
+export const AUTH_ERROR_CODES = {
+  invalidSessionToken: "INVALID_SESSION_TOKEN",
+  notAuthenticatedWithAccess: "NOT_AUTHENTICATED_WITH_ACCESS",
+} as const;
+
+/** An expected authentication failure code. */
+export type AuthErrorCode = typeof AUTH_ERROR_CODES[keyof typeof AUTH_ERROR_CODES];
+
+/** Messages for auth failures thrown without a surviving code; clients match these only as a
+ * classification fallback. */
+export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
+  [AUTH_ERROR_CODES.invalidSessionToken]: "invalid session token",
+  [AUTH_ERROR_CODES.notAuthenticatedWithAccess]: "Not authenticated with Access.",
+};
+
+const authErrors = codedErrorFamily(AUTH_ERROR_MESSAGES);
+
+/** Creates an authentication failure with a machine-readable code. */
+export const createAuthError = authErrors.create;
+
+/** Reads the machine-readable code from an authentication failure. */
+export const getAuthErrorCode = authErrors.getCode;
+
+export const GATEKEEPER_ERROR_CODES = {
+  /** Blocked until a scheduled workspace restart lands (e.g. after adding or binding it); the same
+   * call on the replacement session succeeds. */
+  pendingRestart: "GATEKEEPER_PENDING_RESTART",
+} as const;
+
+const gatekeeperErrors = codedErrorFamily({
+  [GATEKEEPER_ERROR_CODES.pendingRestart]:
+      "The workspace is restarting to apply a connection change. Please retry.",
+});
+
+/** Creates a gatekeeper refusal with a machine-readable code. */
+export const createGatekeeperError = gatekeeperErrors.create;
+
+/** Reads the machine-readable code from a gatekeeper refusal. */
+export const getGatekeeperErrorCode = gatekeeperErrors.getCode;
+
+/** Stable error codes attached to the refusals made while the deployment forbids sharing gadgets
+ * to view only (see ServerConfig.snapshotSharingEnabled). */
+export const SNAPSHOT_SHARING_ERROR_CODES = {
+  disabled: "SNAPSHOT_SHARING_DISABLED",
+} as const;
+
+const snapshotSharingErrors = codedErrorFamily({
+  [SNAPSHOT_SHARING_ERROR_CODES.disabled]:
+      "Sharing gadget snapshots is disabled on this deployment by an administrator.",
+});
+
+/** Creates a refusal made while the deployment forbids sharing gadgets to view only. */
+export const createSnapshotSharingError = snapshotSharingErrors.create;
+
+/** Reads the machine-readable code from a refusal made while the deployment forbids sharing
+ * gadgets to view only. */
+export const getSnapshotSharingErrorCode = snapshotSharingErrors.getCode;
+
+/**
+ * Stable error codes attached to expected refusals of AdminApi.inspectWorkspace() and
+ * AdminApi.inspectUser(), and of AdminWorkspaceView and AdminUserView calls, and of
+ * AdminApi.writeWorkspace().
+ */
+export const ADMIN_ACCESS_ERROR_CODES = {
+  workspaceNotFound: "ADMIN_WORKSPACE_NOT_FOUND",
+  userNotFound: "ADMIN_USER_NOT_FOUND",
+  accessOff: "ADMIN_WORKSPACE_ACCESS_OFF",
+  viewExpired: "ADMIN_VIEW_EXPIRED",
+  notAdmin: "ADMIN_NOT_ADMIN",
+  writesOff: "ADMIN_WORKSPACE_WRITES_OFF",
+} as const;
+
+/** An expected refusal code from ADMIN_ACCESS_ERROR_CODES. */
+export type AdminAccessErrorCode =
+    typeof ADMIN_ACCESS_ERROR_CODES[keyof typeof ADMIN_ACCESS_ERROR_CODES];
+
+const adminAccessErrors = codedErrorFamily<AdminAccessErrorCode>({
+  [ADMIN_ACCESS_ERROR_CODES.workspaceNotFound]: "Workspace not found.",
+  [ADMIN_ACCESS_ERROR_CODES.userNotFound]: "User not found.",
+  [ADMIN_ACCESS_ERROR_CODES.accessOff]:
+      "Admin access to workspaces and users is turned off on this deployment.",
+  [ADMIN_ACCESS_ERROR_CODES.viewExpired]: "This admin view has expired. Inspect again.",
+  [ADMIN_ACCESS_ERROR_CODES.notAdmin]:
+      "Only a deployment admin can inspect a workspace or a user, or change a workspace.",
+  [ADMIN_ACCESS_ERROR_CODES.writesOff]:
+      "Admin writes to workspaces are turned off on this deployment. Only its " +
+      "ADMIN_WORKSPACE_WRITES environment variable can turn them on.",
+});
+
+/** Creates an expected admin-access refusal with a machine-readable code. */
+export const createAdminAccessError = adminAccessErrors.create;
+
+/** Reads the machine-readable code from an expected admin-access refusal. */
+export const getAdminAccessErrorCode = adminAccessErrors.getCode;
+
+/**
+ * The most characters of a display name or a workspace title the deployment directory keeps (see
+ * AuthenticatedApi.searchUsers(), AdminApi.listUsers() and AdminApi.listWorkspaces()): it lists a
+ * longer one as its first MAX_DIRECTORY_TEXT_LENGTH characters, since nothing else bounds either.
+ * Ids are kept whole.
+ */
+export const MAX_DIRECTORY_TEXT_LENGTH = 1000;
+
+/**
+ * One user as listed in the deployment-wide user directory (see `AuthenticatedApi.searchUsers`
+ * and `AdminApi.listUsers`).
+ */
+export type UserDirectoryRecord = {
+  /**
+   * Canonical user identifier: email for Access / sign-in accounts, username
+   * for password accounts.
+   */
+  id: string;
+
+  /** The user's current display name: its first MAX_DIRECTORY_TEXT_LENGTH characters when longer. */
+  name: string;
+};
+
+/** Routing identity and one-use proof posted by the authenticated browser to redeem a transfer. */
+export type DeviceSessionHandoffStart = {
+  /** Durable Object identifier for the staging user; this value is not secret. */
+  userDoId: string;
+  /** Single-use 256-bit secret in lowercase hex; only its hash is stored server-side. */
+  ticket: string;
+};
+
+
+/**
+ * A pending human-in-the-loop decision on the durable APPROVAL BUS — something an agent or automation is
+ * blocked on until a human approves or rejects it (e.g. a Pulse opportunity escalated via "Require
+ * approval"). Stored per-user; the id + createdAt are SERVER-set (the client never supplies them).
+ */
+export interface PendingApproval {
+  id: string;
+  title: string;
+  /** The agent / automation blocked on this decision. */
+  requestedBy: string;
+  kind: "deploy" | "spend" | "send" | "delete" | "publish";
+  risk: "low" | "medium" | "high";
+  detail: string;
+  /** USD, for spend requests. */
+  amount?: number;
+  /** Epoch-ms the request was raised (server clock). */
+  createdAt: number;
+}
+
+/** Client-supplied input to addApproval — validated + bounded server-side before anything is stored. */
+export interface NewApprovalInput {
+  title: string;
+  detail: string;
+  kind: PendingApproval["kind"];
+  risk: PendingApproval["risk"];
+  /** Optional label for who's raising it (defaults to "Agent" server-side). */
+  requestedBy?: string;
+  amount?: number;
+}
+
+/** Top-level API exposed to the user after they have authenticated. */
+export interface AuthenticatedApi extends RpcTarget {
+  /** Get profile info for the user who is logged in. */
+  whoami(): Promise<AiChatAuthorInfo>;
+
+  /**
+   * Stage a two-minute, single-use device-session transfer for a native app. The state is an
+   * opaque 16–512 character URL-safe value and the key is an uncompressed P-256 public key encoded
+   * as unpadded base64url. The encrypted credential remains server-side until the browser POSTs
+   * the returned ticket to `/api/device-session/callback`, which redirects to the fixed, claimed
+   * HTTPS app link. Repeating a live state reissues its ticket and invalidates the previous one.
+   */
+  beginDeviceSessionHandoff(publicKey: string, state: string)
+    : Promise<DeviceSessionHandoffStart>;
+
+  /** Set the user's own display name, seen in chats, etc. */
+  setOwnDisplayName(name: string): Promise<void>;
+
+  /**
+   * Set the email address used on git commits the user authors, or clear it with null to fall
+   * back to one derived from their user ID. Rejects an address `validateCommitEmail` refuses.
+   */
+  setOwnCommitEmail(email: string | null): Promise<void>;
+
+  /**
+   * Find other users of this deployment by a case-insensitive substring of
+   * their display name or id, for inviting collaborators. Excludes the caller
+   * and every user named by `excludeIds`. Returns at most 10 records, earliest
+   * substring match first.
+   *
+   * Rejects a `query` longer than 1000 characters or containing a line break,
+   * and more than 1000 distinct ids to exclude, the caller's own included.
+   *
+   * Returns no records while the admin has user search turned off
+   * (`ServerConfig.userSearchEnabled`); inviting by exact username/email via
+   * `Overseer.addCollaborator()` still works then.
+   */
+  searchUsers(query: string, excludeIds: string[]): Promise<UserDirectoryRecord[]>;
+
+  /**
+   * Change the user's password, if using password-based authentication.
+   *
+   * See `PublicApi.login()` for an explanation of the hashing algorithm.
+   */
+  changePassword(oldHash: Uint8Array, newHash: Uint8Array): Promise<void>;
+
+  /**
+   * Whether this account has a password set. False for accounts created via an OAuth provider, in
+   * which case the change-password UI should be hidden.
+   */
+  hasPasswordLogin(): Promise<boolean>;
+
+  /**
+   * Register one of the user's devices for push: an older native app's one-time central device
+   * registration, or this browser's Web Push subscription. Each registered device gets push; a
+   * device that registers again replaces its own subscription. The deployment never receives an
+   * APNs device token or Cloudflare account token. A browser's subscription passes through it to
+   * the central notification service under this user's opaque installation-local identity; the
+   * service delivers to an endpoint only for its most recent registration.
+   */
+  registerNotificationDevice(registration: string | WebPushSubscription): Promise<void>;
+
+  /**
+   * Claim a new native registration using this user's CFOS authorization, not legacy OAuth.
+   * This is separate from `registerNotificationDevice()` because legacy and authorized native
+   * registrations have the same opaque string shape; only the native protocol version identifies
+   * which central exchange is valid.
+   */
+  registerAuthorizedNotificationDevice(deviceRegistrationId: string): Promise<void>;
+
+  /**
+   * Authorize native push enrollment as this CFOS user. The single-use central grant is bound to
+   * this installation and user; it carries no provider token or Dashboard credential.
+   */
+  authorizeNotificationDevice(): Promise<string>;
+
+  /**
+   * Subscribe to live notifications while able to present them. Dispose the returned handle
+   * while hidden or on logout so unavailable clients do not delay push. A client that becomes
+   * unable to present an event must reject `notify()`. Receipt does not mark its chat read.
+   */
+  subscribeToNotifications(
+      subscriber: RpcStub<NotificationSubscriber>): Promise<RpcStub<{}>>;
+
+  /**
+   * List the chats with notifications enabled and unread messages across the user's workspaces,
+   * most recently active first: the unread inbox. Each row includes the chat's title and a preview of its latest message,
+   * so the inbox can be shown without opening any workspace. See "Unread tracking" above
+   * `ChatReadState`.
+   */
+  getUnreadThreads(): Promise<UnreadThread[]>;
+
+  /**
+   * Get the user's read state for the chats in one workspace, to combine with that workspace's own
+   * chat list (e.g. to highlight unread chats). Chats that aren't returned have nothing unread.
+   */
+  getWorkspaceUnreadState(workspaceId: string): Promise<ChatReadState[]>;
+
+  /** Get the user's unread totals, overall and per workspace, for badges. */
+  getUnreadSummary(): Promise<UserUnreadSummary>;
+
+  /**
+   * Subscribe to live unread-state changes. `scope` picks which chats to get per-chat updates for
+   * (see `UnreadStateScope`). Totals are always included. Use the narrowest scope the current view
+   * needs: `"summary"` for badges, `"unread"` for the inbox, or a workspace ID for that workspace's
+   * chat list.
+   *
+   * The subscriber first gets a full snapshot through `updated()`, then incremental changes. Dispose
+   * of the returned stub to unsubscribe, e.g. when the view is hidden or its scope changes. If the
+   * connection drops, subscribe again to get a fresh snapshot.
+   *
+   * Subscribing is read-only: it never marks messages read or dismisses notifications.
+   */
+  subscribeToUnreadState(scope: UnreadStateScope, subscriber: RpcStub<UnreadStateSubscriber>): Promise<RpcStub<{}>>;
+
+  /**
+   * Mark every chat in a workspace read, up to the latest messages the user's unread state has
+   * received from it. Doesn't open the workspace, so a message that is still on its way from the
+   * workspace at that moment stays unread, as do messages that arrive later. To mark a single chat
+   * read, use `Overseer.markChatRead()`.
+   */
+  markWorkspaceRead(workspaceId: string): Promise<void>;
+
+  /** Mark every chat in all of the user's workspaces read. Works like `markWorkspaceRead()`. */
+  markAllRead(): Promise<void>;
+
+  /**
+   * Mute a workspace in the user's list, so its finished tasks notify no tab or device, or unmute
+   * it with null. Permission requests still come through.
+   */
+  setWorkspaceNotificationMute(workspaceId: string, mute: NotificationMute | null): Promise<void>;
+
+  /**
+   * List the user's configured AI models of one kind, by default the language models, which can
+   * chat.
+   *
+   * Note that the list returned here could be different from a particular gadget's Overseer,
+   * especially if the gadget is owned by someone else.
+   */
+  listModels(kind?: ModelKind): Promise<AiChatAuthorInfo[]>;
+
+  /**
+   * Adds a new model to the user's configured set. The ID must not name a model the user already
+   * added; use `updateModel()` to replace one.
+   *
+   * `copySecretsFrom` names a hand-added model (see `getModelConfig()`) whose stored secrets fill
+   * in the `null` secrets of `config`, which is how a model is cloned without the client ever
+   * holding the secrets. The rules of `updateModel()` for keeping a secret apply to copying one.
+   * Without it, `config` must contain no `null` secrets. With it, `profile.id` must also not name
+   * a model provided by the deployment's AI Gateway configuration.
+   *
+   * Throws on a deployment whose users may not add their own models (see
+   * `AiGatewayInfo.userModelsEnabled`), as `updateModel()` does.
+   */
+  addModel(profile: AiChatAuthorInfo, config: RedactedAiModelConfig,
+           copySecretsFrom?: string): Promise<void>;
+
+  /**
+   * Gets the profile and configuration of a model the user added by hand, i.e. not one provided
+   * by the deployment's AI Gateway configuration, with its secrets withheld.
+   */
+  getModelConfig(id: string): Promise<{profile: AiChatAuthorInfo, config: RedactedAiModelConfig}>;
+
+  /**
+   * Replaces the configuration of a model the user added by hand. `profile.id` names the model,
+   * and `config.provider` and `config.model` must match the stored values.
+   *
+   * A `null` secret keeps the stored value; for a header, that of the stored header with exactly
+   * the same name. Secrets may be kept only while `config.provider` and `config.apiUrl` are
+   * unchanged, since otherwise the client could direct the stored secrets to a server it controls.
+   * Passing back what `getModelConfig()` returned therefore changes nothing.
+   */
+  updateModel(profile: AiChatAuthorInfo, config: RedactedAiModelConfig): Promise<void>;
+
+  /** Deletes a configured model. */
+  deleteModel(id: string): Promise<void>;
+
+  /**
+   * Set the model to use for simple quick tasks, like generating chat titles. Set null to
+   * disable quick model use (e.g. chats will be titled "New Chat"); in AI Gateway mode, null and
+   * a model that no longer resolves leave quick tasks to the deployment's own quick model.
+   * Throws for a model on a deployment that applies Cloudflare usage limits, whose quick tasks
+   * always run on its own quick model, since they count against no limit.
+   */
+  setQuickModel(id: string | null): Promise<void>;
+
+  /** Get the quick model setting: null when unset or when the model no longer resolves. */
+  getQuickModel(): Promise<null | string>;
+
+  /**
+   * Get AI configuration info, including whether AI Gateway mode is active and which providers
+   * are available. The frontend uses this to adjust the model management UI.
+   */
+  getAiConfig(): Promise<AiGatewayInfo>;
+
+  /** Resolve UI feature flags for the authenticated user. */
+  getUiFeatureFlags(): Promise<UiFeatureFlags>;
+
+  /**
+   * Get the user's preferred model, chosen during onboarding. Returns null if the user has not
+   * set a preference (or explicitly chose "No agent"). The preference may name a model that is
+   * no longer offered (see setPreferredModel).
+   */
+  getPreferredModel(): Promise<string | null>;
+
+  /**
+   * Set the user's preferred model: any model ID that resolves, including one hidden from
+   * pickers, or null to clear the saved preference.
+   */
+  setPreferredModel(id: string | null): Promise<void>;
+
+  /**
+   * Get the ids of Pulse opportunities the user has dismissed. Dismissals persist per-user
+   * server-side (not localStorage) so they sync across devices and survive a browser-storage clear.
+   */
+  getDismissedOpportunities(): Promise<string[]>;
+
+  /** Dismiss a Pulse opportunity by id. Idempotent — dismissing an already-dismissed id is a no-op. */
+  dismissOpportunity(id: string): Promise<void>;
+
+  /** Restore (un-dismiss) a previously dismissed Pulse opportunity by id. */
+  restoreOpportunity(id: string): Promise<void>;
+
+  /**
+   * Get the user's active opportunity snoozes as a map of opportunity id → epoch-ms until which it
+   * stays hidden. Expired snoozes are pruned server-side, so every entry returned is still active.
+   */
+  getSnoozedOpportunities(): Promise<Record<string, number>>;
+
+  /** Snooze a Pulse opportunity for `durationMs` from now (the server computes the until-time). */
+  snoozeOpportunity(id: string, durationMs: number): Promise<void>;
+
+  /** Un-snooze a previously snoozed Pulse opportunity by id (clears its snooze). */
+  unsnoozeOpportunity(id: string): Promise<void>;
+
+  /**
+   * The durable APPROVAL BUS — the pending human-in-the-loop decisions an agent or automation is blocked
+   * on. Per-user + durable: list feeds the /approvals live queue, add raises one, decide removes a
+   * resolved request (the decision is terminal — the queue holds only what's still awaiting a human).
+   */
+  listApprovals(): Promise<PendingApproval[]>;
+
+  /**
+   * Raise a pending approval (e.g. a Pulse opportunity escalated via "Require approval"). Client input is
+   * VALIDATED + BOUNDED server-side (field lengths, kind/risk enum, amount) and the id + createdAt are
+   * server-set. Returns the stored item, or null if the input was invalid (empty title / bad enum).
+   */
+  addApproval(input: NewApprovalInput): Promise<PendingApproval | null>;
+
+  /** Resolve a pending approval by id, removing it from the queue. Idempotent; false for an unknown id. */
+  decideApproval(id: string, decision: "approved" | "rejected"): Promise<boolean>;
+
+  /**
+   * List the user's connected gatekeeper accounts as serializable summaries (no live stubs) — for
+   * read-only inventory surfaces (the unified Connections view) AND Pulse (which derives both the
+   * count and the expired-credential count from it). Ordered most-recently-added last.
+   */
+  listConnectedAccounts(): Promise<ConnectedAccountSummary[]>;
+
+  /** Returns true if the user has completed the onboarding wizard. */
+  isOnboardingCompleted(): Promise<boolean>;
+
+  /** Mark the onboarding wizard as completed. */
+  completeOnboarding(): Promise<void>;
+
+  // --- Optional Cloudflare limits / top-up flow (only meaningful when enabled server-side) ---
+
+  /** Get the user's current free-tier usage and connected-account balance. */
+  getCloudflareUsage(): Promise<CloudflareUsageInfo>;
+
+  /**
+   * List the Cloudflare accounts the connected grant can access. Used to prompt account selection
+   * when the user has more than one. Returns an empty array if not connected. Connecting Cloudflare
+   * is done via the Cloudflare gatekeeper (connectAccount("cloudflare")) or by signing in with it.
+   */
+  listCloudflareAccounts(): Promise<CloudflareAccountOption[]>;
+
+  /**
+   * Select which Cloudflare account to bill. Persists the choice. Throws if the account isn't
+   * accessible.
+   */
+  selectCloudflareAccount(accountId: string): Promise<void>;
+
+  /**
+   * Upload a user avatar image. The data should be a compressed image (JPEG/PNG), ideally under
+   * 50 KB. Pass null to remove the avatar.
+   */
+  setAvatar(data: Uint8Array | null): Promise<void>;
+
+  /**
+   * Fetch a user's avatar image by user ID. Returns null if no avatar has been set.
+   * Accepts any user ID so that other users' avatars can be displayed (e.g. in chat).
+   */
+  getAvatar(userId: string): Promise<Uint8Array | null>;
+
+  /**
+   * Open an existing workspace, or join one shared with you by redeeming its share link's key.
+   *
+   * If `shareKey` is provided, the server redeems it before opening, adding the caller as a
+   * collaborator. If the key is invalid or expired, the call throws an exception. If the workspace
+   * has `ownerInvitesOnly` set (see `WorkspaceMetadata`), a caller the owner has not added directly
+   * is refused with a `shareLinksDisabled` coded exception. This design
+   * allows share-key redemption and workspace opening in a single round trip, and further calls
+   * can be pipelined on the returned Overseer.
+   *
+   * To allow for pipelining, this throws an exception if the workspace doesn't exist. Expected
+   * missing and authorization failures carry a code from `OPEN_WORKSPACE_ERROR_CODES`.
+   *
+   * `configureObservers` is invoked only when the opening user is a non-owner "build" collaborator
+   * who must choose connected accounts for one or more gatekeeper bindings before they can observe
+   * the workspace (see ObserverConfigCallback). It is never called for the owner or an
+   * already-configured observer, so the common-case open is still a single pipelined round trip.
+   * Collaborators with access to individual gadgets are verified when they get each gadget instead
+   * (see Overseer.getGadget()).
+   */
+  openWorkspace(id: string, shareKey?: string,
+      configureObservers?: RpcStub<ObserverConfigCallback>): Promise<RpcStub<Overseer>>;
+
+  /**
+   * Create a new workspace. It will start out titled "Untitled Workspace".
+   *
+   * Note: A workspace is considered "provisional" until it has some sort of activity, such as a
+   *   chat message or code edit. Provisional workspaces do not appear on the home page
+   *   (listWorkspaces() leaves them out). They are garbage, meant to be deleted after a while,
+   *   though nothing deletes them yet. Note in particular that calling new*Gatekeeper() will
+   *   not clear the provisional bit (as long as the gatekeeper isn't bound into a gadget), so
+   *   provisional workspaces are useful to allow the user to write an initial chat message without
+   *   explicitly creating a new workspace.
+   *
+   * A client that does not keep the returned Overseer, such as a one-shot command, reads the
+   * workspace's id with Overseer.getMetadata() before letting it go, and later opens the workspace
+   * with openWorkspace().
+   *
+   * @reportsId workspace getMetadata().id
+   */
+  newWorkspace(): Promise<RpcStub<Overseer>>;
+
+  /**
+   * List metadata about all the user's workspaces, which hold their gadgets. Used to display the
+   * front-page listing.
+   *
+   * Provisional workspaces are hidden.
+   *
+   * TODO: Pagination, sort options.
+   */
+  listWorkspaces(): Promise<WorkspaceMetadataWithTimestamps[]>;
+
+  /** Pin or unpin this workspace in the user's list. */
+  setWorkspacePinned(workspaceId: string, pinned: boolean): Promise<void>;
+
+  /**
+   * List the outputs of all the user's workspaces. Used to display the Outputs page, which lets
+   * the user find things they made without remembering which workspace they made them in.
+   *
+   * Served from an index in the user's own account which each workspace pushes to; a workspace
+   * shared with the user contributes its outputs from the first time the user opens it (matching
+   * when it appears in listWorkspaces()), and stops updating them if their access is revoked.
+   * Provisional workspaces (still awaiting acceptance of a chat's changes) are never included.
+   *
+   * TODO: Pagination, sort options.
+   */
+  listOutputs(): Promise<ListOutputsResult>;
+
+  /**
+   * The deployment's standard output formats, the built-in blueprints this instance ships with and
+   * any others an admin promotes, for a "New Document / New Slides / ..." menu, in the order to
+   * offer them.
+   * Empty when the deployment promotes none.
+   *
+   * These are ordinary blueprints an admin has promoted. Each blueprint bundled with the
+   * deployment is promoted once, when it is first installed, and an admin may turn it off.
+   */
+  listOutputFormats(): Promise<OutputFormatOffer[]>;
+
+  /**
+   * Connectors you can connect: third-party services and MCP (Model Context Protocol) servers.
+   * The services are ones such as GitHub or Slack, and the list is those this account can add.
+   *
+   * connectAccount() connects one, giving a connected account, and Overseer.newGatekeeper() then
+   * makes one of that account's resources (a GitHub repository, an MCP server's endpoint) a
+   * gatekeeper in a workspace; that is also how a workspace answers an agent's connection request
+   * (see Overseer.acceptConnectionRequest()). Ambient gatekeepers need no connecting: see
+   * listAddableGatekeepers().
+   */
+  listGatekeeperVendors(filter?: GatekeeperVendorFilter): Promise<GatekeeperVendorInfo[]>;
+
+  /**
+   * Connect this account to an account on a connector: a third-party service or MCP server. Returns
+   * the URL which the Workshop opens as a disowned popup to complete the authorization, plus the
+   * flow's nonce (see `ConnectFlowStart`). When the flow finishes, the popup lands on the
+   * Workshop's own /connect/handoff page, which redeems the handoff with completeConnectHandoff()
+   * over its own session; only then is the account added to the list, which can be observed through
+   * subscribeConnectedAccounts().
+   *
+   * Only the Workshop client that started the flow can complete it. The ticket arrives only in
+   * the URL fragment of the /connect/handoff page the flow ends on, and that page redeems it only
+   * with the nonce the Workshop stored in its popup (the native apps instead pass the ticket back
+   * to the WebView that kept the nonce). The URL opened any other way, such as in a plain browser
+   * tab, ends on a handoff page that redeems nothing, so a caller holding the nonce still never
+   * sees the ticket (see docs/connect-handoff.md). A vendor that provisions its own account
+   * (`description.autoProvisionsAccount`) needs no flow: see provisionAmbientAccount().
+   *
+   * `resourceTypeIds`, if given, limits the connection to the authorization needed for those
+   * grantable resource types (those with `grantable`; see `SupportedResource`). If omitted,
+   * authorization for all of the vendor's resource types is requested. An empty array is meaningful
+   * and distinct from omitting it: it requests no resource authorization at all, which is how a
+   * caller connects an account for a non-resource purpose (e.g. billing) without asking the user to
+   * grant data access it will never use.
+   */
+  connectAccount(vendorId: string, resourceTypeIds?: string[]): Promise<ConnectFlowStart>;
+
+  /**
+   * Redeem a finished connect flow's handoff. Called by the Workshop's own /connect/handoff page
+   * running in the popup, over the popup's session, which is the initiating user's (the SPA
+   * authenticates as any Workshop tab does: from the shared localStorage token, or from the
+   * Cloudflare Access identity in an Access deployment). `ticket` is the handoff ticket from the
+   * page's URL fragment; `nonce` must be the one connectAccount() / reconnectAccount() /
+   * ensureAccountResources() returned for the flow that produced the ticket, read from the popup's
+   * own sessionStorage. Both are single-use. Activates the pending connect / reconnect /
+   * ensure-resources grant, after which the account (or its restored credentials) appears via
+   * subscribeConnectedAccounts(). Throws with a user-facing message if the ticket or nonce is
+   * unknown to this user, already used, or expired, or they belong to different flows.
+   */
+  completeConnectHandoff(ticket: string, nonce: string): Promise<void>;
+
+  /**
+   * Ensure the authorization for the listed grantable resource types (by stable vendor-scoped ID) is granted
+   * on a connected account, expanding if needed. Returns a flow to open as a disowned popup, which
+   * only the Workshop client that started it can complete (as for connectAccount()), to authorize
+   * them, or null if nothing was needed. Completion is redeemed via completeConnectHandoff(); the
+   * updated grant is then observable via subscribeConnectedAccounts().
+   * Returning null also re-reads the account's description, so a list of granted resource types
+   * that was out of date is corrected and observable the same way.
+   */
+  ensureAccountResources(accountId: number, resourceTypeIds: string[]): Promise<ConnectFlowStart | null>;
+
+  /**
+   * List the auto-provisioning ("ambient") gatekeepers the user can opt into right now. They are
+   * those set to 'optional' by the admin that the user hasn't added yet, such as Skills
+   * (`context`), Scheduled Tasks (`scheduler`) or Web Search (`websearch`). Rendered as an
+   * "Available" section on the Connectors page. ('enabled' ones are already provisioned; 'disabled'
+   * ones aren't offered.) Returns the same shape as listGatekeeperVendors (with no resources) so
+   * the connect UI handles both identically, routing on `description.autoProvisionsAccount`.
+   */
+  listAddableGatekeepers(): Promise<GatekeeperVendorInfo[]>;
+
+  /**
+   * Opt into an ambient gatekeeper, such as Skills (Context collections), minting its account.
+   * Ambient ones include Skills (`context`), Scheduled Tasks (`scheduler`) and Web Search
+   * (`websearch`), and the account is this user's connected account, minted with no OAuth flow.
+   * The new account appears via subscribeConnectedAccounts(); if the user already has one, the
+   * call does nothing. Throws for an unknown vendor, one whose mode is 'disabled', or one that
+   * isn't ambient.
+   */
+  provisionAmbientAccount(vendorId: string): Promise<void>;
+
+  /**
+   * Subscribe to the list of third-party accounts connected to the user's account.
+   *
+   * Dispose the returned stub to cancel the subscription.
+   *
+   * This is subscription-based because the flow to connect a new account completes in a separate
+   * window. When it completes, we want the list of accounts in the Workshop UI to update
+   * immediately, to give the user feedback that the account is now connected.
+   */
+  subscribeConnectedAccounts(
+      subscriber: RpcStub<ConnectedAccountsSubscriber>, filter?: ConnectedAccountsFilter)
+      : Promise<RpcStub<{}>>;
+
+  /** Remove a connected account, revoking the token. */
+  disconnectAccount(accountId: number): Promise<void>;
+
+  /**
+   * Get the UI used to choose a specific resource from a connected account.
+   *
+   * `accountId` is the user's connected account that provides this resource.
+   * `resourceTypeId` is the stable vendor-scoped ID of the supported resource.
+   *
+   * Once the user has chosen in the frame, the Workshop asks its iframe for the resource URL
+   * (ResourceConfiguratorIframe.collectResourceUrl()) and passes it to Overseer.newGatekeeper().
+   * A caller without the iframe makes that URL itself, matching the type's current `urlPattern`, the
+   * frame's `ui` helping only to look up what fills it.
+   */
+  startResourceConfigurator(
+    accountId: number,
+    resourceTypeId: string,
+  ): Promise<ResourceConfiguratorFrame>;
+
+  /**
+   * Get the UI in which the approver of a creation of the type `resourceTypeId` configures it
+   * in their connected account `accountId` (see SupportedResource.creationConfigurator). The
+   * frame's collectResourceUrl() gives CreationApproval.configuration, or with `purpose` "save"
+   * (omitted means "create") the `destination` of saveFile().
+   */
+  startCreationConfigurator(accountId: number, resourceTypeId: string, purpose?: "create" | "save")
+      : Promise<GatekeeperUiFrame>;
+
+  /**
+   * Save `file` as a resource of the type `resourceTypeId` in the user's connected account
+   * `accountId` (see GatekeeperUser.saveFile(), which defines the other parameters). Pass the
+   * promise GadgetClient.export() returns as `file`, so the export goes straight to the
+   * gatekeeper instead of through the client.
+   */
+  saveFile(accountId: number, resourceTypeId: string, destination: string, name: string,
+      contentType: string, file: ReadableStream<Uint8Array>): Promise<{ url: string }>;
+
+  /**
+   * Remove a shared workspace from the user's home page listing. Does NOT revoke the user's
+   * access -- if they open the workspace again (e.g., via link), it reappears on their home page.
+   */
+  dismissSharedWorkspace(workspaceId: string): Promise<void>;
+
+  /**
+   * List all blueprints created by the current user (from User DO). Useful for an audit
+   * view in Settings.
+   */
+  listOwnBlueprints(): Promise<BlueprintUserSummary[]>;
+
+  /** Return a blueprint created by the current user, or null if it is not owned by this user. */
+  getOwnBlueprint(blueprintId: string): Promise<BlueprintUserSummary | null>;
+
+  /**
+   * List the blueprints currently in the user's library. This includes uploaded `.gadget`
+   * archives (stored locally) and blueprints saved by reference from other publishers.
+   */
+  listLibraryBlueprints(): Promise<BlueprintLibrarySummary[]>;
+
+  /**
+   * Pin a blueprint for quick reuse on the home page. Pinning a public blueprint that isn't
+   * already yours or in your library saves it to your library first.
+   */
+  setBlueprintPinned(blueprintId: string, pinned: boolean): Promise<void>;
+
+  /** Returns whether the blueprint is pinned by the current user. */
+  isBlueprintPinned(blueprintId: string): Promise<boolean>;
+
+  /**
+   * List the deployment-wide featured blueprints. This is served from a KV snapshot rather
+   * than directly from the AdminSettings durable object.
+   */
+  listFeaturedBlueprints(): Promise<BlueprintPublicInfo[]>;
+
+  /**
+   * Add a blueprint to the user's library by reference, caching the current public metadata
+   * snapshot for list rendering.
+   */
+  addBlueprintToLibrary(blueprintId: string): Promise<void>;
+
+  /**
+   * Remove a blueprint from the user's library. If the library entry was uploaded by the
+   * current user, this also deletes the backing blueprint content from storage.
+   */
+  removeBlueprintFromLibrary(blueprintId: string): Promise<void>;
+
+  /**
+   * Returns info about whether the blueprint is in the user's library.
+   * Returns null if not in library, or { uploaded } if it is.
+   */
+  isBlueprintInLibrary(blueprintId: string): Promise<{ uploaded: boolean } | null>;
+
+  /**
+   * Create a new workspace from a blueprint. Reads the blueprint from KV, downloads code from
+   * R2, creates a new Overseer DO, initializes it with the blueprint's code, and creates
+   * gatekeepers from the provided binding assignments.
+   *
+   * Every required binding in the blueprint must have a corresponding entry in `bindings`,
+   * keyed by binding name. Throws if any are missing or if accountId/modelId are invalid.
+   *
+   * The returned Overseer can be used immediately (pipelining-friendly).
+   *
+   * @reportsId workspace getMetadata().id
+   */
+  newWorkspaceFromBlueprint(
+    blueprintId: string,
+    bindings: Record<string, BlueprintBindingAssignment>
+  ): Promise<RpcStub<Overseer>>;
+
+  /**
+   * Delete a blueprint that the user owns. Works even if the source gadget has been deleted
+   * (operates on User DO + KV directly).
+   */
+  deleteOrphanedBlueprint(blueprintId: string): Promise<void>;
+
+  /**
+   * Import a `.gadget` archive from another Workshop instance. The imported blueprint is stored
+   * as a local blueprint owned by the current user.
+   */
+  importBlueprint(archive: ReadableStream<Uint8Array>): Promise<string>;
+
+  /**
+   * Re-authenticate a connected account whose credentials have expired (or may be about to
+   * expire). Returns a flow to open as a disowned popup, which only the Workshop client that
+   * started it can complete (as for connectAccount()). Once the OAuth flow completes and the
+   * popup's /connect/handoff page redeems the handoff via completeConnectHandoff(), the account is
+   * updated and subscribers are notified with credentialsValid: true.
+   */
+  reconnectAccount(accountId: number): Promise<ConnectFlowStart>;
+
+  // --- Gatekeeper management apps ---
+
+  /**
+   * List the gatekeepers that expose a full-page management UI (VendorDescription.providesUi) and are
+   * available to this user. The Workshop renders a nav entry + page per entry. Independent of whether
+   * the gatekeeper is a singleton.
+   */
+  listGatekeeperApps(): Promise<GatekeeperAppInfo[]>;
+
+  /**
+   * Get the app of gatekeeper `id`, such as Skills, for creating Skills/Context collections.
+   * A UI-providing gatekeeper has one: Skills (`context`) has a `ui` that creates and manages
+   * Skills/Context collections, and Scheduled Tasks (`scheduler`) one that lists schedules. The app
+   * is the gatekeeper's frame (self-contained iframe HTML + its `ui` capability), or null if the
+   * user has no such gatekeeper. An ambient one the deployment only offers is null until the user
+   * opts in with provisionAmbientAccount(). The Workshop hosts the HTML in a sandboxed iframe and
+   * exposes `ui` to it over a MessagePort RPC session. The `ui`'s interface is the gatekeeper's own:
+   * `ContextApi` in gatekeeper-context's `context-types.ts`, `ScheduleManagementApi` in
+   * gatekeeper-scheduler's `management-types.ts`.
+   *
+   * @appApi ui id
+   * @nullWhen the user has no gatekeeper of that id with an app, as listGatekeeperApps() lists
+   *   them; for an ambient one the deployment only offers, provisionAmbientAccount() with that id
+   *   adds it
+   */
+  getGatekeeperApp(id: string): Promise<GatekeeperUiFrame | null>;
+
+  /**
+   * Mint a single-use ticket for a user selected on behalf of a gatekeeper app,
+   * redeemable through that gatekeeper app's exchange capability (see
+   * GatekeeperUserSelectionExchangeImpl). Returns null if the selected user is
+   * this user or does not exist.
+   */
+  createGatekeeperUserSelection(
+      vendorId: string, selectedUserId: string,
+  ): Promise<GatekeeperUserSelection | null>;
+
+  // --- Deployment admin ---
+
+  /**
+   * Whether the current user is a deployment admin. Used by the client to decide whether to show
+   * the admin UI.
+   */
+  amIAdmin(): Promise<boolean>;
+
+  /**
+   * Returns a capability for managing and investigating the deployment as an admin, or null when
+   * the caller is not one. The access check happens here, once, for every AdminApi method but
+   * inspection: AdminApi.inspectWorkspace(), AdminApi.inspectUser() and each call on the view
+   * either mints check again (see AdminWorkspaceView and AdminUserView). Every audit record the
+   * capability makes is labelled with an AdminVia derived from the client's User-Agent.
+   * (Authentication config — sign-in providers, password login — is intentionally not managed
+   * here; it stays env-var driven.)
+   *
+   * @nullWhen the caller is not a deployment admin; amIAdmin() says whether it is
+   */
+  getAdminApi(): Promise<RpcStub<AdminApi> | null>;
+
+  // TODO:
+  // - Edit permissions on a connected account.
+}
+
+/** Describes a gatekeeper's management app, for the Workshop nav + page. */
+export type GatekeeperAppInfo = {
+  /**
+   * The vendor id (the GATEKEEPER_<ID> binding suffix, lowercased), used as the URL slug at
+   * /gatekeepers/$id. This is the vendor, not a specific account: it assumes one management-UI
+   * account per vendor per user, which holds for today's auto-provisioned singletons.
+   */
+  id: string;
+  /** Title for the nav entry / page header. */
+  title: string;
+  /** Optional icon. */
+  icon?: AvatarImage;
+};
+
+// ---------------------------------------------------------------------------
+// Context Library — pluggable separate worker (packages/gatekeeper-context)
+// ---------------------------------------------------------------------------
+//
+// The Context Library lives in its own Worker, bound as the auto-provisioned gatekeeper
+// GATEKEEPER_CONTEXT. Core implements none of its logic and owns none of its types (those live in
+// the gatekeeper package): the account mints a management capability (the iframe app's `ui`, treated
+// opaquely here) and a read session (the agent read-path, auto-provided as an unnamed capsule).
+
+/** Maximum length (characters) of the admin announcement / banner text. */
+export const MAX_ANNOUNCEMENT_LENGTH = 2000;
+
+/**
+ * Accent colors available for the full-width announcement banner. Soft status tints plus the brand
+ * color, so a banner need not look like an alert.
+ */
+export type BannerColor = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'brand';
+
+export const BANNER_COLORS: BannerColor[] =
+    ['neutral', 'info', 'success', 'warning', 'danger', 'brand'];
+
+export const DEFAULT_BANNER_COLOR: BannerColor = 'info';
+
+export function isBannerColor(value: unknown): value is BannerColor {
+  return typeof value === 'string' && (BANNER_COLORS as string[]).includes(value);
+}
+
+/** The deployment-wide full-width banner configuration. */
+export type BannerConfig = {
+  /** Banner text (Markdown supported). Empty string hides the banner. */
+  text: string;
+  /** Accent color. */
+  color: BannerColor;
+};
+
+/**
+ * Whether `value` is a valid 3- or 6-digit hex color (e.g. "#abc" or "#aabbcc"). Used to validate
+ * the admin accent color before it's interpolated into CSS, preventing CSS injection.
+ */
+export function isHexColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value);
+}
+
+/** A single gatekeeper resource type in the admin resource-config UI. */
+export type AdminResource = {
+  /** Stable vendor-scoped type ID; older responses and unresolved legacy restrictions omit it. */
+  resourceTypeId?: string;
+  /** URL matching pattern, or the retained unmatched pattern of a legacy restriction. */
+  urlPattern: string;
+  title: string;
+  description: string;
+  icon?: AvatarImage;
+  /** Whether this resource is currently enabled (not in the admin disabled set). */
+  enabled: boolean;
+};
+
+/**
+ * Provisioning mode for an auto-provisioning ("ambient") gatekeeper — one that mints a connected
+ * account with no OAuth flow (VendorDescription.autoProvisionsAccount), e.g. the Context Library:
+ *   - 'disabled': not available; no account is provisioned and any existing one is dormant.
+ *   - 'optional': users opt in from the Connectors page; not forced on anyone (the default).
+ *   - 'enabled':  auto-provisioned for every user (forced); they can't remove it.
+ */
+export const AMBIENT_GATEKEEPER_MODES = ['disabled', 'optional', 'enabled'] as const;
+export type AmbientGatekeeperMode = typeof AMBIENT_GATEKEEPER_MODES[number];
+
+export function isAmbientGatekeeperMode(value: unknown): value is AmbientGatekeeperMode {
+  return AMBIENT_GATEKEEPER_MODES.includes(value as AmbientGatekeeperMode);
+}
+
+/**
+ * A bound gatekeeper in the admin gatekeeper-config UI, discriminated by `autoProvisions`:
+ *   - an ordinary OAuth/resource gatekeeper has a binary `enabled` flag and `resources` to toggle;
+ *   - an auto-provisioning ("ambient") gatekeeper has a three-state `ambientMode` and no resources.
+ */
+export type AdminResourceVendor = {
+  vendorId: string;
+  displayName: string;
+  logo?: AvatarImage;
+} & (
+  | { autoProvisions: false; enabled: boolean; resources: AdminResource[] }
+  | { autoProvisions: true; ambientMode: AmbientGatekeeperMode }
+);
+
+/**
+ * A third-party service: its vendor id, display metadata, and resource types with connection and
+ * creation flags (empty for an auto-provisioning gatekeeper like the Context Library). Returned by both
+ * listGatekeeperVendors and listAddableGatekeepers so the connect UI treats both uniformly.
+ */
+export type GatekeeperVendorInfo = {
+  id: string;
+  description: VendorDescription;
+  supportedResources: SupportedResource[];
+  /**
+   * Present when a bound gatekeeper could not be queried. UIs should surface this to the user but
+   * not offer it as connectable.
+   */
+  unavailable?: boolean;
+};
+
+/** Maximum length (characters) of the admin-authored agent system-prompt instructions. */
+export const MAX_INSTANCE_INSTRUCTIONS_LENGTH = 8000;
+
+/** Maximum length (characters) of the admin-authored site name shown next to the top-bar logo. */
+export const MAX_SITE_NAME_LENGTH = 40;
+
+/**
+ * What this deployment calls itself when the admin has not set a custom `siteName`. Also the
+ * product's own name, so it appears in prose the server and UI address to the user.
+ */
+export const DEFAULT_SITE_NAME = "Megabyte OS";
+
+/**
+ * The name to display for this deployment. Accepts an unset or not-yet-loaded `siteName` so both
+ * the server (reading admin config) and the client (reading ServerConfig) resolve it identically.
+ */
+export function resolveSiteName(siteName: string | undefined): string {
+  return (siteName ?? "").trim() || DEFAULT_SITE_NAME;
+}
+
+/** Maximum byte length of an admin-uploaded site logo after browser-side PNG conversion. */
+export const MAX_SITE_LOGO_BYTES = 256 * 1024;
+
+/** Maximum width or height of an admin-uploaded site logo in pixels. */
+export const MAX_SITE_LOGO_DIMENSION = 512;
+
+/**
+ * The default of the deployment's check interval (see AdminApi.setUpdateCheckIntervalMinutes): how
+ * many minutes a successful update check is relied on before the deployment asks again.
+ */
+export const DEFAULT_UPDATE_CHECK_INTERVAL_MINUTES = 60;
+
+/** The largest check interval, in minutes, an admin may set: 30 days. */
+export const MAX_UPDATE_CHECK_INTERVAL_MINUTES = 43_200;
+
+/**
+ * The default of the deployment's minimum age (see AdminApi.setUpdateMinimumAgeHours): how many
+ * hours a newer release must have been available before admins are notified of it.
+ */
+export const DEFAULT_UPDATE_MINIMUM_AGE_HOURS = 24;
+
+/**
+ * The default of the deployment's notice snooze (see AdminApi.setUpdateNoticeSnoozeHours): how
+ * many hours a dismissed update notice stays hidden in the browser that dismissed it.
+ */
+export const DEFAULT_UPDATE_NOTICE_SNOOZE_HOURS = 24;
+
+/** The largest minimum age and notice snooze, in hours, an admin may set: 30 days. */
+export const MAX_UPDATE_HOURS = 720;
+
+/**
+ * The path a Workshop browser POSTs to, through the router, before it reads the update status, so
+ * that the backend records the router's current version tag first. The Workshop's other calls
+ * travel over one WebSocket, which carries the router's tag only when it opens. Answered with an
+ * empty 204.
+ */
+export const ROUTER_TAG_PROBE_PATH = "/api/router-tag";
+
+/**
+ * The path a Workshop browser GETs, through the router, to learn the version id of the backend that
+ * new requests reach: `{ version: string | null }`, never cached, `null` where the backend has no
+ * version id. A deploy does not move the WebSocket a tab already holds, so a tab whose
+ * `ServerConfig.backendVersion` differs is still talking to an older backend, and reconnects.
+ */
+export const VERSION_PATH = "/api/version";
+
+/** All admin-managed deployment settings, returned by AdminApi.getSettings() for the admin UI. */
+export type AdminSettingsView = {
+  /** Whether new account signups are allowed. */
+  signupsEnabled: boolean;
+  /** Whether users may search the user directory to find collaborators. */
+  userSearchEnabled: boolean;
+  /** Whether gadgets may be shared to view only (see AdminApi.setSnapshotSharingEnabled). */
+  snapshotSharingEnabled: boolean;
+  /**
+   * How much of a workspace or of a user's account an admin may inspect (see
+   * AdminApi.setAdminWorkspaceAccess): inspectWorkspace() and inspectUser() are refused while
+   * `effective` is "off".
+   */
+  adminWorkspaceAccess: {
+    /** The level enforced: the lower of `chosen` and `max`. */
+    effective: AdminWorkspaceAccess;
+    /** The level an admin set, DEFAULT_ADMIN_WORKSPACE_ACCESS until one does. A stored value that
+     * is not a level reads as "off", though no admin chose it. Kept, but not enforced, while it
+     * is above `max`. */
+    chosen: AdminWorkspaceAccess;
+    /** The highest level the deployment allows, which its ADMIN_WORKSPACE_ACCESS_MAX environment
+     * variable sets: "metadata" while that is unset or blank, and "off" while it holds anything
+     * that is not a level, so a misconfiguration never grants access. Only a deployment config
+     * change can raise it. */
+    max: AdminWorkspaceAccess;
+  };
+  /**
+   * How many days the admin audit log keeps a record (see AdminApi.setAdminAuditRetentionDays):
+   * `effective`.
+   */
+  adminAuditRetentionDays: {
+    /** The retention enforced: the higher of `chosen` and `min`. */
+    effective: number;
+    /** The retention an admin set, DEFAULT_ADMIN_AUDIT_RETENTION_DAYS until one does. */
+    chosen: number;
+    /** The fewest days the deployment allows, which its ADMIN_AUDIT_RETENTION_MIN_DAYS environment
+     * variable sets: DEFAULT_ADMIN_AUDIT_RETENTION_DAYS while that is unset, blank or not a
+     * positive whole number. */
+    min: number;
+  };
+  /** Site name shown next to the top-bar logo ("" falls back to DEFAULT_SITE_NAME). */
+  siteName: string;
+  /** Custom deployment logo, or undefined to use the default Cloudflare OS mark. */
+  siteLogo?: AvatarImage;
+  /** Agent system-prompt instructions ("" when unset). */
+  instanceInstructions: string;
+  /** Top-bar notice text ("" when unset). */
+  announcement: string;
+  /** Full-width banner (text + accent color). */
+  banner: BannerConfig;
+  /** Accent color hex, or "" for the default theme. */
+  accentColor: string;
+  /** The hosts `webFetch` may reach in a workspace that has observed restricted data. */
+  restrictedWebFetchHosts: string[];
+  /**
+   * Whether a user may approve, one URL at a time, a fetch that `restrictedWebFetchHosts` doesn't
+   * allow, in a workspace that has observed restricted data.
+   */
+  restrictedWebFetchApprovals: boolean;
+  /** Every bound gatekeeper and its resource types, with enabled state (not hidden when disabled). */
+  resourceVendors: AdminResourceVendor[];
+  /** The blueprints promoted as standard output formats, in menu order (including disabled ones). */
+  formats: AdminFormat[];
+  /** The models the deployment provides through AI Gateway. Absent outside AI Gateway mode. */
+  gatewayModels?: {
+    /** The providers a model may be added under: the ones the gateway both enables and serves. */
+    providers: AiModelProvider[];
+    /** Every provider the gateway serves, on or off, in the order the models are listed in. */
+    providerSettings: AdminGatewayProvider[];
+    /** Every gateway model, in any mode, in listing order. */
+    models: AdminModelView[];
+    /**
+     * The reasoning level of each gateway model that has none of its own (see
+     * AdminApi.setDefaultReasoning), or null while the deployment sets none.
+     */
+    defaultReasoning: ReasoningLevel | null;
+    /** Whether users may add models of their own (see AdminApi.setUserModelsEnabled). */
+    userModelsEnabled: boolean;
+    /**
+     * Whether the admin UI may suggest models from models.dev while an admin adds one (see
+     * AdminApi.setModelsDevSuggestions).
+     */
+    modelsDevSuggestions: boolean;
+  };
+};
+
+/**
+ * One promoted blueprint, as the admin Formats panel sees it: the deployment's curation plus
+ * enough of the blueprint to show what is being curated.
+ */
+export type AdminFormat = {
+  blueprintId: string;
+
+  blueprintTitle: string;
+
+  /**
+   * The blueprint's own description, which is the rest of the catalog entry the agent reads;
+   * `agentHint` is only its last line.
+   */
+  blueprintDescription: string;
+
+  /** Presentation after the deployment's overrides are applied. */
+  output?: BlueprintOutput;
+
+  /** What the blueprint itself declares, so the panel can show which fields are overridden. */
+  declared?: BlueprintOutput;
+
+  /** The deployment's presentation overrides, if any. */
+  overrides?: Partial<BlueprintOutput>;
+
+  enabled: boolean;
+
+  /** One line telling the agent when to prefer this format. */
+  agentHint: string;
+
+  /**
+   * The promoted blueprint no longer exists (deleted after promotion). Such an entry is skipped
+   * everywhere else; the panel surfaces it so the admin can remove it.
+   */
+  missing: boolean;
+
+  /**
+   * The blueprint ships with the deployment (see packages/bundled-blueprints and the
+   * BUNDLED_BLUEPRINTS the backend's build generates from it), so an upgrade can replace its contents. Curation stays the admin's: an upgrade never re-promotes something they
+   * removed, nor resets their overrides.
+   */
+  bundled: boolean;
+};
+
+/**
+ * Whether a newer release is available for a deployment the deploy flow installed, returned by
+ * AdminApi.getUpdateStatus(). The check fields describe the last successful update check made for
+ * the release this backend runs: until one succeeds, `latestReleaseId`, `availableSince` and
+ * `checkedAt` are absent and `updateAvailable` is false.
+ */
+export type DeploymentUpdateStatus = {
+  /** The release this backend runs. */
+  currentReleaseId: string;
+  /** The newest release the last successful check for `currentReleaseId` reported. */
+  latestReleaseId?: string;
+  /** Whether that check said a release newer than `currentReleaseId` exists. */
+  updateAvailable: boolean;
+  /**
+   * When the first release newer than `currentReleaseId` was published. Absent unless
+   * `updateAvailable`.
+   */
+  availableSince?: Date;
+  /**
+   * Whether the home page should show admins the update notice now, before the browser applies
+   * its own dismissal (see `noticeSnoozeHours`). True exactly when `checksEnabled`, the check says
+   * `updateAvailable`, the deployment is not `modified`, and `availableSince` is at least
+   * `minimumAgeHours` ago.
+   */
+  notify: boolean;
+  /**
+   * Whether the deployment checks for updates by itself (see AdminApi.setUpdateChecksEnabled).
+   * When false, `notify` is false and only AdminApi.checkForUpdates() asks for the newest release.
+   */
+  checksEnabled: boolean;
+  /**
+   * The deployment's check interval: how many minutes a successful check is relied on before the
+   * deployment asks again (see AdminApi.setUpdateCheckIntervalMinutes).
+   */
+  checkIntervalMinutes: number;
+  /**
+   * The deployment's minimum age: how many hours a newer release must have been available before
+   * `notify` is true (see AdminApi.setUpdateMinimumAgeHours).
+   */
+  minimumAgeHours: number;
+  /**
+   * The deployment's notice snooze: how many hours a browser hides the notice after an admin
+   * dismisses it there (see AdminApi.setUpdateNoticeSnoozeHours).
+   */
+  noticeSnoozeHours: number;
+  /**
+   * Whether this deployment's running code differs from what the deploy flow installed: true
+   * exactly when `modifiedWorkers` is non-empty. The deploy flow refuses to upgrade a modified
+   * deployment.
+   */
+  modified: boolean;
+  /**
+   * The Workers whose running version is neither this installation's current one nor another
+   * release of it: they have no version tag, or one the deploy flow did not write for this
+   * installation. Each is "backend", "router", or a gatekeeper's install slug. A Worker that did
+   * not report its version is in neither this list nor `unfinishedWorkers`.
+   */
+  modifiedWorkers: string[];
+  /**
+   * The Workers still running another release of this installation: an update that did not
+   * finish, which the deploy flow can finish once no Worker is modified. Named as in
+   * `modifiedWorkers`. Unlike those, they do not affect `notify`.
+   */
+  unfinishedWorkers: string[];
+  /** The opaque link that opens the deploy flow for this installation. */
+  updateUrl: string;
+  /** When the last successful check for `currentReleaseId` was made. */
+  checkedAt?: Date;
+};
+
+/**
+ * How an admin's calls reach the deployment, as their audit records say: "cli" when the session's
+ * User-Agent is the cf-os CLI's, "api" for any other client of the API (the Workshop's admin panel
+ * among them). The User-Agent is the client's own claim, so this is an unverified label that
+ * grants nothing.
+ */
+export type AdminVia = "api" | "cli";
+
+/** How many records one page of an admin listing (AdminApi.listUsers(), listWorkspaces(),
+ * listAdminAudit()) holds when the caller gives no `limit`. */
+export const ADMIN_LIST_DEFAULT_LIMIT = 50;
+
+/** The most records one page of an admin listing may hold. */
+export const ADMIN_LIST_MAX_LIMIT = 200;
+
+/**
+ * One account of this deployment, as AdminApi.listUsers() lists it. `id` is the username of a
+ * password account and the email of a sign-in or Cloudflare Access account, kept whole; `name` is
+ * the display name, at most MAX_DIRECTORY_TEXT_LENGTH characters (see UserDirectoryRecord).
+ */
+export type AdminUserRecord = UserDirectoryRecord & {
+  /** When the account was created. Absent for one created before the deployment recorded it. */
+  created?: Date;
+  /** When the user last started a session (signed in, or connected with a stored session), to
+   * within an hour. Absent until their first session after the deployment began recording it. */
+  lastLogin?: Date;
+  /** Whether the user is a deployment admin now: named in the deployment's ADMINS variable. */
+  isAdmin: boolean;
+};
+
+/** Options for AdminApi.listUsers(). */
+export type AdminUserQuery = {
+  /** Only users whose id or display name contains this, case-insensitively. At most 1000
+   * characters, with no line break; absent or blank lists everyone. */
+  query?: string;
+  /** The previous page's `nextCursor`; absent for the first page. */
+  cursor?: string;
+  /** The page size: a whole number from 1 to ADMIN_LIST_MAX_LIMIT, ADMIN_LIST_DEFAULT_LIMIT when
+   * absent. */
+  limit?: number;
+};
+
+/** One page of AdminApi.listUsers(). */
+export type AdminUserPage = {
+  /** The page's users, in id order: at most the query's `limit`, and fewer when their ids and
+   * names are long (see AdminApi.listUsers()). */
+  users: AdminUserRecord[];
+  /** Pass as `cursor` for the next page; absent once there is none. */
+  nextCursor?: string;
+};
+
+/** One workspace of this deployment, as AdminApi.listWorkspaces() lists it. */
+export type AdminWorkspaceRecord = {
+  /** The workspace id, as AdminApi.inspectWorkspace() and AuthenticatedApi.openGadget() take it. */
+  id: string;
+  /** The workspace title, as the workspace last reported it: its first MAX_DIRECTORY_TEXT_LENGTH
+   * characters when longer. */
+  title: string;
+  /** The owner: their canonical user id, kept whole, and their display name as the directory last
+   * saw it (their id until they next start a session), at most MAX_DIRECTORY_TEXT_LENGTH
+   * characters. */
+  owner: UserDirectoryRecord;
+  /** When the workspace was created. Absent until known: an older workspace's is read from its
+   * owner's records when it is first opened after the deployment began recording workspaces. */
+  created?: Date;
+  /** When the workspace was last active (an agent turn, a code change, an action), to within an
+   * hour. Absent until it is next active. */
+  lastActive?: Date;
+};
+
+/** Options for AdminApi.listWorkspaces(). */
+export type AdminWorkspaceQuery = {
+  /** Only workspaces this user owns, by canonical user id (AdminUserRecord.id), matched exactly. */
+  owner?: string;
+  /** Only workspaces whose id, title or owner id contains this, case-insensitively. At most 1000
+   * characters, with no line break; absent or blank matches every workspace. */
+  query?: string;
+  /** The previous page's `nextCursor`; absent for the first page. */
+  cursor?: string;
+  /** The page size: a whole number from 1 to ADMIN_LIST_MAX_LIMIT, ADMIN_LIST_DEFAULT_LIMIT when
+   * absent. */
+  limit?: number;
+};
+
+/** One page of AdminApi.listWorkspaces(). */
+export type AdminWorkspacePage = {
+  /** The page's workspaces, in id order: at most the query's `limit`, and fewer when their ids,
+   * titles and owners are long (see AdminApi.listWorkspaces()). */
+  workspaces: AdminWorkspaceRecord[];
+  /** Pass as `cursor` for the next page; absent once there is none. */
+  nextCursor?: string;
+};
+
+/**
+ * How much of a workspace or of a user's account a deployment admin may inspect through
+ * AdminApi.inspectWorkspace() and AdminApi.inspectUser(), in increasing order:
+ *   - "off":      nothing; inspectWorkspace() and inspectUser() are refused.
+ *   - "metadata": a workspace's structure: titles, workpieces, collaborators, observers,
+ *                 connections, the chat and action lists, file names, commit ids and authors, the
+ *                 names, types, sizes and content hashes of attachments, the titles and
+ *                 descriptions of blueprints, share links' notes, and diagnostics. Chat messages,
+ *                 queued steers, attachments, file contents (at any commit, or pending in a
+ *                 chat), commit messages, the arguments of calls queued for an agent, the
+ *                 configuration an agent suggested for a connection, which blueprint a gadget
+ *                 follows, the ids of the blueprints the workspace publishes, and the
+ *                 descriptions and fields of actions, observations and hooks are withheld.
+ *                 Titles, names, notes and blueprint descriptions stay, and can echo content.
+ *                 Of a user's account, what the account itself records: its profile, workspaces,
+ *                 connected accounts, models, sign-in sessions, blueprints and diagnostics. What
+ *                 a gatekeeper says of a connected account (its display names, avatar and what
+ *                 it grants) and the ids of the account's blueprints are withheld, and no
+ *                 credential is returned.
+ * No level shows what "metadata" withholds.
+ */
+export const ADMIN_WORKSPACE_ACCESS_LEVELS = ["off", "metadata"] as const;
+
+/** One of ADMIN_WORKSPACE_ACCESS_LEVELS. */
+export type AdminWorkspaceAccess = typeof ADMIN_WORKSPACE_ACCESS_LEVELS[number];
+
+/** Whether `value` is an AdminWorkspaceAccess. */
+export function isAdminWorkspaceAccess(value: unknown): value is AdminWorkspaceAccess {
+  return ADMIN_WORKSPACE_ACCESS_LEVELS.includes(value as AdminWorkspaceAccess);
+}
+
+/** The access level a deployment has until an admin sets one. */
+export const DEFAULT_ADMIN_WORKSPACE_ACCESS: AdminWorkspaceAccess = "metadata";
+
+/**
+ * How many days the admin audit log keeps a record until an admin sets otherwise, and the fewest
+ * an admin may set unless the deployment's ADMIN_AUDIT_RETENTION_MIN_DAYS says otherwise.
+ */
+export const DEFAULT_ADMIN_AUDIT_RETENTION_DAYS = 90;
+
+/** The longest retention an admin may set, in days: ten years. */
+export const MAX_ADMIN_AUDIT_RETENTION_DAYS = 3650;
+
+/** How long an AdminWorkspaceView or an AdminUserView lasts unless
+ * AdminInspectOptions.lifetimeSeconds says: 15 minutes. */
+export const DEFAULT_ADMIN_VIEW_LIFETIME_SECONDS = 900;
+
+/** The longest an AdminWorkspaceView or an AdminUserView may last, in seconds: an hour. */
+export const MAX_ADMIN_VIEW_LIFETIME_SECONDS = 3600;
+
+/** The longest reason AdminApi.inspectWorkspace() and AdminApi.inspectUser() take, in characters,
+ * once trimmed. */
+export const MAX_ADMIN_ACCESS_REASON_LENGTH = 500;
+
+/** How many commits AdminWorkspaceView.getCommitLog() returns when the caller gives no `depth`. */
+export const DEFAULT_ADMIN_COMMIT_LOG_DEPTH = 20;
+
+/** The most commits one AdminWorkspaceView.getCommitLog() call returns. */
+export const MAX_ADMIN_COMMIT_LOG_DEPTH = 100;
+
+/** Options for AdminApi.inspectWorkspace() and AdminApi.inspectUser(). */
+export type AdminInspectOptions = {
+  /** How long the view lasts: a whole number of seconds from 1 to
+   * MAX_ADMIN_VIEW_LIFETIME_SECONDS, DEFAULT_ADMIN_VIEW_LIFETIME_SECONDS when absent. */
+  lifetimeSeconds?: number;
+};
+
+/** The workspace calls the audit log records: the open (AdminApi.inspectWorkspace()) and each
+ * AdminWorkspaceView method. */
+export const ADMIN_WORKSPACE_METHODS = [
+  "inspectWorkspace", "describe", "listChats", "getChatState", "listChatAttachments",
+  "listActions", "listFiles", "getCommitLog", "listFilesAtCommit", "listChangedPaths",
+  "listPendingChanges", "listGatekeepers", "listObservers", "listObserverRequirements",
+  "listShareLinks", "listAutoApprovals", "listBlueprints", "getDiagnostics",
+] as const satisfies readonly ("inspectWorkspace" | keyof AdminWorkspaceView)[];
+
+/** One of ADMIN_WORKSPACE_METHODS. */
+export type AdminWorkspaceMethod = typeof ADMIN_WORKSPACE_METHODS[number];
+
+/** The calls into a user's account that the audit log records: the open (AdminApi.inspectUser())
+ * and each AdminUserView method. */
+export const ADMIN_USER_METHODS = [
+  "inspectUser", "describe", "listWorkspaces", "listConnectedAccounts", "listModels",
+  "listSessions", "listBlueprints", "getDiagnostics",
+] as const satisfies readonly ("inspectUser" | keyof AdminUserView)[];
+
+/** One of ADMIN_USER_METHODS. */
+export type AdminUserMethod = typeof ADMIN_USER_METHODS[number];
+
+/**
+ * The AdminApi methods that change a deployment setting, each recorded as an AdminSettingRecord
+ * before its change takes effect. inspectWorkspace() is recorded as an AdminAccessRecord,
+ * inspectUser() as an AdminUserAccessRecord, and writeWorkspace() as an AdminWriteRecord. The rest
+ * change no setting and are not recorded: the reads (getSettings, isBlueprintFeatured,
+ * getUpdateStatus, listUsers, listWorkspaces, listAdminAudit, getAdminAuditStats), the gateway
+ * tests, and checkForUpdates.
+ */
+export const ADMIN_SETTING_METHODS = [
+  "setSignupsEnabled", "setUserSearchEnabled", "setSiteName", "setSiteLogo",
+  "setInstanceInstructions", "setResourceEnabled", "setGatekeeperMode", "setAnnouncement",
+  "setBanner", "setAccentColor", "setBlueprintFeatured", "promoteFormat", "removeFormat",
+  "updateFormat", "setFormatOrder", "setGatewayModelMode", "addGatewayModel",
+  "removeGatewayModel", "setUserModelsEnabled", "setModelsDevSuggestions",
+  "setGatewayModelSettings", "setDefaultReasoning", "setGatewayProviderEnabled",
+  "setUpdateChecksEnabled", "setUpdateCheckIntervalMinutes", "setUpdateMinimumAgeHours",
+  "setUpdateNoticeSnoozeHours", "setRestrictedWebFetchHosts", "setRestrictedWebFetchApprovals",
+  "setAdminWorkspaceAccess", "setAdminAuditRetentionDays", "setGatewayProviderOrder",
+  "setGatewayModelOrder", "setSnapshotSharingEnabled",
+] as const satisfies readonly (keyof AdminApi)[];
+
+/** One of ADMIN_SETTING_METHODS. */
+export type AdminSettingMethod = typeof ADMIN_SETTING_METHODS[number];
+
+/** The longest string an audit record keeps as a call's argument, a workspace's title or a
+ * setting entry's key, in characters: a longer one is cut to this, its last character replaced
+ * with "…". */
+export const MAX_ADMIN_AUDIT_ARG_LENGTH = 256;
+
+/** The longest value an AdminSettingChange keeps whole, in characters: more than any bounded
+ * setting holds (the longest, the agent instructions, are at most
+ * MAX_INSTANCE_INSTRUCTIONS_LENGTH characters, recorded as themselves). A longer value is kept as
+ * an excerpt (see AdminSettingChange.excerpt). */
+export const MAX_ADMIN_AUDIT_VALUE_LENGTH = 10_000;
+
+/**
+ * One admin call into a workspace: the open that minted an AdminWorkspaceView, or a call made
+ * through one. It is recorded once the call has read what it answers with, and before any of that
+ * leaves the server. It is recorded in the deployment-wide log behind AdminApi.listAdminAudit(),
+ * never in the workspace, so nothing a workspace member can read ever shows it. A call the view
+ * itself stops is not recorded. That covers a call made after the view expired, after its admin
+ * stopped being an admin or after the workspace was deleted, and a call that any of these
+ * overtakes while it reads. A call the access level refuses is recorded, with `refused` set, and
+ * so is a call whose read fails, and so is an open refused before it reaches the workspace,
+ * because the deployment's access level is "off".
+ */
+export type AdminAccessRecord = {
+  /** Distinguishes this from an AdminUserAccessRecord and an AdminSettingRecord. */
+  kind: "workspace";
+  /** When the call was recorded: once it had read its answer (or failed to), or as it was
+   * refused. */
+  at: Date;
+  /** The admin who made it, by canonical user id. */
+  admin: string;
+  /** Opaque. Shared by every record made through one AuthenticatedApi.getAdminApi() capability,
+   * so one admin session's records can be read together. */
+  sessionId: string;
+  /** How the admin's calls reached the deployment (see AdminVia). */
+  via: AdminVia;
+  /** The workspace. */
+  workspaceId: string;
+  /** The workspace's owner, by canonical user id, as the workspace knew them when the view opened.
+   * A username has no length limit of its own, so an id over MAX_ADMIN_AUDIT_ARG_LENGTH characters
+   * is kept as its start, "…#" and a digest of the whole id, that many characters in all: two
+   * long ids stay apart. For an open refused before it reached the workspace, the owner the
+   * deployment directory lists, kept the same way, "" when it lists none. */
+  workspaceOwner: string;
+  /** The workspace's title when the call was made, cut like an argument (see
+   * MAX_ADMIN_AUDIT_ARG_LENGTH), since a title has no length limit of its own. For an open refused
+   * before it reached the workspace, the title the deployment directory lists, cut the same way,
+   * "" when it lists none. */
+  workspaceTitle: string;
+  /** "inspectWorkspace" for the open, else the view method called. */
+  method: AdminWorkspaceMethod;
+  /** The call's arguments by name: only those it declares, an absent optional one left out, each
+   * string cut to MAX_ADMIN_AUDIT_ARG_LENGTH. The open records `expiresAt` (ISO 8601), and
+   * listObserverRequirements() its grant as `grant: "workspace"` or the gadget's `gadgetId`. No
+   * view method takes content, so none is recorded. */
+  args: Record<string, string | number>;
+  /** The reason the admin gave when opening the view. */
+  reason: string;
+  /** The deployment's access level when the call ran (AdminSettingsView.adminWorkspaceAccess
+   * .effective, as the call read it): "metadata", or "off" when the call was refused for that. */
+  access: AdminWorkspaceAccess;
+  /** Present when the access level refused the call, which then read nothing: the code it was
+   * refused with. */
+  refused?: typeof ADMIN_ACCESS_ERROR_CODES.accessOff;
+};
+
+/**
+ * One admin call into a user's account: the open that minted an AdminUserView, or a call made
+ * through one. Recorded as an AdminAccessRecord is: once the call has read what it answers with
+ * and before any of that leaves the server, in the deployment-wide log behind
+ * AdminApi.listAdminAudit() and never in the account, so nothing the user can read shows it unless
+ * they are a deployment admin themselves, who can read that log. A call the view itself stops
+ * (expired, its admin no longer one, the account gone) is not recorded; a call the access level
+ * refuses is, with `refused` set, as is a call whose read fails, and an open refused before it
+ * reaches the account because the deployment's access level is "off".
+ */
+export type AdminUserAccessRecord = Pick<AdminAccessRecord,
+    "at" | "admin" | "sessionId" | "via" | "reason" | "access" | "refused"> & {
+  /** Distinguishes this from an AdminAccessRecord and an AdminSettingRecord. */
+  kind: "user";
+  /** The user whose account the call was made into, by canonical user id, kept as
+   * AdminAccessRecord.workspaceOwner keeps an owner: whole while at most
+   * MAX_ADMIN_AUDIT_ARG_LENGTH characters, else its start, "…#" and a digest of the whole id. For
+   * an open refused before it reached the account, the id the admin gave, kept the same way. */
+  userId: string;
+  /** "inspectUser" for the open, else the view method called. */
+  method: AdminUserMethod;
+  /** The call's arguments by name. Only the open records one, `expiresAt` (ISO 8601): no
+   * AdminUserView method takes an argument, so every other record's is empty. */
+  args: Record<string, string | number>;
+};
+
+/**
+ * One setting an AdminSettingRecord changed, with its value before and after. `setting` names a
+ * field of the deployment's stored settings ("siteName", "modelModes", ...) or one of the two kept
+ * apart from them, "siteLogo" and "featured". The names are those the settings are stored under: a
+ * diagnostic vocabulary, not a schema clients may depend on.
+ *
+ * A setting holding a map (an object keyed by id or name, such as "modelModes" or "banner") or a
+ * list of entries with ids ("formats", by blueprint id; "addedModels", by model id) is recorded
+ * one entry at a time: `key` names the entry, and the values are that entry's alone. A change to
+ * the order of such a list is one more change, without `key`, whose values are the lists of every
+ * entry's id, in order.
+ *
+ * A string is recorded as itself, any other value as JSON with object keys sorted. A value is kept
+ * whole up to MAX_ADMIN_AUDIT_VALUE_LENGTH characters, more than any bounded setting holds; past
+ * that both values are excerpts (see `excerpt`). A key is cut like an argument (see
+ * MAX_ADMIN_AUDIT_ARG_LENGTH). No credential is a setting (provider keys and tokens live in the
+ * environment), but a free-text setting such as the agent instructions is recorded as an admin
+ * entered it. A logo is recorded as its size and SHA-256, never its bytes.
+ */
+export type AdminSettingChange = {
+  /** The setting. */
+  setting: string;
+  /** The entry of a map or list setting: a model id, a vendor id, a blueprint id, a field name;
+   * cut past MAX_ADMIN_AUDIT_ARG_LENGTH characters, a length no real entry's id reaches. */
+  key?: string;
+  /** The value before; absent when there was none. */
+  before?: string;
+  /** The value after; absent when the change removed it. */
+  after?: string;
+  /**
+   * Present when a value was longer than MAX_ADMIN_AUDIT_VALUE_LENGTH. `before` and `after` are
+   * then excerpts: each starts at character `offset` of its value, a little before the first
+   * character at which the two differ, and holds at most MAX_ADMIN_AUDIT_VALUE_LENGTH characters.
+   */
+  excerpt?: {
+    /** Where both excerpts start, in characters (UTF-16 code units) into their values. */
+    offset: number;
+    /** The whole `before` value's length, when there was one. */
+    beforeLength?: number;
+    /** The whole `after` value's length, when there is one. */
+    afterLength?: number;
+  };
+};
+
+/**
+ * One change an admin made to the deployment's settings through an AdminApi method (see
+ * ADMIN_SETTING_METHODS), recorded in the deployment-wide audit log before the change takes
+ * effect, so that a change whose record cannot be written is refused. A call that changes nothing
+ * records nothing. A record is kept if its change then fails to take effect (the setter throws):
+ * it records the attempt.
+ */
+export type AdminSettingRecord = {
+  /** The kind of audit record (see AdminAuditKind). */
+  kind: "setting";
+  /** When the change was made. */
+  at: Date;
+  /** The admin who made it, by canonical user id. */
+  admin: string;
+  /** Opaque. Shared by every record made through one AuthenticatedApi.getAdminApi() capability,
+   * so one admin session's records can be read together. */
+  sessionId: string;
+  /** How the admin's calls reach the deployment (see AdminVia). */
+  via: AdminVia;
+  /** The AdminApi method called. */
+  method: AdminSettingMethod;
+  /** What it changed; never empty. */
+  changes: AdminSettingChange[];
+};
+
+/** One record of the deployment-wide admin audit log, kept for the deployment's retention
+ * (AdminSettingsView.adminAuditRetentionDays). */
+export type AdminAuditRecord =
+    AdminAccessRecord | AdminUserAccessRecord | AdminSettingRecord | AdminWriteRecord;
+
+/** The kinds of AdminAuditRecord: "workspace" for access to a workspace, "user" for access to a
+ * user's account, "setting" for a change to the deployment's settings, "write" for an admin's
+ * write to a workspace. */
+export type AdminAuditKind = AdminAuditRecord["kind"];
+
+/** Options for AdminApi.listAdminAudit(). The filters combine. */
+export type AdminAuditQuery = {
+  /** Only records of this kind. */
+  kind?: AdminAuditKind;
+  /** Only this admin's records, by canonical user id. At most 1000 characters. */
+  admin?: string;
+  /** Only records of calls to this method or, for write records, of writes of this action (see
+   * AdminWriteRecord.method). AdminWorkspaceView and AdminUserView share three method
+   * names, describe, listBlueprints and getDiagnostics: `kind` tells their records apart. */
+  method?: AdminAuditRecord["method"];
+  /** Only records of access to, or a write to, this workspace. At most 1000 characters. */
+  workspace?: string;
+  /** Only records about this user's data: access to, or a write to, workspaces they own
+   * (AdminAccessRecord.workspaceOwner) and access to their account
+   * (AdminUserAccessRecord.userId), by canonical user id, whole or as the records keep it. At most
+   * 1000 characters. */
+  owner?: string;
+  /** Only records made at or after this time. */
+  since?: Date;
+  /** The previous page's `nextCursor`; absent for the first page. */
+  cursor?: string;
+  /** The page size: a whole number from 1 to ADMIN_LIST_MAX_LIMIT, ADMIN_LIST_DEFAULT_LIMIT when
+   * absent. */
+  limit?: number;
+};
+
+/** One page of AdminApi.listAdminAudit(). */
+export type AdminAuditPage = {
+  /** The page's records, newest first. */
+  records: AdminAuditRecord[];
+  /** Pass as `cursor` for the next page; absent once there is none. */
+  nextCursor?: string;
+};
+
+/** The longest window AdminApi.getAdminAuditStats() reports on, in days. */
+export const MAX_ADMIN_AUDIT_STATS_DAYS = 366;
+
+/** Options for AdminApi.getAdminAuditStats(). */
+export type AdminAuditStatsQuery = {
+  /** The window: the last `days` UTC days, today included. A whole number from 1 to
+   * MAX_ADMIN_AUDIT_STATS_DAYS, 7 when absent. */
+  days?: number;
+  /** Only records of this kind; every kind when absent. */
+  kind?: AdminAuditKind;
+};
+
+/**
+ * What the admin audit log holds for one window, from AdminApi.getAdminAuditStats(). Every count
+ * covers the records of the queried kind (every kind when none is given). Only AdminWriteRecords
+ * can be writes, so that count is zero for any other kind. A record older than the retention is
+ * gone, so a window reaching past it counts nothing there.
+ */
+export type AdminAuditStats = {
+  /** The window's length in UTC days, today included. */
+  days: number;
+  /** The records in the window. */
+  totalEvents: number;
+  /** One entry per UTC day of the window, oldest first, days with no records included. `day` is
+   * the date as YYYY-MM-DD. */
+  byDay: { day: string; count: number }[];
+  /** The admins with the most records in the window, most first (ties by id), at most 10. */
+  topAdmins: { admin: string; count: number }[];
+  /** The writes to workspaces in the window: its AdminWriteRecords. */
+  writes: number;
+};
+
+/** What a deployment admin may do to a workspace: see AdminApi.writeWorkspace(), which says what
+ * each action does. */
+export const ADMIN_WRITE_ACTIONS = [
+  "stopAgent", "restartWorkspace",
+] as const;
+
+/** One of ADMIN_WRITE_ACTIONS. */
+export type AdminWriteAction = typeof ADMIN_WRITE_ACTIONS[number];
+
+/**
+ * The arguments of an admin write. Each action takes only its own, and a write naming any other,
+ * or missing a required one, is rejected:
+ *   - stopAgent: `chatId`;
+ *   - restartWorkspace: none.
+ */
+export type AdminWriteArgs = {
+  /** The chat, by AiChatMetadata.id. */
+  chatId?: number;
+};
+
+/**
+ * One admin write to a workspace (AdminApi.writeWorkspace()), in the deployment-wide audit log.
+ * The workspace appends it before it changes anything, so that a write whose record cannot be
+ * written does not happen; its owner and title are the workspace's own then, kept as an
+ * AdminAccessRecord keeps them, and `reason` is the one the admin gave for the write. The record
+ * says the write was made, not what came of it: a write that then fails keeps its record, and
+ * shows as its caller's error. It is the write's only record: the workspace keeps none, and its
+ * members see only what the write did (a stopped turn, ended sessions), as a member's would look.
+ */
+export type AdminWriteRecord = Pick<AdminAccessRecord,
+    "at" | "admin" | "sessionId" | "via" | "workspaceId" | "workspaceOwner" | "workspaceTitle" |
+    "args" | "reason"> & {
+  /** Distinguishes this from the other kinds of AdminAuditRecord. */
+  kind: "write";
+  /** The action. Named `method` as on the other records, so that AdminAuditQuery.method filters
+   * every kind. */
+  method: AdminWriteAction;
+};
+
+/**
+ * Capability for managing and investigating the deployment, obtained via
+ * AuthenticatedApi.getAdminApi() (which is null for non-admins). The access check happens when the
+ * capability is minted, so these methods don't re-check, with two exceptions. inspectWorkspace()
+ * and inspectUser() re-check, and so does every call on the view either mints
+ * (AdminWorkspaceView, AdminUserView), since a view is what an admin holds that reads users'
+ * data. writeWorkspace() re-checks too, since it changes a user's workspace. Covers branding,
+ * agent instructions, which gatekeeper connectors/resources are offered, the models an AI Gateway
+ * deployment provides, the user and workspace directory, admin access to workspaces and to users'
+ * accounts, and admin writes to workspaces — NOT authentication config (that's env-var driven). Each setter throws on invalid
+ * input, and records the change it makes in the deployment's audit log before making it (see
+ * AdminSettingRecord).
+ */
+export interface AdminApi {
+  /** Read all admin-managed settings for the admin UI in one call. */
+  getSettings(): Promise<AdminSettingsView>;
+
+  /** Enable or disable new account signups. Existing users can still log in while signups are closed. */
+  setSignupsEnabled(enabled: boolean): Promise<void>;
+
+  /**
+   * Enable or disable user directory search. The directory itself is maintained
+   * either way, and this switch just controls user access.
+   */
+  setUserSearchEnabled(enabled: boolean): Promise<void>;
+
+  /**
+   * Allow or forbid sharing gadgets to view only, as static snapshots (see
+   * Overseer.getGadgetSnapshot()). While forbidden, view grants can't be made, fresh keys can't be
+   * minted for view links, and no snapshot can be opened or refreshed, the owner's preview
+   * included; existing view grants are kept, and open again once it is allowed. Each refusal
+   * carries SNAPSHOT_SHARING_ERROR_CODES.disabled.
+   */
+  setSnapshotSharingEnabled(enabled: boolean): Promise<void>;
+
+  /**
+   * Set the site name shown next to the top-bar logo. Pass "" to reset to DEFAULT_SITE_NAME.
+   * Rejects over MAX_SITE_NAME_LENGTH.
+   */
+  setSiteName(name: string): Promise<void>;
+
+  /** Set the deployment logo from browser-rasterized PNG bytes and return its canonical public
+   * image, or undefined after reset. Pass null to restore the default Cloudflare OS mark. The
+   * caller must supply decodable PNG data; the server enforces its header, size, and dimensions. */
+  setSiteLogo(data: Uint8Array | null): Promise<AvatarImage | undefined>;
+
+  /** Replace the agent system-prompt instructions. Pass "" to clear. Rejects over MAX_INSTANCE_INSTRUCTIONS_LENGTH. */
+  setInstanceInstructions(text: string): Promise<void>;
+
+  /**
+   * Replace the hosts `webFetch` may reach in a workspace that has observed restricted data. Each
+   * entry is an exact host name, so a subdomain needs its own entry. Entries are trimmed and
+   * lowercased, and duplicates and blank entries are dropped. Rejects an entry that is not an ASCII
+   * host name, such as one with a scheme, port, path or wildcard. Resolves to the list as stored.
+   */
+  setRestrictedWebFetchHosts(hosts: string[]): Promise<string[]>;
+
+  /** Set `AdminSettingsView.restrictedWebFetchApprovals`. */
+  setRestrictedWebFetchApprovals(enabled: boolean): Promise<void>;
+
+  /**
+   * Enable or disable a single gatekeeper resource type, keyed by vendor ID + stable resource type ID.
+   * Soft enforcement: disabling hides the resource from the connect UI, the resource picker, and the
+   * agent; it doesn't revoke a capability a gadget already holds.
+   */
+  setResourceEnabled(vendorId: string, resourceTypeId: string, enabled: boolean): Promise<void>;
+
+  /**
+   * Set a gatekeeper's availability. For an auto-provisioning ("ambient") gatekeeper, `mode` is the
+   * full three-state (disabled / optional / enabled); for an ordinary gatekeeper only 'disabled' /
+   * 'enabled' are valid ('optional' is rejected). Soft enforcement: it doesn't revoke a capability a
+   * gadget already holds, and 'disabled' leaves an ambient account's data dormant rather than deleting
+   * it.
+   */
+  setGatekeeperMode(vendorId: string, mode: AmbientGatekeeperMode): Promise<void>;
+
+  /**
+   * Set the top-bar notice (centered text in the top navigation bar). Pass "" to clear. Rejects over
+   * MAX_ANNOUNCEMENT_LENGTH.
+   */
+  setAnnouncement(text: string): Promise<void>;
+
+  /**
+   * Set the full-width banner. Pass an empty text to hide it. Rejects over MAX_ANNOUNCEMENT_LENGTH or
+   * an invalid color.
+   */
+  setBanner(text: string, color: BannerColor): Promise<void>;
+
+  /**
+   * Set the deployment accent color (hex, e.g. "#3b82f6"). Pass "" to reset to the default theme.
+   * Rejects an invalid hex color.
+   */
+  setAccentColor(color: string): Promise<void>;
+
+  /**
+   * Returns whether the blueprint is featured on the deployment. Returns null when the blueprint
+   * can't be featured (e.g. it isn't a listable blueprint).
+   */
+  isBlueprintFeatured(blueprintId: string): Promise<boolean | null>;
+
+  /** Mark or unmark a blueprint as featured on the deployment. */
+  setBlueprintFeatured(blueprintId: string, featured: boolean): Promise<void>;
+
+  // --- Standard output formats ---
+  //
+  // Promotion is what makes a blueprint one of the deployment's standard formats: offered in the
+  // "New ..." menu and listed first for the agent. A blueprint declaring what it produces is
+  // presentation, and never enough on its own.
+
+  /**
+   * Offer a blueprint as a standard format, appended last in menu order. Throws if the blueprint
+   * doesn't exist. Promoting one that already is leaves its curation and menu position alone, so
+   * that retrying a promotion whose mirror write failed repairs it rather than being refused.
+   */
+  promoteFormat(blueprintId: string): Promise<void>;
+
+  /**
+   * Stop offering a blueprint as a standard format, and forget the deployment's curation of it.
+   * The blueprint itself is untouched.
+   *
+   * Refused for a bundled blueprint (see `AdminFormat.bundled`), which the deployment installed
+   * and will reinstall: `enabled: false` withdraws it without discarding the admin's overrides,
+   * hint and menu position.
+   */
+  removeFormat(blueprintId: string): Promise<void>;
+
+  /**
+   * Update one promoted format. Only the provided fields change. `agentHint: ""` clears the hint;
+   * an `overrides` field set to null reverts that field to the blueprint's own declaration.
+   */
+  updateFormat(blueprintId: string, patch: AdminFormatPatch): Promise<void>;
+
+  /** Reorder the menu. `blueprintIds` must be a permutation of the currently promoted ids. */
+  setFormatOrder(blueprintIds: string[]): Promise<void>;
+
+  // --- AI Gateway models ---
+  //
+  // The models the deployment provides through AI Gateway (AdminSettingsView.gatewayModels). Each
+  // of these throws outside AI Gateway mode.
+
+  /**
+   * Set how the deployment offers one of its gateway models (see GatewayModelMode). Setting the
+   * model's default mode forgets the override, so the model follows its default from then on.
+   * Throws if `modelId` is not one of the deployment's gateway models.
+   *
+   * 'disabled' revokes nothing that is stored: the chats, spawners, preferences and gadget model
+   * bindings that name the model keep naming it, and stop resolving for as long as it is disabled.
+   */
+  setGatewayModelMode(modelId: string, mode: GatewayModelMode): Promise<void>;
+
+  /**
+   * Add a model to the ones the deployment provides, 'enabled' by default and listed where its
+   * provider's order puts it (see setGatewayModelOrder): after the provider's other models unless
+   * the order names its ID. Throws if the model is malformed (an empty or over-long ID or name,
+   * an over-long `behavesLike`, a token limit that isn't a positive integer), if the gateway does
+   * not serve and enable its provider (see AdminSettingsView.gatewayModels), if a suggested or
+   * added model already has its ID, if the model runtime does not know its `behavesLike` under
+   * its provider, or if what its context window reserves for the response (its output limit, or
+   * WORKERS_AI_OUTPUT_LIMIT for a Cloudflare model that gives none) leaves a prompt no room.
+   */
+  addGatewayModel(model: GatewayModel): Promise<void>;
+
+  /**
+   * Remove a model added with addGatewayModel(), along with its mode and settings. Throws if no
+   * added model has this ID; a suggested model can't be removed, only disabled.
+   *
+   * Removing frees the ID rather than reserving it. The chats, spawners and preferences that name
+   * the model resolve again if a model is later added under the same ID. A gadget model binding
+   * minted for it carries its own provider and model, so while users may add their own models
+   * (see setUserModelsEnabled) it runs once the model is removed, even if the model was disabled.
+   * To shut a model off, disable it instead.
+   */
+  removeGatewayModel(modelId: string): Promise<void>;
+
+  /**
+   * Set whether users may add models of their own, which run through the deployment's gateway
+   * like the models it provides. On by default.
+   *
+   * Off makes the deployment's models the only ones: a user can't add or edit a model, and the
+   * models users added are neither listed nor resolved. A gadget model binding stops at its next
+   * call unless a gateway model has its provider and model. Nothing stored is deleted, so the
+   * models users added work again once this is back on.
+   */
+  setUserModelsEnabled(enabled: boolean): Promise<void>;
+
+  /**
+   * Set whether the admin UI may suggest models from models.dev while an admin adds one. Off by
+   * default.
+   *
+   * The admin's browser reads the setting and, with it on, downloads models.dev's public model
+   * list while an admin adds a model, to fill in the add-model form. It changes nothing the server
+   * does: the server never contacts models.dev, and addGatewayModel() validates a suggested model
+   * like any other.
+   */
+  setModelsDevSuggestions(enabled: boolean): Promise<void>;
+
+  /**
+   * Replace what the deployment sets for one of its gateway models (see GatewayModelSettings):
+   * a field left out of `settings` is unset, and an empty `settings` unsets everything. Throws
+   * if `modelId` is not one of the deployment's gateway models, or if the compaction budget is
+   * not a positive whole number within the model's maximum (see
+   * AdminModelView.maxCompactionInputBudget).
+   *
+   * The reasoning level may be one the model lacks, since it is fitted to the model when a
+   * request is made (see ReasoningLevel).
+   */
+  setGatewayModelSettings(modelId: string, settings: GatewayModelSettings): Promise<void>;
+
+  /**
+   * Set the reasoning level of every gateway model that has none of its own, or null for each
+   * model's built-in behaviour. It never applies to a model a user added.
+   */
+  setDefaultReasoning(level: ReasoningLevel | null): Promise<void>;
+
+  /**
+   * Turn a provider on or off beside the ones CF_AI_GATEWAY_PROVIDERS lists. On is the same as
+   * listing it there: its suggested models appear in their default modes, models can be added
+   * under it, and so can users' own while those are allowed. Throws for a provider the gateway
+   * does not serve, and when turning off one that the variable lists: it is a floor, which an
+   * admin adds to.
+   *
+   * Off takes the provider's models out of the deployment's and deletes nothing: their modes and
+   * settings, and the models added under the provider, are kept for when it is back on. It stops
+   * neither a model a user already added under the provider nor a gadget model binding already
+   * minted for one of its models, which setUserModelsEnabled(false) does.
+   */
+  setGatewayProviderEnabled(provider: AiModelProvider, enabled: boolean): Promise<void>;
+
+  /**
+   * List the providers, and so their models, in the order `providers` gives: in the admin's and
+   * users' model pickers, and for the default model, which is the first one enabled. Throws
+   * unless `providers` lists each provider of AdminSettingsView.gatewayModels.providerSettings,
+   * on or off, exactly once.
+   *
+   * A provider a later release adds follows the listed ones.
+   */
+  setGatewayProviderOrder(providers: AiModelProvider[]): Promise<void>;
+
+  /**
+   * List one provider's models in the order `modelIds` gives, which also decides the provider's
+   * first model and so may change the default model (see setGatewayProviderOrder). Throws for a
+   * provider the gateway does not serve or that is off, and unless `modelIds` lists each of the
+   * provider's gateway models exactly once: suggested and added, in every mode.
+   *
+   * A model that joins the provider later, added or suggested by a later release, follows the
+   * listed ones. A removed model keeps its place until the next call, so one added again under its
+   * ID takes the place back.
+   */
+  setGatewayModelOrder(provider: AiModelProvider, modelIds: string[]): Promise<void>;
+
+  /**
+   * Send one small request to the first of a provider's SUGGESTED_MODELS through the gateway, as
+   * the admin, and report what happened within 15 seconds: the Workshop can't see which provider
+   * keys the gateway holds. It works on a provider that is off, and changes nothing. Throws for
+   * a provider the gateway does not serve; a request that fails is a result (see
+   * GatewayModelTest).
+   *
+   * A pass says that one model answered once. A 401 or 403 does not tell a provider key the
+   * gateway lacks from a CF_AI_GATEWAY_API_TOKEN that may not run models. The request is a
+   * quick one that takes none of a model's settings: testGatewayModel() sends a model the
+   * request its chats would. Auto Router's alone carries a setting, the pool its model picks
+   * from, allowed models included, since that decides which model answers.
+   */
+  testGatewayProvider(provider: AiModelProvider): Promise<GatewayModelTest>;
+
+  /**
+   * Send one request to a gateway model the way a chat turn would, through the gateway, as the
+   * admin, and report what happened within 30 seconds. The request asks for the reasoning level
+   * in effect for the model (its own, else the deployment's default, else what BuiltInReasoning
+   * describes), with the capabilities stated for it and the flags of the model it behaves like,
+   * under a response cap of at most 2,048 tokens. A level that a model takes as a token budget
+   * comes out of that cap, so it is cut to the room the cap leaves and is smaller than a chat's.
+   * It works on a model in any mode, hidden and disabled included, and changes nothing. Throws
+   * outside AI Gateway mode and for an ID that names no gateway model; a request that fails is a
+   * result (see GatewayModelTest).
+   *
+   * A pass says that the model answered that one request. It costs more than
+   * testGatewayProvider(), whose quick request is capped at a few tokens.
+   */
+  testGatewayModel(modelId: string): Promise<GatewayModelTest>;
+
+  /**
+   * Test a model as described, without adding it. It sends one request the way a chat turn would
+   * with no reasoning level set (so asking for what BuiltInReasoning describes, whatever the
+   * deployment's default level is), and one at each reasoning level the model would list once
+   * added (see AdminModelView.reasoningLevels). The requests are sent together, through the
+   * gateway, as the admin, each under testGatewayModel()'s response cap and time limit. The
+   * results come with the request that set no level first, then the levels from least to most.
+   * It stores nothing. Throws outside AI Gateway mode and for a model addGatewayModel() would
+   * refuse, for the same reason; a request that fails is a result (see GatewayModelLevelTest).
+   *
+   * A pass says that the model answered that one request. A model that lists every level is sent
+   * eight requests, each of which may use the whole response cap.
+   */
+  testNewGatewayModel(model: GatewayModel): Promise<GatewayModelLevelTest[]>;
+
+  /**
+   * Whether a newer release is available. Null unless the deploy flow installed this deployment.
+   * While automatic update checks are off (see setUpdateChecksEnabled) it asks no one and reports
+   * the last check made for the running release, if any.
+   */
+  getUpdateStatus(): Promise<DeploymentUpdateStatus | null>;
+
+  /**
+   * Ask now for the newest release, whether or not automatic update checks are on, and return
+   * the status that check produces. Null unless the deploy flow installed this deployment. Throws
+   * when the check fails.
+   */
+  checkForUpdates(): Promise<DeploymentUpdateStatus | null>;
+
+  /**
+   * Set whether the deployment checks for updates by itself. On by default. When off,
+   * getUpdateStatus() makes no outbound call and admins are never notified; checkForUpdates()
+   * still asks.
+   */
+  setUpdateChecksEnabled(enabled: boolean): Promise<void>;
+
+  /**
+   * Set how many minutes a successful update check is relied on before the deployment asks again,
+   * DEFAULT_UPDATE_CHECK_INTERVAL_MINUTES by default. A failed check is retried after the interval
+   * or 15 minutes, whichever is shorter. The deployment asks only while an admin is using it
+   * (getUpdateStatus() makes the check when one is due), never on a schedule of its own. Throws
+   * unless `minutes` is a whole number from 1 to MAX_UPDATE_CHECK_INTERVAL_MINUTES.
+   */
+  setUpdateCheckIntervalMinutes(minutes: number): Promise<void>;
+
+  /**
+   * Set how many hours a newer release must have been available before admins are notified of
+   * it, DEFAULT_UPDATE_MINIMUM_AGE_HOURS by default. It delays the notice only: an update always
+   * installs the newest release. 0 notifies as soon as a check reports an update. Throws unless
+   * `hours` is a whole number from 0 to MAX_UPDATE_HOURS.
+   */
+  setUpdateMinimumAgeHours(hours: number): Promise<void>;
+
+  /**
+   * Set how many hours a dismissed update notice stays hidden in the browser that dismissed it,
+   * DEFAULT_UPDATE_NOTICE_SNOOZE_HOURS by default. 0 means a closed notice comes back on the next
+   * visit to Home. Throws unless `hours` is a whole number from 0 to MAX_UPDATE_HOURS.
+   */
+  setUpdateNoticeSnoozeHours(hours: number): Promise<void>;
+
+  // --- Users, workspaces and admin access ---
+  //
+  // listUsers() and listWorkspaces() read the deployment-wide directory that user search reads
+  // (see setUserSearchEnabled). Durable Objects cannot be enumerated, so the directory fills as
+  // accounts and workspaces are used. An account is listed once it has started a session since the
+  // directory began recording accounts for user search, so most are listed at once, without
+  // `lastLogin` until their next session; one with no session since then is listed at its next. A workspace is listed when it is next opened. One never used again is never listed.
+
+  /**
+   * One page of the deployment's users, in id order: every account that has started a session
+   * since the directory began recording accounts. Unaffected by setUserSearchEnabled(). A page
+   * holds at most `limit` users and stops early, with a `nextCursor`, once their ids and names
+   * would pass a million characters: an id has no length limit of its own, so a count alone cannot
+   * bound a page. Rejects a `query` over 1000 characters or with a line break, and a `limit` that
+   * is not a whole number from 1 to ADMIN_LIST_MAX_LIMIT.
+   */
+  listUsers(options?: AdminUserQuery): Promise<AdminUserPage>;
+
+  /**
+   * One page of the deployment's workspaces, in id order: every workspace opened since the
+   * directory began recording workspaces, deleted ones left out. A page stops early as
+   * listUsers()'s does, counting ids, titles and owners. Rejects what listUsers() rejects.
+   */
+  listWorkspaces(options?: AdminWorkspaceQuery): Promise<AdminWorkspacePage>;
+
+  /**
+   * Open a read-only view of a workspace to investigate it (see AdminWorkspaceView), at the
+   * "metadata" level (see ADMIN_WORKSPACE_ACCESS_LEVELS). `reason` is required: it is recorded
+   * with the open and with every call made through the view, and is rejected when blank or, once
+   * trimmed, longer than MAX_ADMIN_ACCESS_REASON_LENGTH. The open is recorded as an
+   * AdminAccessRecord ("inspectWorkspace") before the view is returned, so an open whose record
+   * cannot be written is refused.
+   *
+   * Refused with a code from ADMIN_ACCESS_ERROR_CODES, checked in this order: `notAdmin` once the
+   * caller is no longer a deployment admin; `workspaceNotFound` for a malformed id; `accessOff`
+   * while the access level is "off", recorded in the deployment-wide log without the workspace
+   * being reached; `workspaceNotFound` for an id that names no workspace (never initialised or
+   * since deleted), which this neither creates nor claims; `viewExpired` should the view's
+   * lifetime run out before the workspace answers. Only `accessOff` refusals are recorded.
+   *
+   * Admin access is a deliberate exception to observer verification (see docs/observers.md): the
+   * admin is never verified against the workspace's connections nor registered as an observer, and
+   * the audit log is the compensating control.
+   */
+  inspectWorkspace(workspaceId: string, reason: string, options?: AdminInspectOptions)
+      : Promise<RpcStub<AdminWorkspaceView>>;
+
+  /**
+   * Open a read-only view of a user's account to investigate it (see AdminUserView), as
+   * inspectWorkspace() opens one of a workspace: at the "metadata" level, with `reason` and
+   * `options` under the same rules, and refused while the deployment's one access level
+   * (AdminSettingsView.adminWorkspaceAccess.effective) is "off". `userId` is the user's canonical
+   * id, exactly as listUsers() lists it. The open is recorded as an AdminUserAccessRecord
+   * ("inspectUser") before the view is returned, so an open whose record cannot be written is
+   * refused.
+   *
+   * Refused with a code from ADMIN_ACCESS_ERROR_CODES, checked in this order: `notAdmin` once the
+   * caller is no longer a deployment admin; `userNotFound` for an empty id; `accessOff` while the
+   * access level is "off", recorded in the deployment-wide log without the account being reached;
+   * `userNotFound` for an id that names no account, which this does not create; `viewExpired`
+   * should the view's lifetime run out before the account answers. Only `accessOff` refusals are
+   * recorded.
+   */
+  inspectUser(userId: string, reason: string, options?: AdminInspectOptions)
+      : Promise<RpcStub<AdminUserView>>;
+
+  /**
+   * One page of the deployment-wide admin audit log, newest first, filtered as `options` says. It
+   * holds access to workspaces and to users' accounts, changes to settings and writes to
+   * workspaces. Rejects a `limit` that is not a whole number from 1 to ADMIN_LIST_MAX_LIMIT, a
+   * filter over 1000 characters, and a malformed `cursor`.
+   */
+  listAdminAudit(options?: AdminAuditQuery): Promise<AdminAuditPage>;
+
+  /** Counts from the admin audit log over the last `days` UTC days, today included (7 by
+   * default). Throws unless `days` is a whole number from 1 to MAX_ADMIN_AUDIT_STATS_DAYS. */
+  getAdminAuditStats(options?: AdminAuditStatsQuery): Promise<AdminAuditStats>;
+
+  /**
+   * Set whether inspectWorkspace() and inspectUser() may show a workspace's and a user account's
+   * metadata (see ADMIN_WORKSPACE_ACCESS_LEVELS), DEFAULT_ADMIN_WORKSPACE_ACCESS by default.
+   * Throws for a value that is not a level, and for a level above the deployment's maximum
+   * (AdminSettingsView.adminWorkspaceAccess.max), which only its ADMIN_WORKSPACE_ACCESS_MAX
+   * environment variable can raise. "off" reaches a view already minted, of either kind, from its
+   * next call once the setting reaches it, within about a minute; a view still within its
+   * lifetime answers again once the level is back at "metadata".
+   */
+  setAdminWorkspaceAccess(access: AdminWorkspaceAccess): Promise<void>;
+
+  /**
+   * Set how many days the admin audit log keeps a record, DEFAULT_ADMIN_AUDIT_RETENTION_DAYS by
+   * default. A record older than that is no longer listed or counted, and is deleted as the log is
+   * next used. Throws
+   * unless `days` is a whole number from the deployment's minimum
+   * (AdminSettingsView.adminAuditRetentionDays.min, set by its ADMIN_AUDIT_RETENTION_MIN_DAYS
+   * environment variable) to MAX_ADMIN_AUDIT_RETENTION_DAYS.
+   */
+  setAdminAuditRetentionDays(days: number): Promise<void>;
+
+  /**
+   * Change a workspace: `action` with `args` (see AdminWriteArgs), for `reason`. Off unless the
+   * deployment's ADMIN_WORKSPACE_WRITES environment variable is "on". A reason is required, as for
+   * inspectWorkspace(), and is kept in the admins' log only.
+   *
+   * The workspace records the write (an AdminWriteRecord) in the deployment-wide log and only then
+   * runs it, so a write whose record cannot be written does not happen. That record is the write's
+   * only trace: the workspace keeps none, and its members are not told an admin acted. Each action
+   * does what a member's operation does:
+   *   - "stopAgent": stops the chat's turn as Overseer.stopAgent(chatId) does, and the chat and
+   *     its agent are told so as for any stop, except that the chat's queued steers are kept: no
+   *     client stops the turn to put them in its draft, so they go into the chat as their senders'
+   *     messages (see `steered` of AiChatMessageBody).
+   *   - "restartWorkspace": ends every session on the workspace, as a revoked collaborator does.
+   *
+   * Refused `notAdmin` for a caller who is no longer a deployment admin, `writesOff` unless
+   * ADMIN_WORKSPACE_WRITES is "on", and `workspaceNotFound` for an id that names no workspace.
+   * Rejects arguments the action does not take. A write that fails once recorded, such as a
+   * stopAgent of a chat that does not exist, keeps its record.
+   */
+  writeWorkspace(workspaceId: string, action: AdminWriteAction, args: AdminWriteArgs,
+                 reason: string): Promise<void>;
+}
+
+/** A workspace as AdminWorkspaceView.describe() presents it. */
+export type AdminWorkspaceDescription = Pick<WorkspaceMetadata,
+    "id" | "title" | "totalCost" | "containsRestrictedData" | "ownerInvitesOnly" |
+    "defaultGadgetId"> & {
+  /** The owner's profile. */
+  owner: AiChatAuthorInfo;
+  /** Every workpiece summary a "build" session sees (see WorkpieceSummary): gadgets, pending ones
+   * included, and worktrees. A gadget's `upstream` is left out: a blueprint id is a share link
+   * to that blueprint's code. */
+  workpieces: WorkpieceSummary[];
+  /** Everyone the workspace is shared with, as Overseer.listCollaborators() lists them. */
+  collaborators: CollaboratorInfo[];
+  /** When this view stops working. */
+  expiresAt: Date;
+};
+
+/** One connection (gatekeeper workpiece) of a workspace, as AdminWorkspaceView.listGatekeepers()
+ * lists it. */
+export type AdminGatekeeperInfo = {
+  /** Its workpiece id. */
+  id: WorkpieceId;
+  /** The connected resource's title, as the workspace records it. */
+  resourceTitle?: string;
+  /** The connected resource's URL, when known. */
+  resourceUrl?: string;
+  /** The vendor whose gatekeeper serves it. Absent for one with no vendor (a model, a spawner). */
+  vendorId?: string;
+  /** How it was created, without the `configuration` an agent suggested for it. Absent for one
+   * created before this was recorded. */
+  creationSpec?: GatekeeperCreationSpec;
+  /** Who created it: the member who added it, or whoever started the agent turn that created its
+   * resource. Absent for an ambient connection (`creationSpec.type` "ambient"), which the
+   * workspace takes from a singleton account its owner holds and no person creates, and for a
+   * connection whose creator was not recorded, as one made before creators were recorded. */
+  createdBy?: AiChatAuthorInfo;
+  /** The gadget bindings that point at it. `chatId` is present while one is pending in that chat. */
+  bindings: { gadgetId: WorkpieceId; name: string; chatId?: number }[];
+  /** The hooks it delivers, as Overseer.listHooks() lists them, each with an empty
+   * `description.description`. */
+  hooks: BoundHookInfo[];
+};
+
+/** A workspace's operational state, as AdminWorkspaceView.getDiagnostics() reports it. None of it
+ * is content. */
+export type AdminWorkspaceDiagnostics = {
+  /** The version of the workspace's storage schema. */
+  storageVersion: number;
+  /** When the workspace's current Durable Object instance started. */
+  instanceStartedAt: Date;
+  /** What collaborators hold on the workspace now, by role: a count of holds, not of people. Each
+   * open session counts once, and so does each capability or subscription one keeps from it, and
+   * each piece of work under way for a collaborator (an admission being verified, an agent turn
+   * resumed for them). Zero means no collaborator of that role is connected; `present` lists who
+   * is. The owner's sessions and admin views are never counted. */
+  sessions: { build: number; use: number };
+  /** The chats with an agent turn recorded, running or paused; getChatState() says which. */
+  activeAgentChatIds: number[];
+  /** Calls to callable agents recorded but not yet in their chat. */
+  pendingAgentCalls: number;
+  /** Actions waiting for approval. */
+  pendingActions: number;
+  /** The workspace's chats. */
+  chats: number;
+  /** The workspace's hooks, and how many are enabled. */
+  hooks: { total: number; enabled: number };
+  /** How many collaborators hold an observer record (see AdminObserver, which says what one
+   * means); listObservers() lists them. */
+  observers: number;
+  /** The size of the workspace's storage, in bytes. */
+  storageBytes: number;
+  /** Who has the workspace open now, as its presence roster lists them (see
+   * Overseer.subscribeToPresence()). An admin view is never among them. */
+  present: PresenceParticipant[];
+  /** When the workspace's alarm next fires. Absent while none is set. */
+  nextAlarm?: Date;
+};
+
+/** One call made on a chat's callable agent that is not in the chat yet, as
+ * AdminChatState.queuedCalls lists it. Its arguments, which its caller wrote, are not shown. */
+export type AdminQueuedAgentCall = {
+  /** Its id, unique in the workspace. A chat's calls reach it in id order. */
+  callId: number;
+  /** The method called on the agent. */
+  methodName: string;
+  /** The model the call's turn is to run on. Null when the agent's spawner names none. */
+  initiatorModelId: string | null;
+};
+
+/**
+ * What a workspace records of one chat's agent turn and of what waits on the chat, as
+ * AdminWorkspaceView.getChatState() reports it: the state behind a chat that looks stuck. The
+ * chat's title, token counts, cost and code pins are in listChats().
+ */
+export type AdminChatState = {
+  /** The agent turn recorded for the chat: one running, or one paused. Absent when no turn is
+   * recorded. */
+  turn?: {
+    /** The model the turn runs on. */
+    modelId: string;
+    /** Who started the turn: a user, or a gadget whose spawner or call started it. */
+    initiator: AiChatAuthorInfo;
+    /** Whether a call to the agent started the turn, rather than a chat message. */
+    callbackInitiated: boolean;
+    /** How many times the workspace has looked up the turn's model since it last prepared the
+     * turn to run. It grows while restarts keep finding the turn unfinished. */
+    resumeAttempts: number;
+    /** Whether the turn is paused: recorded, while the chat names no agent as responding
+     * (AiChatMetadata.activeAgent), as when it waits for a decision on an action. */
+    paused: boolean;
+  };
+  /** When the newest entry of the chat's log was written (a message, an agent step, a change, an
+   * action): the only time the workspace keeps of a turn's progress. Absent for a chat with no
+   * entry. */
+  lastMessageAt?: Date;
+  /** The calls made on the chat's agent that are not in the chat yet, oldest first. */
+  queuedCalls: AdminQueuedAgentCall[];
+  /** The ids of the actions waiting for approval that were submitted from the chat, oldest first;
+   * listActions() holds each. */
+  pendingActionIds: number[];
+};
+
+/** One attachment of a chat message, as AdminWorkspaceView.listChatAttachments() lists it: the
+ * message's ChatAttachmentRef without its bytes. Its `oid` is a hash of those bytes, so it tells
+ * whether two attachments are the same file; like the name, the type and the size, it is
+ * metadata. */
+export type AdminChatAttachment =
+    Pick<ChatAttachmentRef, "id" | "oid" | "mimeType" | "name" | "size"> & {
+  /** The sequence of the message it is attached to (AiChatMessage.sequence). */
+  sequence: number;
+};
+
+/**
+ * One gadget or worktree a chat holds changes to that are not accepted yet, as
+ * AdminWorkspaceView.listPendingChanges() lists it, with the paths the chat's current content
+ * changes against the commit those changes apply on top of. Paths are names: the view returns no
+ * file's content.
+ */
+export type AdminPendingChange = {
+  /** The gadget or worktree. */
+  gadgetId: WorkpieceId;
+  /** The commit the chat's changes to it apply on top of (ChatGadgetPin.baseCommit). Absent for a
+   * gadget the chat created that is not accepted yet: it has no commit, and each of its files is
+   * in `added`. */
+  baseCommit?: string;
+  /** The accepted code the chat's content includes (ChatGadgetPinState.mergedCommit). Absent
+   * with `baseCommit`. Accepting changes the workpiece from this commit to the chat's content,
+   * while the paths here compare that content with `baseCommit`. So where the two commits
+   * differ, as when the pin is rooted at a merge commit (after an update from mainline, or for a
+   * proposed blueprint merge) or is a worktree's pin an agent step re-rooted,
+   * listChangedPaths(mergedCommit, baseCommit) is the rest of the comparison, and the three lists
+   * can be empty while there is a change to accept. */
+  mergedCommit?: string;
+  /** The paths the chat's content holds that `baseCommit` lacks, sorted. */
+  added: string[];
+  /** The paths whose content differs from `baseCommit`'s, sorted. */
+  modified: string[];
+  /** The paths `baseCommit` holds that the chat's content lacks, sorted. */
+  removed: string[];
+};
+
+/** The account an observer chose for one connection, as AdminObserver.accountChoices lists it. */
+export type AdminObserverAccountChoice = ObserverAccountChoice & {
+  /** The vendor whose gatekeeper serves the connection, in lower case as
+   * AdminGatekeeperInfo.vendorId gives it (ObserverBindingNeed.vendorId keeps the vendor's own
+   * spelling). Absent once the connection is removed. */
+  vendorId?: string;
+};
+
+/**
+ * One collaborator who holds an observer record, as AdminWorkspaceView.listObservers() lists
+ * them. A workspace reserves the record when a collaborator first opens what was shared with them
+ * while a connection it reaches needs an account, before anything is verified, and keeps it until
+ * they lose access, whether or not that open was admitted (see docs/observers.md). So a record
+ * does not say its holder was admitted: `accountChoices` says what was verified.
+ */
+export type AdminObserver = {
+  /** Who they are: their profile as the workspace's collaborator list keeps it, or one made of
+   * their id alone when it keeps none. */
+  profile: AiChatAuthorInfo;
+  /** The account they chose for each connection, by connection id, each recorded once an
+   * admission verified it. Empty means nothing is verified yet: no admission of theirs has
+   * passed. An entry is what an admission verified then, and every open checks it again. An
+   * `accountId` names a connected account in their own user account, so the workspace knows its
+   * id and nothing else of it. */
+  accountChoices: AdminObserverAccountChoice[];
+};
+
+/**
+ * One auto-approval rule of a workspace, as AdminWorkspaceView.listAutoApprovals() lists it: a
+ * member's opt-in for actions of `actionKind` on the connection. A rule alone applies nothing. An
+ * action of that kind is applied without a manual approval only when its author also marked it
+ * `autoApprovable` (ActionDescription.autoApprovable), and never once the workspace has read
+ * restricted data (`containsRestrictedData`, which describe() reports): the rule then stays
+ * stored, and listed here, while every action waits for a manual approval.
+ */
+export type AdminAutoApproval = {
+  /** The connection the rule is on. */
+  gatekeeperId: WorkpieceId;
+  /** The kind of action the rule covers. An action matches by its kind's `tag`. */
+  actionKind: ActionKind;
+  /** Who turned the rule on. The actions it applies are applied under their authority. */
+  enabledBy: AiChatAuthorInfo;
+};
+
+/**
+ * A deployment admin's read-only view of one workspace's metadata, minted by
+ * AdminApi.inspectWorkspace(). Nothing it does changes the workspace or is seen by its members:
+ * it joins no presence and no session count, and starts no agent or connection. It returns what
+ * the "metadata" access level shows (see ADMIN_WORKSPACE_ACCESS_LEVELS) and none of what that
+ * level withholds: no method returns a chat's messages, an attachment's bytes or a file's
+ * content.
+ *
+ * Each call first passes three checks, refused unrecorded with a code from
+ * ADMIN_ACCESS_ERROR_CODES: the view has not expired (`viewExpired`), its admin is still a
+ * deployment admin (`notAdmin`), and the workspace still exists (`workspaceNotFound`). It then
+ * reads the deployment's access level (AdminSettingsView.adminWorkspaceAccess.effective), which
+ * reaches live views within about a minute of a change. While that is "off" the call is
+ * recorded and refused (`accessOff`), having read nothing. Any other call reads its answer,
+ * never through a connection: what a connection supplied is read only as the workspace stores
+ * it (the commits of a worktree checked out through one are that repository's), and the
+ * connection is not asked. It is then recorded as an AdminAccessRecord in the deployment-wide
+ * log. Only then is the call answered: nothing it read leaves the server before its record
+ * exists, and a call whose record cannot be written fails and returns nothing. The checks run
+ * again once the call has read the deployment's setting, and again once it has read its answer,
+ * just before it writes. So a call that expiry, a demotion or the workspace's deletion overtakes
+ * while it reads writes nothing. A call whose read fails is recorded as an attempt, and fails
+ * with the read's error.
+ *
+ * A workspace restart (a revocation, a deletion, a redeploy) ends the view along with every other
+ * session on the workspace; inspect again.
+ */
+export interface AdminWorkspaceView extends RpcTarget {
+  /** The workspace's metadata, owner, workpieces and collaborators, with the view's expiry. */
+  describe(): Promise<AdminWorkspaceDescription>;
+
+  /** The workspace's chats, newest first, as Overseer.listChats() lists them, without
+   * `queuedSteers`, which hold message text. */
+  listChats(): Promise<AiChatMetadata[]>;
+
+  /** What is recorded of a chat's agent turn, its newest entry, the calls queued for its agent
+   * and its pending actions (see AdminChatState). Throws for an id that names no chat. */
+  getChatState(chatId: number): Promise<AdminChatState>;
+
+  /** The attachments of a chat's messages, oldest message first, without their bytes. Their
+   * names, types, sizes and content hashes (`oid`) are metadata, as titles are. Empty for an id
+   * that names no chat. */
+  listChatAttachments(chatId: number): Promise<AdminChatAttachment[]>;
+
+  /**
+   * One page of the workspace's action log, as Overseer.listActions() pages it. Admin access is
+   * never in it (see AdminAccessRecord). Every action, observation and hook entry has an empty
+   * `description.description` and no `description.fields`: titles, states, resources and times
+   * remain.
+   */
+  listActions(options?: { beforeId?: number; filter?: ActionHistoryFilter })
+      : Promise<ActionHistoryPage>;
+
+  /**
+   * The tree at a committed head, as Overseer.listTree() gives it, read only from the objects the
+   * workspace stores. It never pulls through a connection, and throws when an object is missing.
+   * Only a permanent gadget has a head to read: throws for a pending gadget, a worktree, or an id
+   * that names no gadget.
+   */
+  listFiles(gadgetId: WorkpieceId): Promise<TreeNode[]>;
+
+  /**
+   * The history of a stored commit, as Overseer.getCommitLog() walks it: `fromCommit` first, then
+   * its ancestry, at most `depth` commits (a whole number from 1 to MAX_ADMIN_COMMIT_LOG_DEPTH,
+   * DEFAULT_ADMIN_COMMIT_LOG_DEPTH when absent). Any commit the workspace stores can start it: a
+   * gadget's head (WorkpieceSummary.commitId), a worktree's commits, a chat pin's base. Read only
+   * from the objects the workspace stores: a parent that is not stored, as below the commit a
+   * worktree was checked out at, ends that line of the walk and is never pulled. Each `message`
+   * is "": a commit message describes its change.
+   */
+  getCommitLog(fromCommit: string, depth?: number): Promise<CommitInfo[]>;
+
+  /** The tree at any stored commit, read as listFiles() reads a committed head. Any commit the
+   * workspace stores can be read: a version in a gadget's history, a worktree's commit, a chat
+   * pin's base. Throws for an id that names no stored commit, and when an object is missing. */
+  listFilesAtCommit(commitId: string): Promise<TreeNode[]>;
+
+  /** The paths that differ between two stored commits, as Overseer.listChangedPaths() lists
+   * them, read only from stored objects. Paths are names: the view returns no file's content. */
+  listChangedPaths(fromCommit: string, toCommit: string): Promise<string[]>;
+
+  /**
+   * The paths a chat's current content adds, modifies and removes against each pin's base, per
+   * workpiece it holds changes to (see AdminPendingChange), in workpiece id order. A workpiece
+   * here is a gadget or a worktree; a gadget the chat created that is not accepted yet has no
+   * pin, and lists every file as added. It is what the chat changed on top of each base, which is
+   * not always all that accepting would change (see AdminPendingChange.mergedCommit). Folded from
+   * the chat's content, edits not yet recorded in a message included, and the objects the
+   * workspace stores. Throws for an id that names no chat.
+   */
+  listPendingChanges(chatId: number): Promise<AdminPendingChange[]>;
+
+  /** The workspace's connections, oldest first, with their creators, bindings and hooks. */
+  listGatekeepers(): Promise<AdminGatekeeperInfo[]>;
+
+  /** The collaborators holding an observer record, with the account each chose for each
+   * connection (see AdminObserver). A record with no choice is one whose admission has not
+   * passed: nothing is verified for that collaborator yet. */
+  listObservers(): Promise<AdminObserver[]>;
+
+  /** The connections a recipient of `grant` would have to pass before opening what it grants, as
+   * Overseer.listObserverRequirements() lists them. It is what sharing the workspace, or one
+   * gadget, asks of the recipient: an account that each of those connections verifies. Read from
+   * the workspace's own records: no connection is asked. Throws for a gadget that cannot be
+   * shared, and when a connection `grant` reaches was made before connections could verify
+   * collaborators: any such connection for "workspace", and for a gadget only one it reaches. */
+  listObserverRequirements(grant: CollaboratorGrant): Promise<ObserverBindingNeed[]>;
+
+  /** The active share links, as Overseer.listShareLinks() lists them. Each has its id, note,
+   * creator, role, the gadget or gadgets it grants and whether it is its creator's default link,
+   * and never a key that redeems it. */
+  listShareLinks(): Promise<ShareLinkInfo[]>;
+
+  /** The auto-approval rules, each with its connection, its kind of action and who turned it on.
+   * A rule is a member's opt-in and applies nothing alone (see AdminAutoApproval): an action is
+   * applied without a manual approval only when its author also marked it `autoApprovable`, and
+   * never once the workspace has read restricted data (`containsRestrictedData`, which
+   * describe() reports), when every action waits whatever the rules say. listActions() shows
+   * each action's `description.autoApprovable` and `description.actionKind`, and `autoApproved`
+   * on one a rule applied. */
+  listAutoApprovals(): Promise<AdminAutoApproval[]>;
+
+  /** The published blueprints, as Overseer.listBlueprints() lists them. Each `id` is "" and
+   * `screenshotUrl` is left out: a blueprint's id is a share link to its code. Titles and
+   * descriptions stay, as a workspace's title does. */
+  listBlueprints(): Promise<BlueprintGadgetSummary[]>;
+
+  /** The workspace's operational state. Admin access records are not part of it: they are kept
+   * only in the deployment-wide log (AdminApi.listAdminAudit()). */
+  getDiagnostics(): Promise<AdminWorkspaceDiagnostics>;
+}
+
+/** A user's account as AdminUserView.describe() presents it. */
+export type AdminUserDescription = {
+  /** The user's profile, as AuthenticatedApi.whoami() gives it to them; `id` is their canonical
+   * user id. */
+  profile: AiChatAuthorInfo;
+  /** When the account was created. Absent for one created before the deployment recorded it. */
+  created?: Date;
+  /** When the user last started a session, as the account last told the deployment directory: to
+   * within an hour, as AdminUserRecord.lastLogin is. Absent until it has told it of one. */
+  lastLogin?: Date;
+  /** Whether the user is a deployment admin at the time of the call: named in the deployment's
+   * ADMINS variable. */
+  isAdmin: boolean;
+  /** Whether the account has a password to sign in with; false for one that signs in through a
+   * provider or Cloudflare Access. */
+  hasPassword: boolean;
+  /** Whether the user has finished onboarding. */
+  onboardingCompleted: boolean;
+  /** How many of each thing the account holds; the view's list methods give the things. */
+  counts: {
+    /** Workspaces the user owns, the provisional ones included (see
+     * AdminUserView.listWorkspaces()). */
+    ownedWorkspaces: number;
+    /** Workspaces shared with the user that they have opened. */
+    sharedWorkspaces: number;
+    /** Connected accounts. */
+    connectedAccounts: number;
+    /** Models the user added. */
+    models: number;
+    /** Sign-in sessions. */
+    sessions: number;
+    /** Blueprints of the user's own: those listBlueprints() lists as "published" or
+     * "imported". */
+    ownBlueprints: number;
+    /** Blueprints in the user's library: those listBlueprints() lists as "uploaded" or
+     * "added". */
+    libraryBlueprints: number;
+  };
+  /** When this view stops working. */
+  expiresAt: Date;
+};
+
+/** One workspace a user's account lists, as AdminUserView.listWorkspaces() lists it: what the
+ * account itself records of it. */
+export type AdminUserWorkspace = Pick<WorkspaceMetadata,
+    "title" | "totalCost" | "notificationMute"> & {
+  /** The workspace's id, as AdminApi.inspectWorkspace() takes it. */
+  id: WorkspaceMetadata["id"];
+  /** Who owns the workspace, when it is shared with the user. Absent for one the user owns. */
+  owner?: WorkspaceMetadata["owner"];
+  /** The user's role in a workspace shared with them. Absent for one the user owns. */
+  role?: WorkspaceMetadata["role"];
+  /** When the account first recorded the workspace: its creation for one the user owns, the
+   * user's first open of it for one shared with them. */
+  created: Date;
+  /** When it was last active or, for one shared with the user, when they last opened it. Absent
+   * for a provisional workspace (see AuthenticatedApi.newWorkspace()): one the user owns that has
+   * had no activity yet, which the user's own listing, AuthenticatedApi.listWorkspaces(), leaves
+   * out. */
+  lastActive?: Date;
+};
+
+/** One connected account of a user, as AdminUserView.listConnectedAccounts() lists it. What its
+ * gatekeeper says of it (AccountDescription: its display names, avatar, granted resource types
+ * and what it provides) is not shown: it is the gatekeeper's own text, and a name in it can
+ * carry a secret (an address with its token, say). */
+export type AdminUserConnectedAccount = {
+  /** Its id among the user's connected accounts, as AuthenticatedApi.disconnectAccount() takes
+   * it. */
+  id: number;
+  /** The vendor whose gatekeeper holds it. */
+  vendorId: string;
+  /** Whether the Workshop created it with no OAuth flow (see
+   * VendorDescription.autoProvisionsAccount), rather than the user connecting it. */
+  autoProvisioned: boolean;
+  /** When its credentials are expected to expire, if its gatekeeper said. */
+  credentialExpiresAt?: Date;
+  /** Whether its gatekeeper has reported its credentials expired. */
+  credentialsExpired: boolean;
+};
+
+/** A model a user added to their account, as AdminUserView.listModels() lists it. Its API token
+ * and extra headers are credentials and are never returned. Nor is its API URL: that is free
+ * text, not a credential, but a URL can carry one, so only whether one is set is reported. */
+export type AdminUserModel = {
+  /** The model's id among the user's models, as chats name it. */
+  id: string;
+  /** The display name the user gave it. */
+  name: string;
+  /** The provider that hosts it. */
+  provider: AiModelProvider;
+  /** The model's name, as given to the provider's API. */
+  model: string;
+  /** Whether it overrides the provider's API URL (AiModelConfig.apiUrl). */
+  customApiUrl: boolean;
+};
+
+/** A user's model settings, as AdminUserView.listModels() reports them. */
+export type AdminUserModels = {
+  /** The models the user added, in id order. A deployment's own AI Gateway models are not among
+   * them (see AdminSettingsView.gatewayModels). */
+  models: AdminUserModel[];
+  /** The id of the model the user prefers (AuthenticatedApi.setPreferredModel()), as stored: it
+   * may name one no longer offered. Null while none is set. */
+  preferredModel: string | null;
+  /** The id of the model the user chose for quick tasks such as chat titles
+   * (AuthenticatedApi.setQuickModel()), as stored. Null while none is set. */
+  quickModel: string | null;
+};
+
+/** One sign-in session of a user, as AdminUserView.listSessions() lists it. Never its token, nor
+ * the token's hash. */
+export type AdminUserSession = {
+  /** When it was created: a sign-in, or the staging of a device session. */
+  created: Date;
+  /** When it stops working. Only a device session has one: a session a password or provider
+   * sign-in made, the CLI's included, does not expire. */
+  expiresAt?: Date;
+  /** Present on a device session staged for a handoff its device has not completed: when that
+   * handoff lapses. It cannot sign in meanwhile. */
+  pendingUntil?: Date;
+};
+
+/** A user's sign-in sessions, as AdminUserView.listSessions() reports them. An account behind
+ * Cloudflare Access holds none. */
+export type AdminUserSessions = {
+  /** How many sessions the account holds. */
+  total: number;
+  /** The latest ADMIN_LIST_MAX_LIMIT of them, latest first. */
+  sessions: AdminUserSession[];
+};
+
+/** One blueprint a user's account holds, as AdminUserView.listBlueprints() lists it. Its id is
+ * not shown: a blueprint's id is a share link to its code, which is why
+ * AdminWorkspaceView.listBlueprints() withholds a workspace's too. */
+export type AdminUserBlueprint = {
+  /** How the account holds it. Of the user's own blueprints: "published" from one of their
+   * workspaces, or "imported" for one that names no workspace (BlueprintSource's "imported"). Of
+   * their library: "uploaded" by the user, or "added" by its id, which may be any blueprint's. */
+  held: "published" | "imported" | "uploaded" | "added";
+  /** Its title. */
+  title: string;
+  /** Its version as the account records it; each update increments it. */
+  version: number;
+  /** When that version was released. */
+  lastUpdated: Date;
+  /** For a published one, the workspace it was published from, whether or not that still
+   * exists. */
+  workspaceId?: string;
+  /** For one of the user's own ("published" or "imported"), whether it is featured
+   * deployment-wide. */
+  featured?: boolean;
+};
+
+/** A user account's operational state, as AdminUserView.getDiagnostics() reports it. The billing
+ * account's id, its credit balance and the daily count of model calls are metadata. */
+export type AdminUserDiagnostics = {
+  /** When the account's alarm next fires. Absent while none is set. */
+  nextAlarm?: Date;
+  /** Connect, reconnect and grant flows the user started that have neither finished nor lapsed
+   * (see ConnectFlowStart): a lapsed one the account has yet to sweep is not counted. */
+  pendingConnectFlows: number;
+  /** Sign-ins staged for a native app that the app has neither completed nor let lapse (see
+   * AuthenticatedApi.beginDeviceSessionHandoff()), counted as pendingConnectFlows is. */
+  pendingDeviceHandoffs: number;
+  /** The devices registered for the user's push notifications. */
+  pushDevices: {
+    /** Phones. */
+    phones: number;
+    /** Browsers. */
+    browsers: number;
+  };
+  /** Notifications the account accepted from workspaces and has yet to deliver. */
+  queuedNotifications: number;
+  /** The model calls counted against the user's daily allowance on `day` (a UTC date,
+   * YYYY-MM-DD), on a deployment that applies Cloudflare usage limits. Absent until one is
+   * counted; a `day` before today counts as none. */
+  dailyModelCalls?: {
+    /** The UTC date counted. */
+    day: string;
+    /** The calls counted on it. */
+    count: number;
+  };
+  /** The Cloudflare account the user's AI Gateway usage is billed to. Absent until the user
+   * connects one. */
+  billing?: {
+    /** The account's id, once one is chosen. */
+    accountId?: string;
+    /** Its credit balance in US dollars as last fetched; absent when unknown. */
+    creditsRemaining?: number;
+    /** When that balance was fetched. */
+    creditsUpdatedAt?: Date;
+  };
+};
+
+/**
+ * A deployment admin's read-only view of one user's account, minted by AdminApi.inspectUser(). It
+ * reads only what the account itself stores, and nothing it does changes the account or is seen by
+ * its user: it writes nothing there, starts no session, leaves the user's last login and the
+ * deployment directory alone, sets no alarm, and never calls a gatekeeper, a connected account's
+ * own included. No method connects, disconnects, renames or deletes anything. One effect is the
+ * wake's and not the view's: reaching an account whose Durable Object was asleep wakes it, and any
+ * wake delivers the notifications already queued for the user and re-arms a missing alarm.
+ *
+ * Each call runs as an AdminWorkspaceView call does, in the same order: the same checks, refused
+ * unrecorded (`viewExpired`, `notAdmin`, and `userNotFound` should the account be gone), then the
+ * deployment's access level, read as that view reads it. While that is "off" the call is recorded
+ * and refused, having read nothing (`accessOff`); any other call reads its answer, is recorded as
+ * an AdminUserAccessRecord, and only then answers.
+ *
+ * It returns what the "metadata" access level shows of an account (see
+ * ADMIN_WORKSPACE_ACCESS_LEVELS) and none of what that level withholds: no method returns what a
+ * gatekeeper says of a connected account (see AdminUserConnectedAccount) or a blueprint's id (see
+ * AdminUserBlueprint). Nor does any return what the account stores as a credential: a session
+ * token or its hash, the password's hash, a model's API token or extra headers, a push
+ * subscription, or a pending connect or sign-in ticket. A model's API URL is free text, not a
+ * credential, but a URL can carry one, so only whether one is set is reported
+ * (AdminUserModel.customApiUrl). A restart of the account's Durable Object ends the view; inspect
+ * again.
+ */
+export interface AdminUserView extends RpcTarget {
+  /** The account's profile, when it was created and last signed in, whether its user is a
+   * deployment admin, and how much it holds, with the view's expiry. */
+  describe(): Promise<AdminUserDescription>;
+
+  /** The workspaces the account lists, in id order: those the user owns, and those of other users
+   * that they have opened as a collaborator. The user's provisional workspaces are among them,
+   * each with no `lastActive`: the user's own listing, AuthenticatedApi.listWorkspaces(), leaves
+   * those out, so this lists more than their home page shows. */
+  listWorkspaces(): Promise<AdminUserWorkspace[]>;
+
+  /** The user's connected accounts, in id order, without what each one's gatekeeper says of it
+   * (see AdminUserConnectedAccount). */
+  listConnectedAccounts(): Promise<AdminUserConnectedAccount[]>;
+
+  /** The models the user added, and the ones they chose. */
+  listModels(): Promise<AdminUserModels>;
+
+  /** The account's sign-in sessions, latest first. */
+  listSessions(): Promise<AdminUserSessions>;
+
+  /** The blueprints the account holds: the user's own, then those in their library, without
+   * each one's id (see AdminUserBlueprint). */
+  listBlueprints(): Promise<AdminUserBlueprint[]>;
+
+  /** The account's operational state. */
+  getDiagnostics(): Promise<AdminUserDiagnostics>;
+}
+
+/** A partial edit to one promoted format. Absent fields are left alone. */
+export type AdminFormatPatch = {
+  enabled?: boolean;
+  agentHint?: string;
+  /**
+   * Per-field presentation overrides. A field set to null reverts to the blueprint's declaration;
+   * a field left absent is unchanged.
+   */
+  overrides?: {[K in keyof BlueprintOutput]?: BlueprintOutput[K] | null};
+};
+
+/**
+ * A gatekeeper vendor offered as a sign-in method. The login/signup pages render a "Continue with
+ * ..." button per entry, alongside (never replacing) username/password. Built from auth-capable
+ * gatekeepers (VendorDescription.providesAuth) that are in the deployment's auth allowlist.
+ */
+export type AuthVendorInfo = {
+  /** The gatekeeper vendor id (the GATEKEEPER_<NAME> binding suffix, lowercased), e.g. "google". */
+  vendorId: string;
+  /** Display name, logo, and brand color from the gatekeeper's VendorDescription. */
+  displayName: string;
+  logo?: AvatarImage;
+  color?: string;
+};
+
+/**
+ * Deployment-level configuration that the client needs at boot to decide what UI to render.
+ * Returned by `PublicApi.getServerConfig()`. Contains no secrets.
+ */
+export type ServerConfig = {
+  /**
+   * Auth-capable, allowlisted gatekeeper vendors offered as sign-in methods. Empty when none are
+   * configured (password-only).
+   */
+  authVendors: AuthVendorInfo[];
+
+  /**
+   * Whether username/password login is available. Defaults to true; an installation can disable it
+   * (DISABLE_PASSWORD_AUTH) to be OAuth-only. Forced true if no auth vendor is configured, to avoid
+   * locking everyone out.
+   */
+  passwordAuthEnabled: boolean;
+
+  /**
+   * Whether the optional Cloudflare free-tier limits + top-up flow is enabled. When false (the
+   * default, e.g. self-hosted), usage is unlimited and the credits UI is hidden.
+   */
+  cloudflareLimitsEnabled: boolean;
+
+  /**
+   * Whether new account signups are allowed (admin-configurable, default true). The signup page
+   * hides the create-account form when false.
+   */
+  signupsEnabled: boolean;
+
+  /**
+   * Whether users may search the user directory to find collaborators. When not explicitly
+   * configured, this defaults to the opposite of `signupsEnabled`. When false the share UI offers
+   * only an exact username/email field.
+   */
+  userSearchEnabled: boolean;
+
+  /**
+   * Whether gadgets may be shared to view only, as static snapshots (see
+   * AdminApi.setSnapshotSharingEnabled). When false the share UI offers only live use.
+   */
+  snapshotSharingEnabled: boolean;
+
+  /**
+   * Site name shown next to the top-bar logo (admin-configurable). Empty falls back to
+   * DEFAULT_SITE_NAME.
+   */
+  siteName: string;
+
+  /** Custom deployment logo, or undefined to use the default Cloudflare OS mark. */
+  siteLogo?: AvatarImage;
+
+  /** Deployment-wide top-bar notice (centered text in the top navigation bar). Empty when none is set. */
+  announcement: string;
+
+  /** Deployment-wide full-width banner shown across the top of the app. Empty text hides it. */
+  banner: string;
+  bannerColor: BannerColor;
+
+  /**
+   * Deployment accent (brand) color as a hex string, or "" to use the default theme. The client
+   * overrides the brand CSS variables with this (and derived shades) at runtime.
+   */
+  accentColor: string;
+
+  /**
+   * The central notification service's VAPID public key (base64url), which browsers subscribe to
+   * Web Push with. Absent when this deployment can't send browser push, which hides the browser
+   * notification setting.
+   */
+  webPushPublicKey?: string;
+
+  /**
+   * The version id of the backend answering this connection, or undefined where it has none.
+   * Compared with what VERSION_PATH answers to notice a connection that outlived a deploy.
+   */
+  backendVersion?: string;
+};
+
+/**
+ * Usage + Cloudflare-connection status for the optional limits flow. Returned by
+ * `AuthenticatedApi.getCloudflareUsage()`.
+ */
+export type CloudflareUsageInfo = {
+  /** Whether the limits flow is enabled at all. When false, the rest is informational only. */
+  cloudflareLimitsEnabled: boolean;
+  /** When true, the user has unlimited access (limits disabled) and counters are not tracked. */
+  unlimited: boolean;
+
+  /** Free-tier daily usage. */
+  dailyUsed: number;
+  dailyLimit: number;
+  remaining: number;
+  /** ISO timestamp when the daily window resets. */
+  resetAt?: string;
+
+  /** Whether the user has connected a Cloudflare account. */
+  connected: boolean;
+  /** The connected account's AI Gateway credit balance (USD), or null if unknown/not connected. */
+  balance: number | null;
+  accountId?: string;
+  accountName?: string;
+  /**
+   * True when connected but the user has multiple Cloudflare accounts and must pick which one to
+   * bill before usage can proceed. The client should prompt with selectCloudflareAccount().
+   */
+  needsAccountSelection?: boolean;
+};
+
+/** A Cloudflare account available to a connected user. Returned by `listCloudflareAccounts()`. */
+export type CloudflareAccountOption = {
+  accountId: string;
+  accountName: string;
+};
+
+/**
+ * Supported AI providers. "cloudflare-auto-router" is AI Gateway's Auto Router, which picks the
+ * model behind each request (see AUTO_ROUTER_MODEL_ID); it exists only inside a gateway.
+ */
+export type AiModelProvider =
+    "openai" | "anthropic" | "google" | "cloudflare" | "ollama" | "cloudflare-auto-router";
+
+/** The model ID of AI Gateway's Auto Router, the one model of "cloudflare-auto-router". */
+export const AUTO_ROUTER_MODEL_ID = "cloudflare/auto";
+
+/** Information about the AI gateway configuration. Returned by `AuthenticatedApi.getAiConfig()`. */
+export type AiGatewayInfo = {
+  enabled: true;
+  /**
+   * The providers the deployment enables: the ones CF_AI_GATEWAY_PROVIDERS lists and the ones its
+   * admin turned on (see AdminApi.setGatewayProviderEnabled), less "cloudflare-auto-router",
+   * whose one model is the deployment's alone. A user can add a model of their own under these
+   * only.
+   */
+  enabledProviders: AiModelProvider[];
+  /**
+   * The ID of every model the deployment provides through AI Gateway, in any mode (see
+   * GatewayModelMode). A user can't edit or delete these, nor add a model under one of these IDs.
+   */
+  builtInModelIds: string[];
+  /**
+   * Whether users may add models of their own (see AdminApi.setUserModelsEnabled). When false,
+   * addModel() and updateModel() refuse, and the models the user added are neither listed nor
+   * resolved.
+   */
+  userModelsEnabled: boolean;
+} | {
+  enabled: false;
+};
+
+/**
+ * How a deployment offers one of the models it provides through AI Gateway:
+ *   - 'enabled':  offered in model pickers.
+ *   - 'hidden':   left out of pickers but still resolves, so the chats, spawners, preferences and
+ *                 gadget model bindings that already name it keep working.
+ *   - 'disabled': left out of pickers and does not resolve: a chat or spawner that names it is
+ *                 refused, and a gadget model binding minted for it fails at its next call. Its ID
+ *                 stays reserved, so a user can't add a model of their own under it.
+ */
+export const GATEWAY_MODEL_MODES = ['enabled', 'hidden', 'disabled'] as const;
+
+/** One of GATEWAY_MODEL_MODES. */
+export type GatewayModelMode = typeof GATEWAY_MODEL_MODES[number];
+
+/** Whether `value` is a GatewayModelMode. */
+export function isGatewayModelMode(value: unknown): value is GatewayModelMode {
+  return GATEWAY_MODEL_MODES.includes(value as GatewayModelMode);
+}
+
+/**
+ * How much reasoning a model is asked for on an agent's turns, least to most. The values are the
+ * model runtime's own (pi's ModelThinkingLevel). Each model takes some of them. One it lacks is
+ * fitted to the next higher one it has, or else the next lower, so 'off' on a model that cannot
+ * stop reasoning asks for its lowest level. A model that does no reasoning is sent none.
+ */
+export const REASONING_LEVELS =
+    ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+/** One of REASONING_LEVELS. */
+export type ReasoningLevel = typeof REASONING_LEVELS[number];
+
+/** Whether `value` is a ReasoningLevel. */
+export function isReasoningLevel(value: unknown): value is ReasoningLevel {
+  return REASONING_LEVELS.includes(value as ReasoningLevel);
+}
+
+/**
+ * What a model is asked for while no reasoning level is set for it: 'adaptive' when the model
+ * itself decides whether and how much to reason, a level when the Workshop asks for that effort,
+ * and null when no level is sent.
+ */
+export type BuiltInReasoning = ReasoningLevel | 'adaptive' | null;
+
+/**
+ * The share of its compaction budget a chat's prompt may reach before the chat compacts, leaving
+ * room for the response.
+ */
+export const COMPACTION_TRIGGER_RATIO = 0.85;
+
+/**
+ * What a deployment's admin sets for one of its AI Gateway models. A field left out is unset: the
+ * model then has its built-in behaviour, or for `reasoning` the deployment's default level where
+ * one is set.
+ */
+export type GatewayModelSettings = {
+  /**
+   * The reasoning level of the agent's turns on the model, ahead of the deployment's default
+   * (see AdminApi.setDefaultReasoning). One-shot calls, such as titles, compaction summaries
+   * and gadget model bindings, ask for none either way.
+   */
+  reasoning?: ReasoningLevel;
+
+  /**
+   * The prompt budget, in tokens, that a chat on the model compacts against (see
+   * COMPACTION_TRIGGER_RATIO), in place of the model's built-in one. A positive whole number, at
+   * most the model's AdminModelView.maxCompactionInputBudget.
+   */
+  compactionInputBudget?: number;
+
+  /**
+   * For the Auto Router model only: the gateway models it may pick, as the gateway names them
+   * (`anthropic/claude-sonnet-5.5`, `openai/gpt-6-luna`, `@cf/*\/*`; `*` matches one segment).
+   * Unset, it picks among every model of the enabled providers. Each name must belong to an
+   * enabled provider, and a name whose provider is later turned off leaves the pool. The server
+   * refuses the list on any other model, and refuses an empty list or a malformed or foreign
+   * name; a name the gateway does not know fails each request, which the model's test reports.
+   */
+  allowedModels?: string[];
+};
+
+/**
+ * What a deployment's admin states that a model it adds can do. Nothing checks a stated fact
+ * against the provider: requests are built from it as it stands.
+ */
+export type GatewayModelCapabilities = {
+  /** Whether the model takes images as input, beside text. Absent while not stated. */
+  imageInput?: boolean;
+
+  /**
+   * The reasoning levels the model can be sent. A list with no level above 'off' states a model
+   * that does no reasoning. Absent while not stated.
+   */
+  reasoningLevels?: ReasoningLevel[];
+};
+
+/**
+ * The description of a model a deployment provides through AI Gateway. Its admin supplies one to
+ * add a model beside the SUGGESTED_MODELS of the providers the gateway enables.
+ */
+export type GatewayModel = {
+  /** Which AI provider hosts the model. */
+  provider: AiModelProvider;
+
+  /**
+   * Name of the model as specified to the provider's API, which is also the ID chats and
+   * preferences refer to it by.
+   */
+  id: string;
+
+  /** Display name. */
+  name: string;
+
+  /** The line the pickers show under the name, when SUGGESTED_MODELS gives the model one. */
+  description?: string;
+
+  /** The maximum tokens one request may total. */
+  contextWindow: number;
+
+  /** When present, both the requested response cap and the space reserved for it. */
+  outputLimit?: number;
+
+  /**
+   * The ID of a model of the same provider that the model runtime knows. While the runtime has
+   * no entry for this model's own ID, the model borrows that one's runtime flags: its request
+   * formats and, for what `capabilities` leaves unstated, its reasoning levels and the kinds of
+   * input it takes. Its name, limits and cost stay its own.
+   */
+  behavesLike?: string;
+
+  /**
+   * What the model is stated to do. Used only while the runtime has no entry for this model's
+   * own ID, where each stated fact comes ahead of what `behavesLike` lends.
+   */
+  capabilities?: GatewayModelCapabilities;
+};
+
+/** A model a deployment provides through AI Gateway, as its admin sees it. */
+export type AdminModel = GatewayModel & {
+  /** How the deployment offers the model. */
+  mode: GatewayModelMode;
+
+  /**
+   * The mode the model has while the admin leaves it alone: SUGGESTED_MODELS decides it for a
+   * suggested model, and an added model's is 'enabled'.
+   */
+  defaultMode: GatewayModelMode;
+
+  /** Whether the admin added the model, rather than SUGGESTED_MODELS listing it. */
+  added: boolean;
+
+  /** What the admin set for the model. Absent while nothing is set. */
+  settings?: GatewayModelSettings;
+};
+
+/** An AdminModel with what the admin UI needs in order to offer its settings. */
+export type AdminModelView = AdminModel & {
+  /** The reasoning levels the model can be sent, least to most. Empty when it takes none. */
+  reasoningLevels: ReasoningLevel[];
+
+  /**
+   * What the model is asked for while neither its settings nor the deployment's default give it
+   * a reasoning level.
+   */
+  builtInReasoning: BuiltInReasoning;
+
+  /** The compaction budget the model has while GatewayModelSettings sets none. */
+  builtInCompactionInputBudget: number;
+
+  /**
+   * The largest compaction budget the model may be given: the room its context window leaves for
+   * a prompt.
+   */
+  maxCompactionInputBudget: number;
+
+  /**
+   * Whether the model runtime has an entry for the model's own ID. When it has, the runtime's
+   * entry is used, and neither `behavesLike` nor `capabilities` is.
+   */
+  runtimeKnown: boolean;
+
+  /**
+   * For a model with a `behavesLike`, whether the model runtime knows the model it names. When
+   * it does not, there is nothing to borrow, and the model runs as one the runtime does not know
+   * for as long as it has no entry for the model's own ID either.
+   */
+  behavesLikeKnown?: boolean;
+};
+
+/** One of the providers AI Gateway serves, as a deployment's admin sees it. */
+export type AdminGatewayProvider = {
+  /** The provider. */
+  provider: AiModelProvider;
+
+  /**
+   * Who enabled the provider: the CF_AI_GATEWAY_PROVIDERS environment variable, or an admin (see
+   * AdminApi.setGatewayProviderEnabled). Absent while the provider is off.
+   */
+  enabledBy?: 'environment' | 'admin';
+};
+
+/**
+ * What one request of AdminApi.testGatewayProvider(), AdminApi.testGatewayModel() or
+ * AdminApi.testNewGatewayModel() found: the model asked, and whether it answered. A failure
+ * carries a message on one line, cut short: what the provider or the gateway answered, or why no
+ * answer came. It carries the HTTP status of the response only when the model runtime reports
+ * one, which it does not for every provider (a failed Google request has none): the message then
+ * says what there is. A pass of the Auto Router model names the gateway model that answered.
+ */
+export type GatewayModelTest = { model: string } &
+    ({ ok: true; routedModel?: string } | { ok: false; status?: number; message: string });
+
+/**
+ * One request of AdminApi.testNewGatewayModel(): its result, and the reasoning level it asked
+ * for. Null is the request sent with no level set.
+ */
+export type GatewayModelLevelTest = GatewayModelTest & { reasoning: ReasoningLevel | null };
+
+/** Configuration specifying how to connect to an AI model provider. */
+export type AiModelConfig = {
+  /** Which AI provider hosts the model? */
+  provider: AiModelProvider;
+
+  /** Name of the specific model, as specified to the provider's API. */
+  model: string;
+
+  /**
+   * Secret API token for the respective provider, for billing purposes. For providers "anthropic",
+   * "openai", and "ollama", an empty token means no key is sent at all, e.g. because a proxy
+   * authenticated through `extraHeaders` supplies its own.
+   *
+   * @secret
+   */
+  apiToken: string;
+
+  /**
+   * Cloudflare account ID owning the Workers AI deployment the token authorizes. Required for
+   * provider "cloudflare" (whose REST endpoint is account-scoped); unused for other providers.
+   */
+  accountId?: string;
+
+  /**
+   * URL of the API. If not specified, use the default for the provider. Overriding the URL is
+   * useful in order to use AI proxy products like Cloudflare's AI gateway, or even to use an
+   * alternative provider that provides a compatible API.
+   */
+  apiUrl?: string;
+
+  /**
+   * Additional HTTP headers to send with every request to the provider, keyed by header name.
+   * These override the provider's default headers of the same name (including authentication
+   * headers), which is useful for proxies that require their own credentials. Like `apiToken`
+   * and `apiUrl`, these are ignored when the Workshop routes requests through its own AI
+   * Gateway configuration rather than contacting the provider directly.
+   *
+   * @secret
+   */
+  extraHeaders?: Record<string, string>;
+
+  /**
+   * The maximum tokens one request may total, overriding the Workshop's built-in value for this
+   * model. Useful for a model the Workshop doesn't know, which is otherwise assumed to be small.
+   */
+  contextWindow?: number;
+
+  /**
+   * Overrides the built-in response cap for this model. Like `outputLimit` in the suggested-model
+   * table, it is both the requested response cap and the space reserved for it in the window.
+   */
+  outputLimit?: number;
+
+  /**
+   * The reasoning level of an agent's turns on the model. Absent gives the model's built-in
+   * behaviour. Set only on a deployment's AI Gateway models (see GatewayModelSettings).
+   */
+  reasoning?: ReasoningLevel;
+
+  /**
+   * Overrides the model's built-in compaction budget, up to the room its window leaves for a
+   * prompt. Set only on a deployment's AI Gateway models (see GatewayModelSettings).
+   */
+  compactionInputBudget?: number;
+
+  /**
+   * The model whose runtime flags this one borrows (see GatewayModel.behavesLike). Set only on
+   * the models a deployment's admin added to its AI Gateway.
+   */
+  behavesLike?: string;
+
+  /**
+   * What the model is stated to do (see GatewayModel.capabilities). Set only on the models a
+   * deployment's admin added to its AI Gateway.
+   */
+  capabilities?: GatewayModelCapabilities;
+
+  /** The pool the Auto Router model picks from; absent, the gateway's default pool applies. */
+  autoRouterPool?: AutoRouterPool;
+};
+
+/**
+ * The Auto Router model's pool: the listed gateway model names of enabled providers (see
+ * GatewayModelSettings.allowedModels), or else the enabled providers' every model.
+ */
+export type AutoRouterPool = { models: string[] } | { providers: AiModelProvider[] };
+
+/**
+ * An `AiModelConfig` whose secrets may be withheld, so that a stored configuration can be shown
+ * and edited without the client ever receiving its secrets. As returned by
+ * `AuthenticatedApi.getModelConfig()`, a `null` secret is a non-empty value that was withheld. As
+ * passed to `AuthenticatedApi.updateModel()` or `addModel()`, a `null` secret keeps (or copies)
+ * the stored value. It has none of the fields that only a deployment sets on its own models.
+ */
+export type RedactedAiModelConfig = Omit<AiModelConfig,
+    "apiToken" | "extraHeaders" | "reasoning" | "compactionInputBudget" | "behavesLike" |
+    "capabilities" | "autoRouterPool"> & {
+  /**
+   * `AiModelConfig.apiToken`, or null if withheld.
+   *
+   * @secret
+   */
+  apiToken: string | null;
+
+  /**
+   * `AiModelConfig.extraHeaders`, with each value null if withheld.
+   *
+   * @secret
+   */
+  extraHeaders?: Record<string, string | null>;
+};
+
+/**
+ * Workers AI adds the response cap to the prompt and rejects a request whose total exceeds the
+ * model's window, so every Cloudflare model reserves this much of it for the response.
+ */
+export const WORKERS_AI_OUTPUT_LIMIT = 32768;
+
+/**
+ * What a model does, which decides where it can be used. A `"language"` model writes text: it can
+ * chat and back a `LanguageModelBinding`. A `"decision"` model answers typed questions with
+ * probabilities: gadgets can bind it as a `DecisionModelBinding`, but it can't chat.
+ */
+export type ModelKind = "language" | "decision";
+
+/** One entry of SUGGESTED_MODELS. */
+type SuggestedModel = {
+  name: string;
+
+  /** A line the model pickers show under the name, when the name alone doesn't say what it does. */
+  description?: string;
+
+  /** The maximum tokens one request may total. */
+  contextWindow: number;
+
+  /** When present, both the requested response cap and the space reserved for it. */
+  outputLimit?: number;
+
+  /**
+   * When present, the preferred prompt budget used for compaction, below the model's hard context
+   * window. Can avoid long-context pricing (GPT-5.6 doubles above 272K) while retaining the full
+   * window as the hard limit.
+   */
+  compactionInputBudget?: number;
+
+  /**
+   * Makes the model's default mode 'hidden' rather than 'enabled' (see GatewayModelMode): still
+   * resolvable for stored references, not offered in pickers. Set on models superseded by a newer
+   * one, which chats, spawners, and preferences created earlier may still name. A deployment's
+   * admin can override the default for its AI Gateway.
+   */
+  hidden?: true;
+
+  /** The model's kind; absent means `"language"`. */
+  kind?: ModelKind;
+};
+
+// The literal is kept apart from the export so SuggestedModelId can derive the model ids from it.
+const SUGGESTED_MODEL_CATALOG = {
+  // First so that, when its provider is on, Auto leads the model pickers and is the model a new
+  // user or chat gets by default, unless the admin lists the providers in another order.
+  "cloudflare-auto-router": {
+    // The router answers with whichever model it picks, so the window is the smallest documented
+    // in its pool (https://developers.cloudflare.com/ai-gateway/features/auto-router/#models:
+    // Workers AI's gpt-oss-20b, 128K), and the output limit is reserved as Workers AI reserves
+    // one, in case a Workers AI model is picked.
+    [AUTO_ROUTER_MODEL_ID]: {
+      name: "Auto", description: "Best model for each request",
+      contextWindow: 128000, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
+  },
+  "cloudflare": {
+    // First, so that it is the Workers AI model a deployment defaults to.
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1017": {
+      name: "DeepSeek V4.1 Flash (Workers AI)", contextWindow: 1048576,
+      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
+    "@cf/moonshotai/kimi-k2.7-code": {
+      name: "Kimi K2.7 Code (Workers AI)", contextWindow: 262144,
+      outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
+    "@cf/zai-org/glm-5.3": {
+      name: "GLM 5.3 (Workers AI)", contextWindow: 1048576, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
+    "@cf/zai-org/glm-5.2": {
+      name: "GLM 5.2 (Workers AI)", contextWindow: 262144, outputLimit: WORKERS_AI_OUTPUT_LIMIT,
+    },
+    "@cf/zai-org/glm-5.3-flash": {
+      name: "GLM 5.3 Flash (Workers AI)", contextWindow: 1048576,
+      outputLimit: WORKERS_AI_OUTPUT_LIMIT, hidden: true,
+    },
+    "@cf/deepseek-ai/deepseek-v4-pro-0813": {
+      name: "DeepSeek V4 Pro 0813 (Workers AI)", contextWindow: 1048576,
+      outputLimit: WORKERS_AI_OUTPUT_LIMIT, hidden: true,
+    },
+    "@cf/cloudflare/clef": {name: "Clef (Workers AI)", contextWindow: 65536, kind: "decision"},
+    "@cf/cloudflare/clef-flash": {
+      name: "Clef Flash (Workers AI)", contextWindow: 65536, kind: "decision",
+    },
+  },
+  "anthropic": {
+    "claude-opus-5-5": {name: "Claude Opus 5.5", contextWindow: 1000000},
+    "claude-sonnet-5-5": {name: "Claude Sonnet 5.5", contextWindow: 1000000},
+    "claude-haiku-5-5": {name: "Claude Haiku 5.5", contextWindow: 1000000},
+    "claude-fable-5-2": {name: "Claude Fable 5.2", contextWindow: 1000000},
+    "claude-fable-5-1": {name: "Claude Fable 5.1", contextWindow: 1000000, hidden: true},
+    "claude-opus-5": {name: "Claude Opus 5", contextWindow: 1000000, hidden: true},
+    "claude-sonnet-5": {name: "Claude Sonnet 5", contextWindow: 1000000, hidden: true},
+    "claude-haiku-4-5": {name: "Claude Haiku 4.5", contextWindow: 200000, hidden: true},
+  },
+  "openai": {
+    // pi's GPT-6 catalog reports a 272K window, but these models support 1.05M. Use 272K as the
+    // preferred compaction budget, not as the hard context limit.
+    "gpt-6.1-sol": {
+      name: "GPT-6.1 Sol", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+    },
+    "gpt-6-sol": {
+      name: "GPT-6 Sol", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+      hidden: true,
+    },
+    "gpt-6-luna": {
+      name: "GPT-6 Luna", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+    },
+    "gpt-6-astra": {
+      name: "GPT-6 Astra", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+    },
+    "gpt-5.6-sol": {
+      name: "GPT 5.6 Sol", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+      hidden: true,
+    },
+    "gpt-5.6-luna": {
+      name: "GPT 5.6 Luna", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+      hidden: true,
+    },
+    "gpt-5.6-terra": {
+      name: "GPT 5.6 Terra", contextWindow: 1050000, outputLimit: 128000,
+      compactionInputBudget: 272000,
+      hidden: true,
+    },
+  },
+  "google": {
+    "gemini-3.6-flash": {name: "Gemini 3.6 Flash", contextWindow: 1048576},
+  },
+  "ollama": {
+  },
+} satisfies Record<AiModelProvider, Record<string, SuggestedModel>>;
+
+
+/**
+ * Models built into the Workshop, by provider and model id. Pickers skip the hidden ones, unless
+ * the admin of an AI Gateway deployment enabled them there.
+ */
+export const SUGGESTED_MODELS: Record<AiModelProvider, Record<string, SuggestedModel>> =
+    SUGGESTED_MODEL_CATALOG;
+
+/** A model ID listed in SUGGESTED_MODELS, optionally narrowed to one provider's catalog. */
+export type SuggestedModelId<P extends AiModelProvider = AiModelProvider> =
+  { [K in P]: keyof (typeof SUGGESTED_MODEL_CATALOG)[K] & string }[P];
+
+/** The kind of a model, named by its provider and its ID on the provider's API. */
+export function modelKind(provider: string, model: string): ModelKind {
+  return SUGGESTED_MODELS[provider as AiModelProvider]?.[model]?.kind ?? "language";
+}
+
+/**
+ * Metadata about a workspace (one Overseer DO and everything in it). Includes everything needed
+ * to render the workspace list on the front page.
+ */
+export type WorkspaceMetadata = {
+  /**
+   * Unique ID for this workspace, used with `openWorkspace()`. This is a url-safe base64 value
+   * chosen randomly when the workspace is created.
+   */
+  id: string;
+
+  /**
+   * Human-readable workspace title. Can be modified. (Per-gadget titles live on the gadget
+   * workpieces themselves; see WorkpieceSummary.)
+   */
+  title: string;
+
+  /** Total cost of AI inference in dollars, if known. */
+  totalCost?: number;
+
+  /** Whether the user has pinned this workspace to the top of their list. */
+  pinned?: boolean;
+
+  /** Set while the user has muted this workspace's notifications. */
+  notificationMute?: NotificationMute;
+
+  /**
+   * Set when the workspace is not owned by the current user. Presence of this field indicates the
+   * user is a collaborator, not the owner.
+   */
+  owner?: AiChatAuthorInfo;
+
+  /**
+   * The viewing user's effective role for this workspace. The owner is always "build". Used by the
+   * frontend to decide whether to render the full editor ("build") or the UI-only shell ("use").
+   * Absent implies "build" for backwards compatibility.
+   */
+  role?: CollaboratorRole;
+
+  /**
+   * True when the workspace has observed data marked `containsRestrictedData` (see
+   * `ObservationDescription`). It can still be shared, with collaborators verified per
+   * gatekeeper (if `ownerInvitesOnly` is also set, only the owner can add them), but its web
+   * fetches reach only the hosts the deployment admin trusts (none by default) or, where the admin
+   * allows it, a URL a user approves, and every action requires manual approval.
+   */
+  containsRestrictedData?: boolean;
+
+  /**
+   * True when the workspace has observed data marked `ownerInvitesOnly` (see
+   * `ObservationDescription`). Only collaborators the owner added directly have access: share
+   * links can no longer be created, copied, or redeemed, and only the owner can add collaborators.
+   */
+  ownerInvitesOnly?: boolean;
+
+  /**
+   * Various objects in the API specify a gadgetId, but make the property optional. When omitted,
+   * the default gadget ID should be assumed. This is largely for backwards compatibility with
+   * records that were stored before workspaces could have multiple gadgets.
+   *
+   * TODO(multi-gadget): Do a migration to backfill all gadget IDs, then eliminate the concept of
+   * a default gadget from the API.
+   */
+  defaultGadgetId?: WorkpieceId;
+
+  // TODO:
+  // - created / modified / activity times
+  // - icon? thumbnail?
+}
+
+/**
+ * WorkspaceMetadata extended with timestamps. These are available when listing workspaces from the
+ * user's collection (listWorkspaces()), but not from the Overseer (which doesn't track them).
+ */
+export type WorkspaceMetadataWithTimestamps = WorkspaceMetadata & {
+  created: Date;
+  lastActive: Date;
+}
+
+/**
+ * The icons an output format may be drawn with. A closed set because we want them to look consistent.
+ * The glyphs themselves live in the frontend, so only these keys ever cross the wire.
+ */
+export const OUTPUT_ICONS = ["fileText", "gridNine", "presentation", "appWindow", "flowArrow",
+    "kanban", "chartBar", "table", "notebook", "listChecks"] as const;
+
+/** One of `OUTPUT_ICONS`, naming a glyph the frontend knows how to draw. */
+export type OutputIcon = typeof OUTPUT_ICONS[number];
+
+/**
+ * Whether an unknown value names one of the icons this deployment can draw. Used wherever an icon
+ * arrives from outside the kernel: a published blueprint, an admin override, or the browser.
+ */
+export function isOutputIcon(value: unknown): value is OutputIcon {
+  return typeof value === "string" && (OUTPUT_ICONS as readonly string[]).includes(value);
+}
+
+/**
+ * What instantiating a blueprint produces: a Document, a Spreadsheet, a Workflow, etc. Declared
+ * by the blueprint's author (see `BlueprintMetadata.output`), inherited by every gadget instantiated
+ * from it, and used wherever that gadget is shown in place of generic gadget.
+ *
+ * Declaring this is presentation only. Any user can publish a blueprint calling itself a
+ * Document; that must be harmless. Being offered as one of the deployment's standard formats (in
+ * the New menu, or the agent's preferred list) is a separate, admin-curated decision.
+ */
+export type BlueprintOutput = {
+  /**
+   * Stable grouping slug, e.g. "document". Outputs sharing an id are grouped together on the
+   * outputs page.
+   */
+  id: string;
+
+  noun: string;
+  plural: string;
+
+  icon: OutputIcon;
+};
+
+/**
+ * One entry of the "New ..." menu, as returned by `listOutputFormats()`. This names a blueprint the
+ * deployment has promoted, instantiated with `newWorkspaceFromBlueprint(blueprintId, ...)` like any
+ * other.
+ */
+export type OutputFormatOffer = {
+  blueprintId: string;
+
+  /**
+   * How to name and draw it: the blueprint's own declaration with any deployment override
+   * applied. Also what the created gadget inherits.
+   */
+  output: BlueprintOutput;
+
+  /** The blueprint's description. */
+  description: string;
+
+  /** The blueprint needs bindings wired up before it can run. */
+  requiresSetup: boolean;
+};
+
+/** The result of `AuthenticatedApi.listOutputs()`. */
+export type ListOutputsResult = {
+  /** Every output indexed so far. */
+  outputs: OutputSummary[];
+
+  /**
+   * Set while workspaces predating the index are still being swept into it, which happens once per
+   * user after a deployment upgrades. Each call sweeps a bounded number of them, so a caller that
+   * wants the rest calls again until this is false.
+   *
+   * False means stop asking, not that the index is complete. A workspace that couldn't be reached
+   * is passed over rather than retried forever, and a sweep that reached none of them gives up for
+   * now instead of spinning. Either way the gap closes when the workspace is next opened, and the
+   * next call to this method resumes any sweep that was left unfinished.
+   */
+  catchingUp: boolean;
+};
+
+/**
+ * One entry in the user's output index: something a workspace produced that the user can open
+ * directly.
+ */
+export type OutputSummary = {
+  /** The workspace that contains this output (an `openWorkspace()` id). */
+  workspaceId: string;
+
+  /**
+   * The workpiece within that workspace. `(workspaceId, workpieceId)` uniquely identifies an
+   * output.
+   */
+  workpieceId: WorkpieceId;
+
+  /**
+   * The format this output was built as, if it came from a blueprint declaring one. Absent for a
+   * gadget built from scratch, which displays as a generic app.
+   */
+  output?: BlueprintOutput;
+
+  title: string;
+  workspaceTitle: string;
+  created: Date;
+
+  /**
+   * When the containing workspace was last active. Outputs have no activity timestamp of their
+   * own yet, so all outputs of a workspace share this value.
+   */
+  lastActive: Date;
+
+  /**
+   * Set when the containing workspace is owned by someone else (i.e. it was shared with the
+   * caller).
+   */
+  owner?: AiChatAuthorInfo;
+
+  /**
+   * The caller's role, cached on their last open and refreshed when a revocation downgrades them,
+   * so a listing can offer only the actions it permits; the workspace still authorizes each one
+   * when attempted. Absent for the caller's own workspaces, and for a shared one whose last open
+   * predates this field.
+   */
+  role?: CollaboratorRole;
+}
+
+/**
+ * Describes the client-side UI code for a Gadget. Such code is intended to run inside an iframe
+ * sandbox with no access to the outside world except through an RPC interface to the Workshop
+ * and to the Gadget's server.
+ */
+export type UiBundle = {
+  // URL from which the main bundle of UI code can be downloaded. This download contains all the
+  // Gadget's client-side assets. The URL is content-addressed to make it highly cacheable, even
+  // across multiple Gadgets sharing the same implementation (blueprint).
+  //
+  // TODO: Specify the format of what this URL returns. A raw HTML page doesn't quite work because
+  //   the client needs to initialize the sandbox with some platform libraries before loading the
+  //   Gadget itself.
+//  url: string;
+
+  /**
+   * A legacy UI's `client.js`: one module, which has no default export and imports only `data:`
+   * URLs. The page runs it with the `gadget` stub, `RpcTarget` and `RpcStub` as globals.
+   * TODO: For now we just return the code but we should switch to serving over HTTP as described
+   *   above, for caching. Or... maybe we should actually serve over RPC, but also employ the
+   *   Cache API in the browser? Or some other local storage?
+   */
+  jsCode: string;
+} | {
+  /**
+   * `client.js`, the UI's entry, then every other module it reaches through its imports, each
+   * with its relative imports rewritten to the internal keys the page's import map resolves (see
+   * `ui-page.ts`). Anyone who can use the gadget receives these, so nothing only `server.js`
+   * imports is ever included.
+   *
+   * The page starts the UI by calling `main(gadget, host)` on `client.js`'s default export, where
+   * `host` is a `GadgetHost`, and sets no globals: the `gadget` stub reaches only code `main()`
+   * passes it to, and the modules import `RpcTarget` and `RpcStub` from "capnweb", which the page
+   * maps to the Cap'n Web its RPC session uses.
+   *
+   * That keeps the stub from code that isn't handed it, not from code trying to get it: the
+   * modules share one realm, where one can intercept what another passes around. Nor is the
+   * page's connection to the server reserved for its runtime. Any module can post the iframe's
+   * RPC handshake to the Workshop, and in a browser-mode export any module can replace the
+   * globals the export's RPC session runs through.
+   */
+  modules: UiModule[];
+};
+
+/**
+ * What the page running a gadget's UI offers it besides the gadget's server: the second argument
+ * of `main(gadget, host)` (see `UiBundle.modules`). The Workshop implements it for the live view,
+ * and browser-mode export implements it too, so each method also says what it does during an
+ * export, where there is no Workshop UI.
+ *
+ * It travels on the frame's one RPC session with the page, beside `gadget`, so that a capability
+ * the host gives the gadget's UI, passed on to the gadget's server (or the reverse), never
+ * proxies through the frame.
+ */
+export interface GadgetHost {
+  /**
+   * Shows the user the chat of an agent this gadget spawned, named by its
+   * `SpawnedAgent.getChatToken()` (see `AiChatMetadata.chatToken`). The Workshop opens the chat in
+   * its chat sidebar. Does nothing where there is no chat sidebar (a use-only view, or a
+   * browser-mode export) or while the gadget isn't on screen. Throws if the token names no chat in
+   * this workspace.
+   */
+  openAgentChat(chatToken: string): Promise<void>;
+}
+
+/** One module of a Gadget UI. */
+export type UiModule = {
+  /** The module's path in the gadget's file tree, with no `.` or `..` segments. */
+  path: string;
+
+  /** The module's code, with its relative imports rewritten. */
+  code: string;
+};
+
+/**
+ * A git author/committer identity, as recorded in commits in a workspace's git object store.
+ * Derived from the committing user's profile: the display name becomes `name` and the profile ID
+ * the `email` (profile IDs that aren't email addresses get an `@localhost` placeholder appended).
+ */
+export type CommitIdentity = {
+  /** Human-readable name, e.g. "Kenton Varda". */
+  name: string;
+
+  /** Email address, e.g. "kenton@cloudflare.com" or "kenton@localhost". */
+  email: string;
+};
+
+/**
+ * Metadata of one commit in a workspace's git object store, as returned by
+ * Overseer.getCommitLog(). Commits are immutable, so results may be cached by oid.
+ */
+export type CommitInfo = {
+  /** The commit's oid (40-hex SHA-1), as found in e.g. WorkpieceSummary.commitId. */
+  oid: string;
+
+  /** Parent commit oids; empty for a root commit. */
+  parents: string[];
+
+  /** The commit message, as stored (git normalization gives it a trailing newline). */
+  message: string;
+
+  /** The commit author. */
+  author: CommitIdentity;
+
+  /** The author timestamp. */
+  timestamp: Date;
+};
+
+/**
+ * One entry of a commit's tree, as returned by Overseer.listTree(): a directory carrying its own
+ * entries, or a leaf of one of git's four non-directory modes. `name` is a single path segment
+ * (never containing `/`); a file's path is the `/`-join of the names down to it. A `symlink` and
+ * a `submodule` (gitlink) are listed with their kind and have no readable text (see
+ * FileAtCommit). Nested rather than a flat path list so the tree needs one call per commit and
+ * no parsing, and each name travels once. Carries no oids or sizes.
+ */
+export type TreeNode =
+  | { name: string; kind: "file" | "executable" | "symlink" | "submodule" }
+  | { name: string; kind: "dir"; children: TreeNode[] };
+
+/**
+ * One file's content at a commit, as returned by Overseer.readFilesAtCommit(). `text` carries
+ * the file's UTF-8 content; `absent` means the path names no entry at that commit (or names a
+ * directory); `unreadable` means the entry exists but is not a regular file -- a symlink or a
+ * submodule -- and carries a descriptive, path-flavored message suitable for display in place
+ * of the file.
+ *
+ * `blob` names a regular file by its git blob instead of carrying its content: the caller reads
+ * the bytes with Overseer.readBlob(). It is how content that is not text arrives (a NUL byte, or
+ * invalid UTF-8), and how every file over MAX_BUFFERED_BLOB_SIZE arrives. The server has not
+ * checked that a file over that size is text, so the caller applies the same rules to its bytes.
+ */
+export type FileAtCommit =
+  | { kind: "text"; text: string }
+  | { kind: "blob"; blob: BytesRef }
+  | { kind: "absent" }
+  | { kind: "unreadable"; message: string };
+
+/**
+ * Maximum number of paths one Overseer.readFilesAtCommit() call may name. Callers with more
+ * paths chunk them across calls.
+ */
+export const MAX_READ_FILES_PER_CALL = 64;
+
+/**
+ * Text bytes after which Overseer.readFilesAtCommit() stops decoding and omits the remaining
+ * requested paths from its response (the client re-requests them). Keeps one response well
+ * under the RPC message ceiling even with the UTF-16 inflation of serialized text. The first
+ * file is always returned whole, however large, so every call makes progress. A `blob` entry
+ * carries no content, so it does not count toward this budget.
+ */
+export const READ_FILES_RESPONSE_BUDGET = 8 * 1024 * 1024;
+
+/**
+ * Specifies the state of an action in the action log:
+ * * pending: Action has not been applied yet. It is waiting for approval.
+ * * approved: Action was approved and applied.
+ * * rejected: Action was rejected by the user.
+ */
+export type ActionState = "pending" | "approved" | "rejected";
+
+/**
+ * One entry in a workspace's action log, discriminated by `type`: an action a gadget asked a
+ * gatekeeper to take, an observation it made, or a hook it bound.
+ */
+export type ActionLogEntry = {
+  /** Sequential ID number for the action. Counts up from when the workspace was created. */
+  id: number;
+
+  /**
+   * Which gatekeeper produced this action? Omitted if the log entry came from a non-gatekeeper
+   * source (e.g. webFetch tool).
+   */
+  gatekeeperId?: WorkpieceId;
+
+  /**
+   * The chat this entry was made from: the chat whose agent made it, or whose slash command or
+   * gadget code did. Absent for a hook firing and for gadget code running outside any chat.
+   */
+  chatId?: number;
+
+  resourceTitle: string;
+  resourceUrl?: string;
+
+  createdAt: Date;
+  appliedAt?: Date;
+
+  state: ActionState;
+} & ({
+  type: "action";
+  description: ActionDescription;
+  /**
+   * Who resolved the action (approved or rejected it). Set when the action leaves "pending"; absent
+   * while still pending (or for legacy actions resolved before this was tracked). For an
+   * auto-approved action this is the user who enabled the rule -- auto-approvals run under their
+   * authority (see `autoApproved`).
+   */
+  resolvedBy?: AiChatAuthorInfo;
+
+  /**
+   * True when the action was applied automatically by an auto-approval rule rather than by a human
+   * clicking Approve. Only ever set alongside state "approved" (there is no automatic rejection).
+   */
+  autoApproved?: boolean;
+
+  /**
+   * True for the creation queued by createExternalResource. Approving it requires one of the
+   * approver's accounts for the gatekeeper's vendor (see GatekeeperClient.getCreationSpec()), in
+   * which the resource is created.
+   */
+  creation?: true;
+} | {
+  type: "observation";
+  description: ObservationDescription;
+} | {
+  type: "bindHook";
+
+  description: HookDescription;
+
+  /** Hook that was created by this action. `undefined` if it was later deleted. */
+  hookId?: number;
+
+  /** Is the hook currently enabled? */
+  enabled: boolean;
+
+  // Note that `state` is not meaningful for hooks. Instead of being "approved" or "rejected", they
+  // are enabled/disabled, which the user can freely toggle as often as they want.
+});
+
+/** How the approver of a creation (see ActionLogEntry.creation) chose to make it. */
+export type CreationApproval = {
+  /** The approver's connected account, for the gatekeeper's vendor, to create the resource in. */
+  accountId: number;
+
+  /**
+   * What the approver chose in that account's creation configurator (see
+   * AuthenticatedApi.startCreationConfigurator()): a vendor-defined URL only the gatekeeper reads.
+   * Omitted when they made no choice, as for a type without one.
+   */
+  configuration?: string;
+};
+
+/** A hook bound in a workspace: a gatekeeper event that wakes a gadget's code. */
+export type BoundHookInfo = {
+  id: number;
+
+  /** The gatekeeper that delivers this hook. */
+  gatekeeperId: WorkpieceId;
+
+  /** The gadget whose code this hook wakes. */
+  gadgetId: WorkpieceId;
+
+  resourceTitle?: string;
+  resourceUrl?: string;
+  description: HookDescription;
+  enabled: boolean;
+};
+
+/**
+ * Configuration for an AI spawner binding. This binding allows the gadget to programmatically
+ * create new agents, that is, start new agent chat threads, which appear in the gadget's agent
+ * chat UI as new conversations. Agents created this way don't typically edit the gadget code, but
+ * rather use the `executeCode` tool to directly invoke the gadget's bindings to perform tasks.
+ * Beyond the bindings configured here, a gadget hands an agent per-task capabilities -- RPC stubs
+ * representing specific resources or callbacks relevant to that agent session -- as the arguments
+ * of calls made on the stub that the binding's `spawnCallable()` returns.
+ *
+ * For example, a gadget that responds to emails might invoke an agent for each email message that
+ * arrives, with an RPC stub that allows it to reply to that email -- but prohibits the agent from
+ * seeing or replying to any other email, to guard against prompt injection or information leakage
+ * between email threads.
+ */
+export type AgentSpawnerConfig = {
+  /** Display name for the binding, shown in the binding list. */
+  displayName: string,
+
+  /**
+   * Model ID to run, of the gadget owner's available models. Can be `null` to just create a chat
+   * that doesn't actually run an agent -- the prompt, or the calls made on a callable agent, are
+   * appended to the chat for a human to pick up.
+   */
+  modelId: string | null,
+
+  /**
+   * The bindings available to agents spawned by this spawner: binding name (as it appears as
+   * `env.NAME` in the spawned agent's executeCode environment) -> target workpiece. This is the
+   * spawner's initial set: afterwards the chat agent may add more with `setGadgetBinding`, each
+   * a proposal that takes effect once the user accepts the chat's changes. When an agent is
+   * spawned, the spawner's bindings are snapshotted into the spawned chat's seed binding layer
+   * (entries whose targets no longer exist are dropped); the spawned agent sees only these
+   * bindings, never the workspace's default binding list.
+   *
+   * The entries are deliberately not limited to bindings held by the gadget that owns the
+   * spawner: a spawner may define bindings of its own, with its own names and targets.
+   *
+   * Once a gadget binds the spawner, every binding target joins each "use" collaborator's
+   * verification scope transitively: spawning is reachable from the gadget UI, and the spawned
+   * agent reads these bindings with the spawner creator's authority.
+   */
+  env: Record<string, WorkpieceId>,
+};
+
+/**
+ * The `vendorId` with which the agent's requestConnection asks the user to add an agent spawner
+ * (see AgentSpawnerConfig) rather than connect a gatekeeper vendor's resource. No vendor can have
+ * it: vendor ids come from binding names, which have no hyphen.
+ */
+export const AGENT_SPAWNER_CONNECTION_ID = "agent-spawner";
+
+/**
+ * Interface to a workspace's Overseer, used to display the Gadget Workshop shell UI around that
+ * workspace. Workspace-level concerns live here: the gadget registry, committed code (git
+ * commits in the workspace's shared object store, each gadget's head recorded in
+ * WorkpieceSummary.commitId), per-chat uncommitted changes (a revisioned stream of code changes per
+ * chat, applied on top of commits; see ChatCodeBase), chats, actions/hooks, sharing, and
+ * blueprint listing. Per-gadget operations live on the GadgetClient sub-capability (see
+ * createGadget()/getGadget()).
+ */
+export interface Overseer extends RpcTarget {
+  /** Get metadata describing this workspace. */
+  getMetadata(): Promise<WorkspaceMetadata>;
+
+  /**
+   * Get metadata describing this workspace and subscribe to changes.
+   *
+   * `callback` will be called once immediately with the current metadata, then again any time it
+   * changes.
+   *
+   * Disposing the returned `RpcStub` will cancel the subscription.
+   */
+  subscribeToMetadata(
+      callback: RpcStub<(metadata: WorkspaceMetadata) => void>)
+      : Promise<RpcStub<{}>>;
+
+  /**
+   * Watch who is viewing the workspace: receive the viewer roster, then updates as it changes.
+   * The current roster comes first, then incremental updates as viewers come and go. A viewer is
+   * present for the lifetime of the openWorkspace() session.
+   */
+  subscribeToPresence(subscriber: RpcStub<PresenceSubscriber>): Promise<RpcStub<{}>>;
+
+  /** Rename the workspace: change its title. */
+  setTitle(title: string): Promise<void>;
+
+  /**
+   * Instruct the workspace to delete itself, removing it from the User's workspace list and
+   * deleting all data. Further method calls will fail.
+   *
+   * TODO: Implement undelete, maybe using PITR...
+   */
+  deleteSelf(): Promise<void>;
+
+  /**
+   * Subscribe to the workspace's workpiece list, which lists its gadgets, each by ID and title.
+   *
+   * The subscriber receives one entry() per existing workpiece, followed by ready(), then
+   * incremental entry()/removed() calls as workpieces are created, renamed, or deleted, and
+   * whenever a summary field changes (a gadget's head, a worktree's accepted or head commit).
+   * Gadgets and worktrees are delivered (see WorkpieceSummary for which subscriptions see
+   * worktrees).
+   *
+   * Disposing the returned `RpcStub` will cancel the subscription.
+   */
+  subscribeToWorkpieces(subscriber: RpcStub<WorkpiecesSubscriber>): Promise<RpcStub<{}>>;
+
+  /**
+   * Create a new gadget workpiece in this workspace. `title` is required -- gadgets have no
+   * default title. The new gadget starts with no files and no bindings.
+   *
+   * If `chatId` is provided, the creation is provisional to that chat, exactly like code edits
+   * made with a chat open: a `changes` message records it in the chat log (see
+   * `createdGadgets`), and the gadget remains pending (see WorkpieceSummary.chatId) until
+   * the user accepts the chat's changes through that message (merging deletes the pending marker;
+   * reverting deletes the gadget). Without `chatId` the gadget is created permanently, with an
+   * empty initial commit as its head (see WorkpieceSummary.commitId). Throws if `chatId` names a
+   * spawned agent's chat (see AiChatMetadata.spawnerName), which may hold changes only to
+   * worktrees.
+   *
+   * `bindingName` is the name under which the gadget appears in chat envs and the workspace
+   * default binding list (see validateBindingName()). When absent, the server chooses one from
+   * the title (via the quick model when configured, else a generic fallback). Gadget binding
+   * names are unique within the workspace: throws if the name is already taken by another
+   * gadget -- including one still pending in another chat (retry after that chat's changes are
+   * accepted or reverted).
+   */
+  createGadget(title: string, chatId?: number, bindingName?: string)
+      : Promise<RpcStub<GadgetClient>>;
+
+  /**
+   * Get the gadget with the given workpiece ID. To allow for pipelining, this throws an
+   * exception if there is no such gadget.
+   *
+   * A collaborator without "build" access is verified as an observer of this one gadget here,
+   * rather than when opening the workspace, so `configureObservers` is invoked as described for
+   * AuthenticatedApi.openWorkspace(). Failing to verify for one gadget leaves the others that
+   * collaborator holds untouched. Ignored for everyone else, whom opening the workspace verified.
+   * Throws, revealing nothing more, for a gadget the caller may only view (see isViewOnly()).
+   */
+  getGadget(id: WorkpieceId, configureObservers?: RpcStub<ObserverConfigCallback>)
+      : Promise<RpcStub<GadgetClient>>;
+
+  /**
+   * Open a static snapshot of a gadget: for the owner and "build" collaborators, and for a "use"
+   * collaborator only when they may only view it (see isViewOnly()). One who holds the gadget live
+   * is refused, and opens it with getGadget(). A snapshot is a private copy of the gadget's stored
+   * state, taken now, served by the gadget's mainline code as of now, with no bindings and no
+   * network access. Because it can reach nothing the gadget can, opening one verifies nobody as an
+   * observer. Writes stay in the copy, and the copy is discarded when the returned capability is
+   * disposed (or the workspace restarts, or the gadget is deleted). Throws, like getGadget(), for a
+   * gadget the caller may not open, and for everyone while the deployment forbids snapshot sharing
+   * (see ServerConfig.snapshotSharingEnabled).
+   */
+  getGadgetSnapshot(id: WorkpieceId): Promise<RpcStub<GadgetSnapshotClient>>;
+
+  /**
+   * Whether the caller may only view the gadget, as a static snapshot (see getGadgetSnapshot()):
+   * true when the caller is a "use" collaborator none of whose grants of it is a live one (see
+   * CollaboratorGrant), in which case getGadget() refuses it. False for the owner and "build"
+   * collaborators. Throws for a gadget the caller may not open.
+   */
+  isViewOnly(id: WorkpieceId): Promise<boolean>;
+
+  /**
+   * Read a commit's whole tree as nested TreeNodes: the root directory's entries, each
+   * directory carrying its own, in git tree order (byte order of names, a directory sorting as
+   * if its name had a trailing `/`). Only tree objects are read -- never blobs -- so the
+   * response is proportional to the commit's entry count. Commits are immutable, so responses
+   * are cacheable client-side by commit ID. Like readFilesAtCommit(), the read may pull missing
+   * trees through the gatekeeper that provided the commit.
+   *
+   * Together with readFilesAtCommit() this is how clients read committed code: a workpiece's
+   * tree at its head or accepted commit (outside any chat, or when the open chat has no pin for
+   * it), and the base content of a chat's pins (see ChatCodeBase), one file at a time as it is
+   * opened or edited.
+   */
+  listTree(commitId: string): Promise<TreeNode[]>;
+
+  /**
+   * Read the content of the named files at a commit. Returns one `[path, FileAtCommit]` entry
+   * per requested path, in request order (a list of pairs rather than a path-keyed object so
+   * that file names like `__proto__`, which RPC deserialization drops from object keys, survive
+   * in transit -- see CodeChange in `@gadgets/workshop-shared/code-change`). Blobs missing from
+   * the workspace's git store are pulled in one batch through the gatekeeper that provided the
+   * commit; a pull failure fails the whole call, since it is transient or actionable rather than
+   * a fact about any one file, whereas per-file conditions -- absent path, symlink, submodule,
+   * binary content -- are reported per entry (see FileAtCommit). No file is refused for its size:
+   * one over MAX_BUFFERED_BLOB_SIZE (see `@gadgets/workshop-shared/gatekeeper`) comes back as a
+   * `blob` entry, to read with readBlob().
+   *
+   * At most MAX_READ_FILES_PER_CALL paths per call. The server stops decoding once the
+   * accumulated text exceeds READ_FILES_RESPONSE_BUDGET and omits the remaining paths from the
+   * result, so a missing entry means "not answered, ask again" -- never "absent", which is
+   * always stated explicitly. Responses are cacheable by (commit ID, path).
+   */
+  readFilesAtCommit(commitId: string, paths: string[])
+      : Promise<[path: string, FileAtCommit][]>;
+
+  /**
+   * List the paths whose entry differs between two commits' trees: added, removed, or changed
+   * in content or mode, sorted by code unit (as `Array.prototype.sort()` sorts). Only files are
+   * listed, never a directory: a symlink or submodule is listed as a file is, and a name that is
+   * a file in one tree and a directory in the other lists the file and the paths within the
+   * directory. The two commits may come in either order; the list is the same.
+   *
+   * Like listTree(), only tree objects are read, never blobs, and a subtree with the same id
+   * in both is not read at all, so the cost is proportional to what differs. The result is
+   * immutable and cacheable by the pair of commit IDs.
+   *
+   * This is how a client finds the files a merge changed: where a chat's pin has a `baseCommit`
+   * other than its `mergedCommit` (see ChatGadgetPinState), the files that differ between the
+   * two are changed in the chat even where none of the chat's code changes touch them.
+   */
+  listChangedPaths(fromCommit: string, toCommit: string): Promise<string[]>;
+
+  /**
+   * Walk the commit graph from `fromCommit` (that commit first, then its ancestry), returning up
+   * to `depth` commits' metadata -- all reachable commits when `depth` is omitted. Traversal
+   * order for merge commits follows git log's default (reverse chronological). Like
+   * listTree(), results are immutable and cacheable.
+   */
+  getCommitLog(fromCommit: string, depth?: number): Promise<CommitInfo[]>;
+
+  /**
+   * Submit one code change on a chat's branch: how a client edits files.
+   * This is the only way to edit code: committed code cannot be written directly -- gadget heads
+   * only advance when a chat's changes are accepted (see mergeChanges()).
+   *
+   * `submission.change` is expressed against the chat's content as of
+   * `(submission.generation, submission.revision)` -- that is, the submitter has applied every
+   * accepted change of that generation's stream up to and including that revision (see
+   * ChatCodeBase). The server transforms the change over any changes accepted since, validates it,
+   * appends it to the stream, and broadcasts it (AiChatSubscriber.changeApplied()); the returned
+   * `(generation, revision)` is where it landed.
+   *
+   * `submission.pins` must carry one declaration per *permanent* gadget the change touches that is
+   * not yet pinned in the chat, each naming the head commit the client's content derives from.
+   * The server checks that each declared base is the gadget's current head, or its first parent
+   * (tolerating a race with one concurrent merge), and establishes the pin atomically with the
+   * change. A declaration identical to the existing pin is accepted idempotently; one naming a
+   * different `baseCommit` (a race between two first editors) throws. Exception: a gadget still
+   * pending in this chat has no head commit to pin (see WorkpieceSummary.commitId), so its changes
+   * carry no declaration and build its content up from nothing (see ChatCodeBase). A worktree
+   * declaration is accepted iff its `baseCommit` is the worktree's accepted commit -- the
+   * content as of the chat's last accept, the analog of a gadget's head -- exactly, with no
+   * parent tolerance (only this chat's accept moves it, and that closes the generation).
+   *
+   * Retries: `submission.clientId` names the client's editing session and `submission.seq`
+   * numbers its submissions from 1. The server remembers each session's last accepted seq and
+   * where it landed -- independently of the changes themselves, so recognition survives
+   * materialization, epoch resets, and destructive generation bumps -- and answers a retry of
+   * that seq with the recorded result instead of applying it twice. A transport failure must
+   * therefore be retried with the *same* seq and an identical payload, never renumbered or
+   * re-composed (OT, unlike a CRDT, does not tolerate double-application); a same-seq
+   * submission whose content differs is a client bug and is rejected. A seq one past the last
+   * accepted (or 1 from a new session) is the next change; anything else is rejected -- discard
+   * local edits and rebuild under a fresh clientId. Only the last submission is remembered, so
+   * keep at most one in flight.
+   *
+   * While an agent turn is active, the call throws a retryable error: keep the queued change and
+   * resubmit after the turn ends. (The UI already locks editing during turns; this backstops
+   * races.)
+   *
+   * A spawned agent's chat (see AiChatMetadata.spawnerName) may hold changes only to its
+   * worktrees, as its agent may: a submission touching a gadget there is rejected.
+   *
+   * A submission still rooted in the *previous* generation, when that generation was closed by
+   * a merge (a content-preserving bump; see ChatCodeBase.generation), is transformed across the
+   * boundary and lands in the current generation, so typing straight through someone's accept
+   * is seamless. Such a submission's pin declarations are ignored (they describe pre-merge
+   * heads; the server derives the new pins itself), and it is rejected if it touches a gadget
+   * in ChatCodeBase.prior.discontinuousGadgets (the merge visibly changed that gadget's
+   * content) or a gadget that has since been re-pinned at a different base.
+   *
+   * Every other rejection means the client's local state is unusable: a generation ended by a
+   * destructive bump (revert, draft discard, turn abort), a revision older than the server's
+   * retained transform window, or an invalid change all mean the client must discard its local
+   * edits and rebuild from fresh metadata.
+   */
+  submitCodeChange(chatId: number, submission: CodeChangeSubmission)
+      : Promise<{generation: number, revision: number}>;
+
+  /** Get an existing gatekeeper by workpiece ID. Throws if the ID doesn't exist. */
+  getGatekeeperById(id: WorkpieceId): Promise<GatekeeperClient<any>>;
+
+  /**
+   * Try to create a new gatekeeper for this resource URL, such as a repository or MCP server.
+   * The gatekeeper is a connection to that one resource of a connected account, such as a GitHub
+   * repository or an MCP server's endpoint.
+   *
+   * `accountId` is the user's connected account to use to access this resource. To determine an
+   * appropriate account, use `subscribeConnectedAccounts()` with a `filter` for this URL, then
+   * let the user choose one.
+   *
+   * The new gatekeeper is a workspace-level workpiece; it is not bound into any gadget's `env` by
+   * default. Use GadgetClient.bind() / bindWithSuggestedName() to expose it to a gadget, or pass
+   * its id to acceptConnectionRequest() to hand it to the agent that asked for it.
+   */
+  newGatekeeper(accountId: number, resourceUrl: string): Promise<GatekeeperClient<any> | null>;
+
+  /**
+   * Create a new gatekeeper for an AI model binding. The model can be any returned by
+   * `AuthenticatedApi.listModels()`. A language model's gatekeeper provides a
+   * `LanguageModelBinding`, a decision model's a `DecisionModelBinding`.
+   */
+  newAiModelGatekeeper(modelId: string): Promise<GatekeeperClient<any>>;
+
+  /**
+   * Create a new gatekeeper for an agent spawner binding. This allows the gadget to
+   * programmatically spawn AI agents to complete tasks.
+   */
+  newAgentSpawnerGatekeeper(config: AgentSpawnerConfig): Promise<GatekeeperClient<any>>;
+
+  /**
+   * Fetch one page of action history, newest first by id (creation order). "all" (the default)
+   * pages every record and a record type pages that type — pending records included, each at its
+   * creation position; `filter: "pending"` pages only the currently-pending records — the query
+   * half of the query-for-state/subscribe-for-deltas contract (see subscribeToActions()).
+   *
+   * Page size is a server constant. Pages are full until the last: absence of `nextBeforeId`
+   * means the history is exhausted; otherwise it is the id of the last returned entry, to pass
+   * as `beforeId` for the next-older page.
+   */
+  listActions(options?: {beforeId?: number, filter?: ActionHistoryFilter})
+      : Promise<ActionHistoryPage>;
+
+  /**
+   * Approve an action that is currently in the "pending" state. The action will be performed on
+   * approval. Approving a creation (see ActionLogEntry.creation) requires `creation`: how the
+   * approver chose to make it.
+   */
+  approveAction(id: number, creation?: CreationApproval): Promise<void>;
+
+  /**
+   * Reject an action that is in the "pending" state. This notifies the gatekeeper that it will not
+   * be approved in the future.
+   */
+  rejectAction(id: number): Promise<void>;
+
+  /**
+   * List the hooks waking the workspace's gadgets: scheduled tasks (the scheduler's) and more.
+   * A hook is a callback through which a gatekeeper wakes a gadget: for a scheduled task (the
+   * scheduler gatekeeper), or for an incoming email or GitHub event.
+   *
+   * A gatekeeper binds a hook disabled, when the gadget or an agent registers for it, and it
+   * delivers nothing until enableHook(). The scheduler offers no way to unregister a schedule:
+   * stopping or removing one is disabling or deleting its hook (disableHook(), deleteHook()).
+   *
+   * The list spans the whole workspace; each entry names the gadget it wakes (see
+   * BoundHookInfo.gadgetId), so a per-gadget view must filter on that.
+   */
+  listHooks(): Promise<BoundHookInfo[]>;
+
+  /**
+   * Enable the hook with the given ID, so callbacks begin flowing: a scheduled task needs it.
+   * Until then the task does not run.
+   */
+  enableHook(id: number): Promise<void>;
+
+  /**
+   * Disable the hook with the given ID: callbacks stop, and a scheduled task is removed. Enabling
+   * the hook again re-creates the task's schedule from its original timing, so a one-time task
+   * whose time has passed meanwhile never runs.
+   */
+  disableHook(id: number): Promise<void>;
+
+  /**
+   * Permanently delete the hook, disabling it first, which removes a scheduled task for good.
+   */
+  deleteHook(id: number): Promise<void>;
+
+  /**
+   * Enable auto-approval of actions carrying the given `actionKind` (the
+   * ActionDescription.actionKind) on the gatekeeper identified by `gatekeeperId`. Future actions
+   * with that kind's tag whose author marked them `autoApprovable` are then applied automatically
+   * without manual approval, and any matching action(s) already pending are applied immediately.
+   *
+   * Auto-approval rules are workspace-wide per gatekeeper: approving an action kind approves it
+   * no matter which gadget invokes it.
+   *
+   * Once the workspace has read restricted data (`WorkspaceMetadata.containsRestrictedData`), rules
+   * are stored but never fire: every action pends for manual approval.
+   */
+  setAutoApprovedActionKind(gatekeeperId: WorkpieceId, actionKind: ActionKind): Promise<void>;
+
+  /**
+   * Remove the auto-approval rule for `tag` on the given gatekeeper; matching actions then
+   * require manual approval again.
+   */
+  removeAutoApprovedActionKind(gatekeeperId: WorkpieceId, tag: string): Promise<void>;
+
+  /** List the currently-enabled auto-approval rules. */
+  listAutoApprovedActionKinds(): Promise<Array<{ gatekeeperId: WorkpieceId; actionKind: ActionKind }>>;
+
+  /**
+   * List the auto-approvable action kinds offered by gatekeepers bound in this workspace. Each
+   * entry identifies its connection and reports whether a matching auto-approval rule is enabled.
+   */
+  listPreApprovableActions(): Promise<PreApprovableAction[]>;
+
+  /**
+   * Accept an agent's pending connection request (a "connectionRequest" chat message). The caller
+   * is responsible for having actually created the gatekeeper (via newGatekeeper()) and passes the
+   * resulting gatekeeper id. The gatekeeper is surfaced to the agent as a named binding in the
+   * chat's env, under the name the agent chose when it made the request (see
+   * `connectionRequest.bindingName`). This marks the request accepted, updates the inline card,
+   * and resumes the agent so it can use the resource.
+   */
+  acceptConnectionRequest(requestId: string, result: {gatekeeperId: WorkpieceId}): Promise<void>;
+
+  /**
+   * Deny an agent's pending connection request. Updates the inline card. Does NOT resume the agent:
+   * the turn stays ended so the user can decide what to tell the agent to do instead.
+   */
+  denyConnectionRequest(requestId: string): Promise<void>;
+
+  /**
+   * Approve an agent's pending request to fetch a URL (a "webFetchRequest" chat message) that the
+   * workspace's restricted mode refuses. Updates the inline card and resumes the agent, which may
+   * then fetch that URL, and follow its redirects, until the user's next prompt.
+   */
+  approveWebFetchRequest(requestId: string): Promise<void>;
+
+  /** Deny an agent's pending request to fetch a URL. Like denyConnectionRequest, the turn stays ended. */
+  denyWebFetchRequest(requestId: string): Promise<void>;
+
+  /**
+   * Subscribe to action adds/updates. Dispose the returned stub to unsubscribe.
+   *
+   * The subscription delivers live deltas only — nothing pre-existing is replayed. Query for
+   * state, subscribe for deltas: fetch the current pending set via
+   * listActions({filter: "pending"}) and resolved history via the other filters. As with
+   * subscribeToChat(), initiate the subscribe call before those reads — there is no need to
+   * await its return, only to start it first — so nothing can slip between the snapshot the
+   * pages reflect and the stream.
+   *
+   * The `startAfter` parameter is intended to be used when resubscribing after a disconnect:
+   * specify the time of the last action seen, in order to ensure no actions were missed during
+   * the disconnect. The bound is inclusive -- records last changed at exactly that time are
+   * re-delivered (entries are upserts) -- and the replay arrives in change-time order, not
+   * creation order. If not specified, the subscription starts from the current time.
+   *
+   * Do NOT use `startAfter` as a way to enumerate historical data. Use `listActions()` instead.
+   * To ensure no holes between a subscription and historical data, call `subscribeToActions()`
+   * immediately before `listActions()`, similar to `subscribeToChat()`.
+   */
+  subscribeToActions(subscriber: RpcStub<ActionsSubscriber>, startAfter?: Date): Promise<RpcStub<{}>>;
+
+  /**
+   * Mark a chat read for the current user, up to and including the timeline record at
+   * `throughSequence` (an `AiChatMessage.sequence`). If omitted, marks the whole chat read, through
+   * its latest visible message. This never moves the user's read position backwards; use
+   * `markChatUnread()` for that. Does nothing if the chat doesn't exist, and throws if the sequence
+   * is beyond the end of the chat. Not available in use-only sessions. See "Unread tracking" above
+   * `ChatReadState`.
+   */
+  markChatRead(chatId: number, throughSequence?: number): Promise<void>;
+
+  /**
+   * Mark a chat unread for the current user, starting at the timeline record at `fromSequence`: the
+   * user's read position moves to just before it, so that message and every visible message after
+   * it count as unread. If omitted, marks only the chat's latest visible message unread. Messages
+   * from before unread tracking was introduced never become unread. Returns true if the user's read
+   * state changed, or false if it was already in that state or the chat doesn't exist. Throws if the
+   * sequence is beyond the end of the chat. Not available in use-only sessions.
+   */
+  markChatUnread(chatId: number, fromSequence?: number): Promise<boolean>;
+
+  /**
+   * Enable or mute this chat's unread inbox entry, badges and alerts for the current user. Sending
+   * a first message or slash command enables notifications by default in new chats. Approval alerts
+   * bypass that default-off state, but honor an explicit mute. Existing chats stay subscribed by
+   * default; an explicit preference always takes precedence. Read history and unread dividers
+   * are preserved. Changing the preference clears queued alerts, so enabling
+   * only alerts about future activity. Throws if the chat or workspace is no longer available.
+   * Not available in use-only sessions.
+   */
+  setChatNotificationsEnabled(chatId: number, enabled: boolean): Promise<void>;
+
+  /** List past AI chats, with each one's id and title. */
+  listChats(): Promise<AiChatMetadata[]>;
+
+  /**
+   * List available language models; decision models are left out. The first listed model should
+   * be the default, unless the user has chosen something else.
+   */
+  listModels(): Promise<AiChatAuthorInfo[]>;
+
+  /**
+   * Fetch one page of messages in the chat history for the given chat thread. If `beforeSequence`
+   * is absent, fetch the current tail. Otherwise, fetch messages before that sequence.
+   *
+   * Note that if you plan to subscribe to updates, you should initiate the subscription first,
+   * before fetching history. Otherwise, you could theoretically miss a message that is sent
+   * between when you fetch the history and when you subscribe.
+   *
+   * In typical usage, the client subscribes to all chat activity upfront, but only fetches
+   * histories if and when the user opens a specific.
+   */
+  getChatHistory(chatId: number, beforeSequence?: number): Promise<AiChatHistoryPage>;
+
+  /** Fetch a single message from a chat thread. */
+  getChatMessage(chatId: number, sequence: number): Promise<AiChatMessage | undefined>;
+
+  /**
+   * Subscribe to all new chat messages (across all threads), the agent's replies among them.
+   *
+   * If `startAt` is given, it must be a date in the past. All messages starting from that date
+   * will be sent upfront. This is intended to allow resubscribing after being disconnected. If
+   * `startAt` is omitted, only new messages will be sent.
+   *
+   * Generally, a client should subscribe to chats immediately on loading the gadget editor. If
+   * the client needs to call any methods like `listChats()` to backfill content, it should make
+   * these calls after `subscribeToChat()`, so that there's no chance of missing a message. (It is
+   * not necessary to wait for `subscribeToChat()` to return -- only to initiate the call before
+   * other read calls.)
+   */
+  subscribeToChat(subscriber: RpcStub<AiChatSubscriber>, startAfter?: Date): Promise<RpcStub<{}>>;
+
+  /**
+   * Records that this client shows chat `chatId` until the returned handle is disposed, and
+   * permanently enrolls this user for private unread updates without enabling notifications.
+   * When a turn finishes in a chat someone is viewing, the workspace resends that turn's last model
+   * request just before the provider's cached copy of it would expire, so the user's next message
+   * costs less and starts sooner. The resends are billed like the turn. They stop when the last
+   * viewer leaves, at the chat's next turn, an hour after the turn, or before they would cost
+   * more than the cache miss they avoid. Throws if the chat doesn't exist.
+   */
+  viewChat(chatId: number): Promise<RpcStub<{}>>;
+
+  /**
+   * Lists the slash commands available in this workspace: the built-in ones, and those of the
+   * Gatekeepers currently attached to it, including ambient ones.
+   */
+  listSlashCommands(): Promise<SlashCommandChoice[]>;
+
+  /**
+   * Starts a new chat in this workspace with an initial message or slash-command request.
+   * A slash command always creates a visible chat event, even when it does not produce a message
+   * for the agent.
+   * Slash-command requests cannot include capsules or attachments.
+   *
+   * `modelId` is one of the IDs in the result of `listModels()`, or null to inhibit AI response
+   * (useful when using chat to talk between humans). Returns the new chat's id without waiting
+   * for the agent's turn; `waitForAgent()` waits for it to end.
+   *
+   * `formats` records where the message names one of the deployment's standard output formats, so
+   * the transcript can draw it as a chip. Display only -- what the agent reads is the noun, which
+   * is already in the text.
+   */
+  newChat(initialMessage: string | SlashCommandRequest, modelId: string | null,
+          capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+          formats?: MessageFormatRef[]): Promise<number>;
+
+  /**
+   * Send a message to the chat from this client. Sending a message causes the LLM to start
+   * running if it isn't already.
+   * While it runs, plain text with no capsules, attachments or formats steers it, on the running
+   * turn's model whatever `modelId` is, even null: it waits in `AiChatMetadata.queuedSteers` until
+   * the agent reads it. Anything else, or anything sent after `stopAgent()`, throws until the
+   * agent finishes.
+   * If a slash command produces no message, only its visible invocation event is committed and the
+   * agent does not run.
+   * Slash-command requests cannot include capsules or attachments.
+   *
+   * `modelId` is one of the IDs in the result of `listModels()`, or null to inhibit AI response
+   * (useful when using chat to talk between humans). Returns without waiting for the agent's
+   * turn; `waitForAgent()` waits for it to end.
+   *
+   */
+  sendChatMessage(chatId: number, message: string | SlashCommandRequest, modelId: string | null,
+                  capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+                  formats?: MessageFormatRef[]): Promise<void>;
+
+  /**
+   * Store raw bytes, such as a file to attach, as an immutable Git blob and return its OID. The OID
+   * comes back after durable storage. Retrying identical bytes returns the same OID. This does not
+   * change any worktree or message. Use the OID in a chat attachment, or in a worktree's whole-file
+   * `setBytes` change together with the payload's byte length. The blob must be present in this
+   * workspace's Git store.
+   *
+   * There is no size limit. A `Uint8Array` travels in one RPC message; for large content, pass
+   * `{stream, byteLength}` instead, which the server stores as it arrives without holding it
+   * whole. `byteLength` must be the stream's exact length: it is verified, and a stream that
+   * ends short of it or runs past it fails the call and stores no blob (though pieces already
+   * written may remain, unreferenced, as after any interrupted write). Either way, the OID is
+   * returned only once the whole blob is durably stored.
+   */
+  uploadBlob(content: Uint8Array | { stream: ReadableStream<Uint8Array>; byteLength: number })
+      : Promise<GitOid>;
+
+  /**
+   * Read a blob in this workspace's Git store, such as one a `blob` FileAtCommit or a chat's
+   * `setBytes` change names: the counterpart of uploadBlob(). Like readFilesAtCommit(), the read
+   * pulls a blob missing from the store through the gatekeeper that provided it.
+   */
+  readBlob(oid: GitOid): Promise<ReadableStream<Uint8Array>>;
+
+  /**
+   * Fetch the bytes of a committed chat attachment over RPC. The canonical metadata is already
+   * present in the message's ChatAttachmentRef. Images are inlined there, so this is normally used
+   * only to download non-image attachments on demand.
+   */
+  getChatAttachmentContent(chatId: number, id: string): Promise<Uint8Array>;
+
+  /**
+   * Update the title of a chat. Usually not needed as a title is generated automatically from
+   * the first message.
+   */
+  setChatTitle(chatId: number, title: string): Promise<void>;
+
+  /**
+   * Indicates that the user has requested that the chat's proposed changes be merged into the
+   * mainline. Always merges *everything* the chat proposes -- changes not yet materialized into a
+   * `changes` message are swept in first, and there is no way to accept only a subset.
+   *
+   * Accepting is only ever a fast-forward: every gadget touched by the merged changes must have
+   * its chat pin's ChatGadgetPinState.mergedCommit equal to the gadget's current head commit.
+   * If mainline has advanced past any pin, nothing at all is merged and the call returns a
+   * "stale" outcome (an expected result, not an exception; see MergeChangesResult): call
+   * updateChatFromMainline(), resolve any conflicts, and retry. Where the pin's `baseCommit` is
+   * a merge commit not yet accepted, whose first parent is `mergedCommit`, the head moves
+   * through it: to the merge commit itself if the chat changed nothing since, else to a new
+   * commit on top of it.
+   *
+   * A chat has something to accept when it holds a pin, a gadget or binding edge pending in it,
+   * or a blueprint proposal that is neither merged nor reverted. Otherwise this is a no-op and
+   * records nothing.
+   *
+   * A successful merge closes the chat's current **epoch**: all merged content now lives in
+   * commits, so the chat's code base resets to empty (every pin is dropped, the change stream
+   * restarts at revision 0 under a new generation, and the merge message records
+   * `epochBoundary`). Subsequent edits re-pin lazily against the new heads. The generation bump
+   * is content-preserving: ChatCodeBase.prior describes the closed stream, and in-flight
+   * submissions rooted in it are transformed onto the new generation rather than discarded (see
+   * submitCodeChange()), so a client typing through someone's accept loses nothing.
+   *
+   * A blueprint release the chat proposes to merge into a gadget (see
+   * AiChatMessageBody.blueprintMerges) is accepted with the rest: the gadget's new head gains
+   * the release as a parent, unless its history already holds it, and the gadget follows that
+   * blueprint from then on.
+   *
+   * Each file is taken as it stands, conflict markers included. A caller should first resolve
+   * the conflicts that the chat's still-proposed `changes` messages list
+   * (AiChatMessageBody.blueprintMerges[].conflictPaths and mainlineMerge.gadgets[].conflictPaths),
+   * as the Workshop UI does before accepting: it looks for a `<<<<<<< ` or `>>>>>>> ` line left
+   * in each of those files, and asks the user whether to accept them as they are.
+   */
+  mergeChanges(chatId: number): Promise<MergeChangesResult>;
+
+  /**
+   * Merge mainline commits that landed after this chat's pins into the chat's uncommitted state.
+   *
+   * Only *pinned* gadgets participate: an unpinned gadget's code was never modified in this
+   * chat, so it tracks mainline head live and there is nothing to merge into. For each pinned
+   * gadget whose ChatGadgetPinState.mergedCommit is behind the gadget's current head, the server
+   * computes a 3-way text merge (base = the last merged commit, ours = the head, theirs = the
+   * chat's current files) and writes it as commits: the chat's files before the update, and the
+   * merge commit, whose parents are the head and that (see MainlineMergeGadget). The chat's pin
+   * for the gadget then re-roots at the merge commit (see ChatGadgetPinRecord), with the head as
+   * its `mergedCommit`. A gadget whose files in the chat are already in the head's history had
+   * nothing of its own to merge, and re-roots at the head itself. Conflicting hunks are left
+   * inline as 3-way conflict markers (`<<<<<<<`/`|||||||`/`=======`/`>>>>>>>`) for the user or
+   * their agent to clean up; the affected paths, each qualified by its gadget's binding name
+   * (`GADGET_NAME/path`), are returned in sorted order and also recorded on the message. An
+   * empty `conflictPaths` means every file merged cleanly (or there was nothing to merge).
+   *
+   * The update is recorded as a `changes` message carrying `mainlineMerge` and declaring the
+   * re-roots, with no `change`. It then ends the chat's change stream with a destructive bump
+   * of ChatCodeBase.generation, delivered after the message: clients rebuild their content from
+   * the log, re-rooted. Changes a client has submitted and not yet had acknowledged are lost.
+   *
+   * Throws, changing nothing, if both sides changed a file and a version of it, or the merged
+   * text, is too large for a file to hold; the error names the file. Making it smaller on
+   * either side, or undoing the chat's own changes to it, lets the update through.
+   *
+   * Once the chat is up to date (and mainline hasn't moved again), mergeChanges() succeeds as a
+   * plain fast-forward through the merge commit. The update can be reverted like any other
+   * proposed change, which puts the pins back as they were before it (see revertChanges()).
+   */
+  updateChatFromMainline(chatId: number): Promise<{conflictPaths: string[]}>;
+
+  /**
+   * Indicates that the user has requested that proposed changes starting from the given sequence
+   * number in the chat thread be reverted.
+   *
+   * Throws if the range covers a still-proposed mainline merge that records no `gadgets` (see
+   * AiChatMessageBody.mainlineMerge for why such a message cannot be erased), or if the range
+   * erases the chat's conversion boundary while keeping an earlier still-proposed batch (see
+   * AiChatMessageBody.conversionBoundary; a revert covering everything, `revertFrom` 0, always
+   * satisfies this).
+   *
+   * Each pin is settled from the log as it stands after the revert: its `baseCommit` is that of
+   * its last surviving declaration, and a pin with none is removed from ChatCodeBase. Its
+   * `mergedCommit` is put back to what the earliest update from mainline the revert covers
+   * records it was before (MainlineMergeGadget.baseCommit), and is otherwise left alone.
+   * Changes not yet materialized into a message are erased
+   * along with the reverted range. Erasing already-applied changes invalidates every client's local
+   * state -- content they may have transformed against is gone -- so ChatCodeBase.generation is
+   * bumped destructively: in-flight submitCodeChange() calls fail and clients rebuild instead of
+   * corrupting the chat.
+   */
+  revertChanges(chatId: number, revertFrom: number): Promise<void>;
+
+  /**
+   * Materialize the chat's changes not yet covered by a durable `changes` message into one, without
+   * merging anything into the mainline. (Materialization also happens automatically: at agent
+   * turn start, at accept, and when the un-materialized changes grow past a size/age threshold. It
+   * invalidates nothing -- the message's `watermark` tells clients which changes it absorbed.)
+   */
+  finalizeChatDraft(chatId: number): Promise<void>;
+
+  /**
+   * Discard the chat's changes not yet materialized into a durable `changes` message, without
+   * affecting any messages. Pins those changes established (and no materialized message declared)
+   * are removed with them, and ChatCodeBase.generation is bumped destructively, exactly as with
+   * revertChanges(): clients' content contains the erased changes, so they must rebuild. A late
+   * retry of an erased change is still recognized rather than applied as new (see
+   * submitCodeChange()).
+   */
+  discardChatDraftChanges(chatId: number): Promise<void>;
+
+  /** Delete a chat thread. */
+  deleteChat(chatId: number): Promise<void>;
+
+  /**
+   * Request that any ongoing LLM session in the given chat immediately stop.
+   *
+   * If an LLM is running, the session is canceled subscribers will receive a metadata update
+   * reflecting this before `stop()` returns.
+   *
+   * If no LLM is running, `stop()` does nothing and returns immediately.
+   *
+   * Stopping drops the chat's queued steers (see `AiChatMetadata.queuedSteers`), whoever sent them.
+   * The client that stops is expected to put them in its draft, so its user can still send them.
+   */
+  stopAgent(chatId: number): Promise<void>;
+
+  /**
+   * Retry the agent on the given chat. This starts the agent without adding a new user message.
+   * The agent will re-process the existing chat history using the specified model.
+   *
+   * Throws if an agent is already running on the chat.
+   */
+  retryAgent(chatId: number, modelId: string): Promise<void>;
+
+  /**
+   * Wait for the agent's turn in a chat to end, and return the latest message the agent wrote in
+   * it. This is the way to wait for the turn `newChat()`, `sendChatMessage()` or `retryAgent()`
+   * starts: the message is then its reply (`message`), the `error` that ended it, or what it stopped
+   * to wait on (an `action`, a `connectionRequest` or a `webFetchRequest`). Returns at once if no
+   * turn is running, and null if the agent has written nothing in the chat. The other records
+   * logged under the agent, such as the `changes` a step records after its reply, are not messages
+   * it wrote.
+   *
+   * The wait ends when the chat's `AiChatMetadata.activeAgent` clears: the turn finished, failed
+   * or was stopped, or paused for the user's decision on an action. A turn that hands straight on
+   * to the next (to read the steers sent, or the calls made to the agent, while it ran) is waited
+   * through; one that starts after the wait has ended is not. A `sendChatMessage()` or `retryAgent()` call this session made
+   * before this one, pipelined rather than awaited, is waited for first, so the wait covers the
+   * turn it starts. That holds only once the call is delivered: a call with a promise among its
+   * arguments (an `uploadBlob()` result, say) is delivered when the promise resolves, which may
+   * be after this one, so await such a call before waiting.
+   *
+   * It waits as long as the turn runs. A client that wants a bound times out on its own side,
+   * which leaves the turn running; it can wait again, or stop the agent. The wait is held in the
+   * workspace's memory, so if the workspace restarts meanwhile the call fails as the connection
+   * does; the turn resumes by itself, and a new connection can wait again. A client that
+   * disconnects or lets the workspace go while waiting still counts as present in the workspace
+   * until the turn ends. Requires the same access as `getChatHistory()`.
+   */
+  waitForAgent(chatId: number): Promise<AiChatMessage | null>;
+
+  /**
+   * Subscribe to the gadget worker's console logs. This allows the user to observe console logs
+   * being produced by the gadget.
+   *
+   * At present, logs are not stored, so the only way to see them is to be subscribed when they
+   * happen.
+   *
+   * To unsubscribe, dispose the returned stub.
+   */
+  subscribeToConsoleLogs(subscriber: RpcStub<ConsoleLogSubscriber>): Promise<RpcStub<{}>>;
+
+  // --- Blueprint management ---
+  //
+  // Blueprint listing and maintenance are workspace-level (each blueprint record remembers which
+  // gadget it exports). Creating a blueprint is per-gadget: see GadgetClient.createBlueprint().
+
+  /** List blueprints created from this workspace's gadgets. */
+  listBlueprints(): Promise<BlueprintGadgetSummary[]>;
+
+  /**
+   * Update an existing blueprint. Any combination of metadata and code can be updated
+   * atomically in a single call with one propagation pass.
+   *
+   * - `title` / `description`: if provided, update the respective field.
+   * - `updateCode`: if true, release the source gadget's current committed code as the
+   *   blueprint's next version. If that code is what the blueprint's latest version already
+   *   holds, the version stays as it is.
+   * - `updateBindings`: if true, refresh the blueprint's connection annotations from
+   *   the source gadget's current bindings without changing the code snapshot.
+   *
+   * At least one option must be provided.
+   */
+  updateBlueprint(blueprintId: string, options: {
+    title?: string;
+    description?: string;
+    updateCode?: boolean;
+    updateBindings?: boolean;
+    screenshot?: BlueprintScreenshotUpload | null;
+  }): Promise<void>;
+
+  /** Delete a blueprint. Cleans up KV, R2, User DO, and local storage. */
+  deleteBlueprint(blueprintId: string): Promise<void>;
+
+  /**
+   * Retry publishing a blueprint whose `dirty` flag is set (meaning a previous propagation
+   * to User DO / KV / R2 failed).
+   */
+  retryBlueprintPublish(blueprintId: string): Promise<void>;
+
+  // --- Collaborator management ---
+
+  /**
+   * List the connections a recipient of `grant` must verify before opening what it grants, in
+   * the order the connections were created: none for a view grant, which verifies nothing.
+   * Reports what sharing will cost the recipient; it grants nothing and mints no capability.
+   */
+  listObserverRequirements(grant: CollaboratorGrant): Promise<ObserverBindingNeed[]>;
+
+  /**
+   * List who this workspace is shared with: its collaborators, the owner aside. Available to owner
+   * and all collaborators.
+   */
+  listCollaborators(): Promise<CollaboratorInfo[]>;
+
+  /**
+   * Share this workspace, or one of its gadgets (see CollaboratorGrant), with another user: invite
+   * them as a collaborator by username/email, or grant an existing one more access. The caller must
+   * be the owner or a "build" collaborator, since only their grants confer anything.
+   * A grant the caller already gave them covers (e.g. a gadget, after "build", or a view of a
+   * gadget, after the live gadget) changes nothing but the note, so sharing never narrows
+   * anyone; one that covers the caller's earlier grants to them replaces those. Returns the
+   * collaborator's info, or null if the username doesn't correspond to an existing account.
+   */
+  addCollaborator(username: string, grant: CollaboratorGrant,
+                  note?: string): Promise<CollaboratorInfo | null>;
+
+  /**
+   * Stop sharing this workspace with a user (unshare it): remove a collaborator, identified by
+   * profile.id, or with `gadgetId`, only their grants to that gadget. Access they hold through
+   * grants to the whole workspace is unaffected by the latter.
+   *
+   * Owner can remove anyone. A non-owner collaborator can only remove their own edge(s)
+   * from the target. If the target still has edges from other sources, they keep that access.
+   *
+   * `keepUsers` lists the profile.ids of users who would lose access transitively but should be
+   * retained: each is given fresh edges from the caller restoring the access they lost. Users
+   * reachable only through the removed grants who are NOT in `keepUsers` lose that access too.
+   *
+   * With `gadgetId` and `keepView`, the target is left a view of that gadget instead, as if then
+   * given `{gadgetId, mode: "view"}` by addCollaborator(), in the same mutation, so the
+   * restart that narrowing their access schedules cannot fall between the two.
+   *
+   * Returns the list of users whose access actually narrowed, including the primary target. An
+   * empty array means no one's effective access changed (the target retained it through other
+   * edges).
+   */
+  removeCollaborator(profileId: string, keepUsers: string[], gadgetId?: WorkpieceId,
+                     keepView?: boolean): Promise<AffectedCollaborator[]>;
+
+  /**
+   * Preview what removeCollaborator() would do with the same arguments: the users whose access
+   * would narrow as a consequence, so the caller can present checkboxes for which to keep.
+   */
+  previewRemoveCollaborator(profileId: string, gadgetId?: WorkpieceId)
+      : Promise<AffectedCollaborator[]>;
+
+  // --- Share link management ---
+  //
+  // A share *link* may back several keys: `createShareLink` mints the first and `newShareLinkKey`
+  // mints more on demand. Renaming, revoking, and grants apply to the link.
+
+  /**
+   * Create a share link for this workspace. The server generates a random 128-bit key, stores its
+   * HMAC-SHA-256 hash, and returns the raw key (hex-encoded) along with the id of the link it
+   * created. The caller constructs a URL from the key. The raw key is never stored server-side.
+   * Anyone who redeems the link receives `grant`. The caller must be the owner or a "build"
+   * collaborator.
+   *
+   * With `default`, the link is the caller's *default* link for `grant`: each sharer has at
+   * most one live default link per grant, which the share dialog presents apart from the named
+   * links. If the caller already has one, this mints another key for it (as `newShareLinkKey`
+   * does) instead of creating a second, and returns that link's id. Otherwise it behaves as any
+   * other link, and revoking it leaves the caller with none until they create another.
+   *
+   * A signed-in user redeems the key by passing it as `shareKey` to
+   * AuthenticatedApi.openWorkspace(), which adds them as a collaborator and opens the workspace.
+   */
+  createShareLink(grant: CollaboratorGrant, note?: string, options?: {default?: boolean})
+      : Promise<{ key: string; linkId: string }>;
+
+  /**
+   * Mint a fresh secret for an existing link so the user can copy a new URL without creating a
+   * whole new link. The old secrets remain valid, and revoking the link revokes them all together.
+   * Throws for a view link while the deployment forbids snapshot sharing (see
+   * ServerConfig.snapshotSharingEnabled).
+   */
+  newShareLinkKey(linkId: string): Promise<{ key: string }>;
+
+  /** List active share links (for management UI). */
+  listShareLinks(): Promise<ShareLinkInfo[]>;
+
+  /**
+   * Update a share link's management metadata. The raw secrets are not available after creation;
+   * this only edits the stored note used by the management UI.
+   */
+  updateShareLink(linkId: string, note?: string): Promise<void>;
+
+  /**
+   * Revoke a share link by its `linkId`, which revokes every secret ever minted for it. Users who
+   * gained access through the link may transitively lose some or all of it. `keepUsers` lists
+   * profile.ids of users who should keep the access they would lose, through fresh edges from the
+   * caller. Returns the list of users whose access actually narrowed.
+   */
+  revokeShareLink(linkId: string, keepUsers: string[]): Promise<AffectedCollaborator[]>;
+
+  /**
+   * Preview what would happen if a share link were revoked. Returns the list of users whose access
+   * would narrow as a consequence, so the caller can present checkboxes for which to keep.
+   */
+  previewRevokeShareLink(linkId: string): Promise<AffectedCollaborator[]>;
+}
+
+/** Metadata about one chat in a workspace. */
+export type AiChatMetadata = {
+  id: number,
+  title: string,
+  started: Date,
+  lastActive: Date,
+
+  /**
+   * If present, an LLM (described by the author info) is currently actively responding to the
+   * chat.
+   */
+  activeAgent?: AiChatAuthorInfo,
+
+  /**
+   * The workpieces to which this chat has proposed changes that have not been accepted yet
+   * (including changes not yet materialized into a durable `changes` message): gadgets and
+   * worktrees whose code the chat modified (pinned in the current epoch -- for a worktree, an
+   * explicit commit() counts as a modification), gadgets it provisionally created, and gadgets
+   * it added a binding to. A worktree's creation alone is not listed: the worktree is private to
+   * the chat either way, so a checkout made only to be read proposes nothing (see
+   * AiChatMessageBody.createdWorktrees). Absent (or empty) when the chat proposes nothing --
+   * the pending-changes accept/discard affordances and per-workpiece draft previews key off this
+   * list. Derived server-side and delivered on metadata updates; never submitted by clients.
+   * (This replaces the earlier `hasProposedChanges` boolean; values of that retired field may
+   * linger in stored metadata but are never delivered as truth.)
+   */
+  proposedChangeWorkpieces?: WorkpieceId[];
+
+  /**
+   * Messages sent while the agent works that it has not read yet, oldest first (see
+   * `Overseer.sendChatMessage`). Each then appears in the chat as a message marked `steered`,
+   * unless a turn ends without reading it and without failing or waiting on the user's decision:
+   * it then prompts the next turn as an ordinary message. Stopping the agent drops them all (see
+   * `Overseer.stopAgent`), unless a deployment admin's write stops it, which keeps them as
+   * `steered` messages. Absent when none.
+   */
+  queuedSteers?: {text: string, author: AiChatAuthorInfo}[];
+
+  /**
+   * True when notifications default off until each user's first participation. Absent on
+   * legacy chats, which stay subscribed. This source policy is available before unread tracking
+   * starts; the user's effective preference and explicit override come from `ChatReadState`.
+   */
+  notificationsRequireParticipation?: boolean;
+
+  /**
+   * An opaque random ID for the chat. Unlike `id`, a small integer anyone could guess, it can name
+   * the chat to a gadget: the agent spawner that created the chat hands it to the gadget
+   * (`SpawnedAgent.getChatToken()`), whose UI passes it to `GadgetHost.openAgentChat()` to show the
+   * chat. It grants no access to the chat. Absent on chats created before it was introduced.
+   */
+  chatToken?: string;
+
+  /** If this was started from an agent spawner, the spawner's display name. */
+  spawnerName?: string;
+
+  /**
+   * If this was started from an agent spawner, the spawner's id. `spawnerName` is the spawner's
+   * name when the chat started, so one spawner's runs can carry different names and two
+   * spawners' runs the same one; this tells them apart. Absent on chats spawned before it was
+   * recorded.
+   */
+  spawnerId?: WorkpieceId;
+
+  /**
+   * Present while the agent's turn is stopped on a decision only a user can make: an action it
+   * asked to wait for, a connection request, or a restricted web fetch, still pending. Derived
+   * server-side from the chat's log and delivered on metadata updates; never submitted by clients.
+   */
+  awaitingDecision?: true;
+
+  /**
+   * Tokens the model reported for this conversation's last step, if known. Cleared when compaction
+   * changes what the next prompt will contain, until a step measures it again.
+   */
+  totalTokens?: number;
+
+  /** Total cost of this conversation so far, in dollars, if known. */
+  totalCost?: number;
+
+  /**
+   * Prompt tokens this conversation has sent to the model so far, including the ones the
+   * provider read from or wrote to its prompt cache, if known. A running total, like
+   * `totalCost`: compaction does not reset it.
+   */
+  promptTokens?: number;
+
+  /** How many of `promptTokens` the provider read from its prompt cache. */
+  cacheReadTokens?: number;
+
+  /** How many of `promptTokens` the provider wrote to its prompt cache. */
+  cacheWriteTokens?: number;
+
+  /**
+   * First sequence this chat still replays. Everything before it is covered by a compaction
+   * checkpoint; those messages remain in canonical history but no longer drive current-state reads.
+   */
+  compactedTo?: number;
+
+  /**
+   * The chat's code-branch state for its *current epoch*: which gadgets are pinned (and where),
+   * plus the stream position and generation that submitCodeChange() validates against. Delivered
+   * via AiChatSubscriber.metadata(), and re-delivered when its shape changes -- a pin
+   * established or advanced, a generation bump -- but not on every accepted change: clients track
+   * `revision` live via AiChatSubscriber.changeApplied().
+   *
+   * Absent until something first needs it; an absent record means
+   * `{pins: [], generation: 0, revision: 0}`, and both sides use that reading -- a new chat's
+   * first submitCodeChange() simply passes `generation: 0, revision: 0`.
+   */
+  codeBase?: ChatCodeBase;
+};
+
+/**
+ * A chat's code-branch state (see AiChatMetadata.codeBase). A chat behaves like a branch: its
+ * uncommitted changes are one revisioned stream of code changes (see
+ * `@gadgets/workshop-shared/code-change`) applied on top of pinned commits, and accepting the
+ * changes fast-forwards each touched gadget's head (see Overseer.mergeChanges()). A gadget
+ * joins the stream only when its code is first *modified* in the chat -- at that moment it is
+ * pinned at a commit, whose tree its changes apply on top of. Unpinned gadgets always track
+ * mainline head, live, and are read via Overseer.listTree()/readFilesAtCommit(). One exception:
+ * a gadget created within this chat and still pending has no head commit to pin, so it stays
+ * unpinned while its changes build its content up from nothing (every file starts with a
+ * `set`); the merge that makes it permanent ends the epoch anyway, and in later epochs it pins
+ * like any other gadget. A worktree (see createdWorktrees) follows the same rule with its
+ * accepted commit in the role of the head: unpinned it reads as that commit's tree, its first
+ * modification pins it there, and an accept advances the accepted commit rather than creating a
+ * mainline commit.
+ *
+ * Clients derive the chat's content themselves: for each pin, start from `baseCommit`'s tree
+ * (Overseer.listTree(baseCommit), with each file's text read by path via readFilesAtCommit()
+ * only when something needs it -- an `edit` to apply, or a file the user opens; a whole
+ * repository tree is never fetched); apply the current epoch's non-reverted `changes` messages'
+ * changes in log order, from the pin's last declaration on (see ChatGadgetPinRecord, and
+ * `composeEpochChanges` in `@gadgets/workshop-shared/code-change`); then apply the changes not
+ * yet materialized into a message, delivered
+ * in revision order via AiChatSubscriber.changeApplied(). Accepting changes ends the epoch: the
+ * pin set resets to empty and the change stream restarts.
+ */
+export type ChatCodeBase = {
+  /**
+   * Per-workpiece pins: every permanent gadget, and every worktree, whose code has been modified
+   * in the current epoch.
+   */
+  pins: ChatGadgetPinState[];
+
+  /**
+   * Identifies the chat's current change stream. submitCodeChange() validates against this; it is
+   * bumped by every operation that invalidates the stream clients are rooted in. Bumps come in
+   * two classes. **Content-preserving** (a merge's epoch reset): the stream identity changes
+   * but the content carries over -- `prior` describes the closed stream, and in-flight
+   * submissions are transformed onto the new generation (see submitCodeChange()). **Destructive**
+   * (a revert, draft discard, or agent turn abort erased already-applied changes, or
+   * updateChatFromMainline() or an agent step re-rooted pins): content other clients may have
+   * transformed against is gone, so they must discard local state and rebuild. Pin additions do
+   * *not* bump -- they only append changes.
+   */
+  generation: number;
+
+  /**
+   * Sequence number of the message that opened the current epoch: an `epochBoundary` merge
+   * message, or a migrated chat's `conversionBoundary` changes message. Absent when the epoch
+   * runs from the start of the chat. Only `changes` messages after this point contribute to the
+   * chat's current content.
+   */
+  epoch?: number;
+
+  /**
+   * Revision of the most recently accepted change of the current generation's stream (changes are
+   * numbered sequentially from 1; 0 means none yet). Restarts with each generation, so
+   * `(generation, revision)` identifies a point in the chat's uncommitted-change stream. This
+   * field is a snapshot as of this metadata delivery; clients track the live position via
+   * AiChatSubscriber.changeApplied().
+   */
+  revision: number;
+
+  /**
+   * Present after a content-preserving generation bump (a merge's epoch reset): describes the
+   * closed generation so clients can hand off to the new one without losing anything. A client
+   * still processing generation `prior.generation` first applies its remaining changeApplied()
+   * deliveries -- that stream is complete once seen through `finalRevision` -- and then
+   * switches. Content is identical across the boundary for every gadget except those listed in
+   * `discontinuousGadgets`, which must be rebuilt from head (dropping pending local changes that
+   * touch them; the server would reject those anyway). Absent after a destructive bump, whose
+   * closed stream is unusable anyway.
+   */
+  prior?: {
+    /** The closed generation. */
+    generation: number;
+
+    /** The closed generation's terminal revision: its stream is complete through here. */
+    finalRevision: number;
+
+    /**
+     * Gadgets whose chat content did not carry across the epoch reset: the pin was dropped
+     * while the chat's content for the gadget differed from the new head (it was pinned but had
+     * no net change to commit, and mainline had moved past its pin). Usually empty.
+     */
+    discontinuousGadgets: WorkpieceId[];
+  };
+};
+
+/**
+ * One workpiece's pin within a chat (see ChatCodeBase): the record that the gadget's (or
+ * worktree's) code was modified for the first time in the chat's current epoch, fixing the
+ * commit its uncommitted changes apply on top of. A pin is established by that first
+ * modification -- a submitCodeChange() pin declaration, or the agent's first write (for a
+ * worktree, also its first commit()), which pins at the then-current head (a worktree's
+ * accepted commit) -- and lasts until the epoch ends or the declaring message is reverted.
+ *
+ * This shape is the declaration a client submits with a first modification
+ * (CodeChangeSubmission.pins). Its permanent record in the chat log and in compaction
+ * checkpoints is a ChatGadgetPinRecord, which only the server writes.
+ */
+export type ChatGadgetPin = {
+  /** The pinned gadget. */
+  gadgetId: WorkpieceId;
+
+  /**
+   * The commit whose tree the chat's uncommitted changes for this gadget apply on top of. Fixed
+   * until a later declaration re-roots the gadget (see ChatGadgetPinRecord): every change
+   * recorded for this gadget since is expressed against content rooted here, so nothing else
+   * moves it.
+   */
+  baseCommit: string;
+};
+
+/**
+ * A pin declaration as the chat log records it: the `pins` of a "changes" message, and of a
+ * compaction checkpoint. A declaration **re-roots** its gadget: the gadget's chat content
+ * becomes `baseCommit`'s tree, and any changes that earlier messages of the epoch recorded for
+ * the gadget no longer count. Every fold of the log applies that one rule, so a closed epoch's
+ * content is reconstructed by starting each gadget from its last surviving declaration's tree
+ * and applying the changes recorded from that message on. A reverted message declares nothing,
+ * so reverting a re-root brings back the declaration before it and the changes recorded since.
+ */
+export type ChatGadgetPinRecord = ChatGadgetPin & {
+  /**
+   * ChatGadgetPinState.mergedCommit as of the declaration, for whoever describes it. Absent
+   * when it equals `baseCommit`. A record of the past only: the pin's live `mergedCommit` is
+   * never set from it.
+   */
+  mergedCommit?: string;
+};
+
+/**
+ * A pin's current state within a chat (see ChatCodeBase.pins): its current declaration, plus how
+ * far mainline has been merged into the chat since. That addition is live state rather than
+ * history, which is why it is absent from the declaration a client submits.
+ */
+export type ChatGadgetPinState = ChatGadgetPin & {
+  /**
+   * The most recent mainline commit whose content the chat's content for this gadget includes.
+   * Accepting the chat's changes requires this to equal the gadget's current head
+   * (WorkpieceSummary.commitId); a difference means the chat is stale and the UI should offer
+   * updating from mainline.
+   *
+   * It starts equal to `baseCommit`. An update from mainline recorded before re-roots existed
+   * advanced it to a descendant of `baseCommit`. A re-root that merges mainline into the chat
+   * declares a merge commit as `baseCommit` and sets this to the merge's first parent, the head
+   * that was merged; accepting then fast-forwards the head from here through the merge commit
+   * (see Overseer.mergeChanges()). A revert puts back what the earliest update it covers
+   * records the pin had before (see AiChatMessageBody.mainlineMerge).
+   *
+   * A worktree's is always its accepted commit (WorktreeSummary.pinBase). An agent step can
+   * re-root a worktree's pin at a commit of its own, holding the result of a command it ran
+   * there, which then differs from this; accepting commits the chat's content on this commit.
+   */
+  mergedCommit: string;
+};
+
+/**
+ * One client code-change submission (see Overseer.submitCodeChange() for the full validation and
+ * retry contract).
+ */
+export type CodeChangeSubmission = {
+  /**
+   * The generation of the chat's change stream the submission is rooted in (see
+   * ChatCodeBase.generation).
+   */
+  generation: number;
+
+  /**
+   * The revision within `generation` the change is expressed against: the submitter has applied
+   * every accepted change up to and including this revision (0 = none). The server transforms the
+   * change over any changes accepted since.
+   */
+  revision: number;
+
+  /**
+   * Identifies the client's editing session: a client-generated random token (e.g. a UUID),
+   * minted fresh each time the client builds or rebuilds its local editing state and never
+   * shared between concurrent sessions (two tabs are two clients). Together with `seq` this
+   * makes submissions idempotent: the server remembers each session's last accepted submission
+   * and recognizes retries. Sessions are scoped to the authenticated user, so the token only
+   * needs to be unique among that user's own sessions. See Overseer.submitCodeChange() for the full
+   * contract.
+   */
+  clientId: string;
+
+  /**
+   * This submission's sequence number within the client session, starting at 1 and incrementing
+   * by 1 per change. Retry a transport failure with the same seq and an identical payload -- never
+   * renumber or re-compose a submitted change; the server rejects a reused seq whose content
+   * differs. Because the server remembers only the last accepted seq per session, at most one
+   * submission may be in flight at a time (see Overseer.submitCodeChange()).
+   */
+  seq: number;
+
+  /**
+   * Pin declarations, one per permanent gadget this change touches that is not yet pinned in the
+   * chat (a gadget still pending in the chat is never pinned or declared), and one per worktree
+   * it touches that is not yet pinned -- pending or not, since a worktree's content is its
+   * accepted commit's tree, never built up from nothing. The same shape is what the chat log
+   * keeps permanently; see Overseer.submitCodeChange() for the validation rules.
+   */
+  pins?: ChatGadgetPin[];
+
+  /** The change itself. */
+  change: CodeChange;
+};
+
+/**
+ * Result of Overseer.mergeChanges(). A stale chat is an expected outcome of the accept flow --
+ * someone else's accept can land at any time -- so it is reported as a value for ordinary
+ * control flow, not thrown as an error.
+ */
+export type MergeChangesResult = {
+  /**
+   * "merged": the changes were accepted; every touched gadget's head fast-forwarded (also the
+   * outcome when there was nothing to merge). "stale": nothing was merged -- mainline advanced
+   * past one of the chat's pins, so the accept could not fast-forward; call
+   * updateChatFromMainline(), resolve any conflicts, and retry.
+   */
+  outcome: "merged" | "stale";
+};
+
+/**
+ * One page of a chat's history, bounded below by a compaction checkpoint. Compaction doesn't delete
+ * messages, so a long thread is read one checkpoint-delimited page at a time.
+ */
+export type AiChatHistoryPage = {
+  /** The page's messages, ascending by sequence. */
+  messages: AiChatMessage[];
+
+  /** The checkpoint bounding this page below, absent once the page reaches the thread's start. */
+  compacted?: {
+    /** First sequence in this page. Pass as `getChatHistory`'s `beforeSequence` for the page before. */
+    to: number;
+
+    /**
+     * Summary that replaces the messages before `to` in subsequent model prompts, exposed so the
+     * user can inspect the context kept across the boundary.
+     */
+    summary: string;
+
+    /**
+     * Changes still proposed before `to`, composed into one code change, so the client can show
+     * pending changes without loading the messages that recorded them. Composes over the base
+     * trees of the pins the compacted messages established (which remain in ChatCodeBase.pins),
+     * before any later messages' changes.
+     */
+    proposedChange?: CodeChange;
+  };
+};
+
+/**
+ * Filter for listActions(): "all" for every record, one specific record type, or "pending" for
+ * only the currently-pending records (of any type). Pending records appear in the type views and
+ * "all" too, so history shows everything the agent has attempted.
+ */
+export type ActionHistoryFilter = "all" | "pending" | ActionLogEntry["type"];
+
+/**
+ * Whether a record passes an ActionHistoryFilter. Used by the client's live-merge; the server's
+ * listActions() answers the same question from its byHistoryFilter index, whose key derivation
+ * must stay in lockstep with this function so the two ends of the wire can't drift.
+ */
+export function matchesActionHistoryFilter(
+    record: {type: ActionLogEntry["type"], state: ActionState},
+    filter: ActionHistoryFilter): boolean {
+  return filter === "pending"
+      ? record.state === "pending"
+      : filter === "all" || record.type === filter;
+}
+
+/**
+ * A record's last state-change time: appliedAt once a mutation has stamped it, else createdAt.
+ * The server's byLastChanged resume index keys on this (actionLastChangedKey in overseer.ts) and
+ * the client's resume watermark must reproduce it exactly — derive it only through this helper.
+ */
+export function actionChangeTime(record: Pick<ActionLogEntry, "appliedAt" | "createdAt">): Date {
+  return record.appliedAt ?? record.createdAt;
+}
+
+/** One page of action history from listActions(). */
+export type ActionHistoryPage = {
+  /** Matching records, descending id (creation order, newest first). */
+  entries: ActionLogEntry[];
+
+  /**
+   * Id of the last returned entry; pass as `beforeId` for the next-older page. Absent when the
+   * page reached the start of the history.
+   */
+  nextBeforeId?: number;
+};
+
+/** Who wrote a chat message, or is responding to a chat: a user, an agent's model, or a gadget. */
+export type AiChatAuthorInfo = {
+  /**
+   * Is the author a human, AI, or Gadget?
+   *
+   * "gadget" means this is a prompt sent to an agent spawner -- i.e. a gadget spawned an
+   * agent programmatically. In this case `id` is the gadget's owner's ID (for accounting purposes)
+   * and `name` is the gadget title.
+   */
+  type: "user" | "agent" | "gadget";
+
+  /** Unique user identifier, e.g. "kenton@cloudflare.com" or "gpt-5.1-pro". */
+  id: string;
+
+  /** Display name for author, e.g. "Kenton Varda" or "GPT" */
+  name: string;
+
+  /**
+   * For a model offered by `listModels()`, a line the pickers show under its name, when the name
+   * alone doesn't say what the model does (the Auto Router's "Best model for each request").
+   * Not carried on a message's author.
+   */
+  description?: string;
+
+  /**
+   * The user's preferred email address for git commits they author, set via
+   * `AuthenticatedApi.setOwnCommitEmail()`. When absent, commits derive an address from `id`.
+   * Self-asserted and unverified: it is attribution only and must never be read as identity.
+   */
+  commitEmail?: string;
+
+  // Note: the avatar is intentionally not included here to keep this type lightweight (it's
+  // embedded in every chat message). Fetch user avatars separately via
+  // `AuthenticatedApi.getAvatar(userId)`.
+};
+
+/** One message in a chat: where it is in the chat, when and by whom it was written, and its body. */
+export type AiChatMessage = {
+  chatId: number;
+  sequence: number;
+  timestamp: Date;
+  author: AiChatAuthorInfo;
+} & AiChatMessageBody;
+
+/**
+ * Worktree file URLs in links and image embeds, pinned when an agent emits them; Markdown keys use the renderer's URI
+ * encoding. Values are immutable Git blob OIDs; null records an unavailable file and prevents
+ * a later view from resolving a newer file.
+ */
+export type ChatEmbeds = Record<string, string | null>;
+
+export type AiChatMessageBody = {
+  /** A regular chat message. */
+  type: "message";
+  message: string;
+
+  /** Files snapshotted by the host parser, independent of subsequent edits to their paths. */
+  embeds?: ChatEmbeds;
+
+  /**
+   * The message may contain "capsules", which are embedded capabilities that reference external
+   * resources. See `CapsuleSpecifier` for more.
+   */
+  capsules?: CapsuleSpecifier[];
+
+  /**
+   * Standard output formats the message names, e.g. "create a Doc for homework and Slides for the
+   * presentation". See `MessageFormatRef`.
+   */
+  formats?: MessageFormatRef[];
+
+  /**
+   * If the AI produces any thinking/reasoning text, this is it. This should be hidden by default
+   * but the user should have the option to expand it.
+   */
+  reasoning?: string;
+
+  /** Messages from an AI agent can invoke tools. */
+  toolCalls?: AiToolCall[];
+
+  /** Attachments that were sent with this message. Actual bytes stored separately. */
+  attachments?: ChatAttachmentRef[];
+
+  /**
+   * Sequence of the visible slash-command event that generated this agent-visible message.
+   * Clients use this to group the two records for display.
+   */
+  generatedBySlashCommandSequence?: number;
+
+  /**
+   * Sent while the agent was working, so it steers that turn rather than prompting one. The agent
+   * reads it before its next model request, or, if the turn ended before it could and started no
+   * other (it failed, stopped to wait on the user's decision, or was stopped by a deployment
+   * admin's write), when the agent next runs.
+   */
+  steered?: true;
+} | {
+  /**
+   * A slash command exactly as requested by the client, retained for display and never included in
+   * model context. A gatekeeper command does not itself start an agent turn -- the prompt it expands
+   * to arrives as a separate `message`. A built-in command is handled by the Workshop, and this
+   * record is what drives the turn it runs.
+   */
+  type: "slashCommand";
+  request: SlashCommandRequest;
+
+  /** Provider-supplied skill name for the display badge. Commands without one show no badge. */
+  skillName?: string;
+} | {
+  /**
+   * Represents changes made to the code by an agent tool call or by a collaborating user as part
+   * of a chat. These changes are provisional until they are accepted.
+   */
+  type: "changes";
+
+  /**
+   * The code changes themselves, composed from the changes this batch materialized (see
+   * `watermark`). Applies to the chat content produced by the current epoch's earlier messages,
+   * with this message's own `pins` established first (see ChatGadgetPin). Absent when the
+   * batch records only gadget creations and/or binding additions with no accompanying code
+   * edits, and on pre-conversion messages (see `conversionBoundary`).
+   */
+  change?: CodeChange;
+
+  /**
+   * Obsolete. Before the git-storage migration this recorded the code version the message's
+   * changes were built against. It survives only as stored data on old messages and drives
+   * nothing.
+   */
+  observedCodeVersion?: number;
+
+  /**
+   * Pins this batch declares. For each gadget listed, the chat's content restarts at the pinned
+   * commit's tree, dropping whatever earlier messages of the epoch changed in it (see
+   * ChatGadgetPinRecord), and this message's `change` applies on top. Usually the declaration
+   * accompanies the epoch's first modification of the gadget's code.
+   */
+  pins?: ChatGadgetPinRecord[];
+
+  /**
+   * The span of the change stream this batch materialized: this message's `change` is the
+   * composition of generation `changesGeneration`'s changes from just past the previous
+   * materialization's watermark through `throughRevision`. On receiving the message, clients drop
+   * their local copies of the covered changes -- and a client that already applied them must not
+   * apply `change` on top: the message re-records content those changes already delivered, it does
+   * not add to it. The generation is included because revisions restart per generation; a delayed
+   * message must never clear another generation's changes. Absent when the batch materialized no
+   * changes (e.g. it records only creations/bindings), and on pre-conversion messages.
+   */
+  watermark?: {changesGeneration: number, throughRevision: number};
+
+  /**
+   * Present when this batch was produced by Overseer.updateChatFromMainline(). `conflictPaths`
+   * lists the files whose 3-way merge was not clean, in sorted order, each qualified by its
+   * gadget's binding name (`GADGET_NAME/path/to/file`); their merged contents carry inline
+   * conflict markers (or, for delete-vs-modify, the surviving side's content) for the user or
+   * their agent to resolve.
+   *
+   * `gadgets` records each gadget's part of the merge, whose result is a commit: the batch has
+   * no `change`, and its `pins` re-root each gadget merged at that commit, with the head merged
+   * as the declaration's `mergedCommit` (see ChatGadgetPinRecord). Each entry also records what
+   * the pin's `mergedCommit` was before the update, which a revert covering this message puts
+   * back (see Overseer.revertChanges()).
+   *
+   * A batch without `gadgets` was recorded before merges were commits. Its `change` merged
+   * mainline commits into the chat, or is absent when the chat's content already matched them,
+   * and it advanced the chat's pins with no record of their earlier values, so it cannot be
+   * reverted while still proposed (Overseer.revertChanges() refuses). Erasing its content while
+   * keeping the advanced pins would let a later accept silently overwrite the mainline changes
+   * it delivered.
+   */
+  mainlineMerge?: {conflictPaths: string[], gadgets?: MainlineMergeGadget[]};
+
+  /**
+   * Present on the synthetic message that converted this chat from the pre-git-storage
+   * representation: its `change` collapses every uncommitted edit the chat had at migration time
+   * into one diff against the chat's pinned commits. It acts as an epoch boundary: messages
+   * before it are text-only history whose code payloads are no longer available. Present even
+   * when the chat had nothing to convert (then with no `change` and no `pins`), because
+   * ChatCodeBase.epoch needs a message to point at. The conversion change is all-or-nothing:
+   * Overseer.revertChanges() refuses a range that erases this message while keeping any earlier
+   * still-proposed batch (those batches' content was collapsed into this one and cannot survive
+   * it), so the boundary and the pre-migration batches it collapsed are only ever discarded
+   * together. Clients never display this message: the user took no action, and the migration it
+   * records is not theirs to action.
+   */
+  conversionBoundary?: true;
+
+  /**
+   * Gadgets created as part of this batch of changes (by the agent's `createGadget` tool, or by
+   * the user via Overseer.createGadget() with a chat open -- in the latter case `change` is
+   * omitted). Like the code changes themselves, the creations are provisional: a merge
+   * through this message makes them permanent, and a revert covering it deletes them. Titles are
+   * denormalized for display, since a reverted creation's registry record is gone. `bindingName`
+   * is the name under which the gadget appears in the creating chat's env (and, once merged, the
+   * workspace default binding list); recording it here lets the creating chat pick the name back
+   * up on replay.
+   */
+  createdGadgets?: {gadgetId: WorkpieceId, title: string, bindingName: string}[];
+
+  /**
+   * Worktrees created as part of this batch of changes (by the agent's `createWorktree` tool).
+   * Deliberately separate from `createdGadgets` so a client can never mistake a worktree for a
+   * gadget creation. Unlike a gadget creation, a worktree creation is not a proposed change (see
+   * AiChatMetadata.proposedChangeWorkpieces), so it is not provisional either: recording this
+   * message makes each worktree permanent (though private to this chat for life), nothing needs
+   * accepting until the worktree is first modified, and a revert covering this message rolls
+   * back the worktree's content and head but never deletes it. A creation pins nothing: like a
+   * gadget, a worktree joins `pins` when it is first modified (see ChatGadgetPin). Batches
+   * written before that was so carry the worktree's birth pin `{gadgetId: worktreeId,
+   * baseCommit}` alongside the creation, which readers honor as an ordinary pin. `bindingName`
+   * is the name in the creating chat's env, recorded so replay can pick it back up. The worktree
+   * itself reaches the client as a WorktreeSummary on the workpiece subscription, and its
+   * content rides `change` and `pins` like a gadget's.
+   */
+  createdWorktrees?: {worktreeId: WorkpieceId, title: string, bindingName: string}[];
+
+  /**
+   * Explicit worktree commits made as part of this batch: the agent's `commit()` calls on the
+   * Worktree binding, each advancing the worktree's head from `previousHead` to `commit` (the
+   * new head; also the call's return value). This is the durable, sequence-bearing record of the
+   * advancement: the worktree registry record's head is updated in the same synchronous step
+   * this message is written, and a revert covering this message rolls each affected worktree's
+   * head back to its earliest reverted entry's `previousHead` (entries are ordered within the
+   * message and messages by sequence, so multiple commits per step or per reverted range
+   * compose). The commit objects themselves always remain -- content-addressed, and merely
+   * dangling after a rollback -- so a queued push naming a rolled-back commit stays valid.
+   */
+  worktreeCommits?: {worktreeId: WorkpieceId, commit: string, previousHead: string}[];
+
+  /**
+   * Binding edges added to gadgets as part of this batch of changes (by the agent's
+   * setGadgetBinding tool, or by the user binding a connection with a chat open -- in the latter
+   * case `change` is omitted). Like `createdGadgets`, the additions are
+   * provisional: the edge is visible only from this chat until a merge through this message
+   * makes it permanent, and a revert covering it deletes the edge. `name` is the binding's name
+   * within the gadget (or agent spawner) identified by `gadgetId`; `target` is the bound
+   * workpiece.
+   */
+  addedBindings?: {gadgetId: WorkpieceId, name: string, target: WorkpieceId}[];
+
+  /**
+   * Blueprint releases this batch proposes to merge into gadgets: recorded by
+   * GadgetClient.applyBlueprint(), and by the agent's `createGadget` tool when it builds the new
+   * gadget from a blueprint.
+   *
+   * A proposal that GadgetClient.applyBlueprint() records is one message with no `change`. Its
+   * merge was written as a commit, whose parents are the gadget's head and the release, and
+   * which marks the release as merged. The batch's `pins` re-root the gadget at that commit,
+   * with the head as the declaration's `mergedCommit` (see ChatGadgetPinRecord). The agent's
+   * `createGadget` instead delivers the release's files as the batch's `change`, since a gadget
+   * still pending in the chat has no head to commit on.
+   *
+   * Like the rest of the batch this is provisional. A merge through this message makes each
+   * gadget follow the blueprint named (see GadgetUpstream) and records the release in the
+   * gadget's history; a revert covering it withdraws the proposal, and until one or the other
+   * the gadget is as it was.
+   *
+   * A proposal whose release is already in the gadget's history writes no commit and pins
+   * nothing, so it does not put its gadget in AiChatMetadata.proposedChangeWorkpieces: this
+   * record is then the only sign that the chat has something to accept.
+   */
+  blueprintMerges?: BlueprintMerge[];
+} | {
+  /**
+   * Indicates that at this point in the chat, the user chose to merge all (non-reverted) changes
+   * in this chat up to and including the given sequence number. `mergeThrough` is
+   * server-computed: always the last sequence recorded before this message, since merges accept
+   * everything (see Overseer.mergeChanges()).
+   */
+  type: "merge";
+  mergeThrough: number;
+
+  /**
+   * Obsolete: the workspace-wide code version at which a pre-git-storage merge was applied.
+   * Merges now record `commits` instead.
+   */
+  version?: number;
+
+  /**
+   * The commits this merge created: each touched gadget's new head (see
+   * WorkpieceSummary.commitId). Empty when the merge created no commits (e.g. it covered only
+   * gadget creations / binding additions, with no code changes). Present on every merge
+   * message, including pre-migration ones: the git-storage migration synthesized a commit for
+   * each historical merge and backfilled this field.
+   */
+  commits: {gadgetId: WorkpieceId, commitId: string}[];
+
+  /**
+   * This merge closed the chat's epoch: the chat's code base reset to empty and its change stream
+   * restarted under a new generation, so content reconstruction starts fresh here (see
+   * ChatCodeBase). Present on every merge message except pre-migration ones, which predate
+   * epochs.
+   */
+  epochBoundary?: true;
+
+  /**
+   * No longer written; honored when read. Merges from when worktrees were pinned from birth
+   * recorded here the re-pin of each live worktree in the new generation, at `baseCommit`: a
+   * fresh local auto-commit capturing its uncommitted overlay when the closed epoch left it
+   * dirty, else its unchanged base. Content reconstruction and compaction checkpoints still
+   * re-root worktree content at these pins so the epochs they open fold as they were written.
+   * Today a worktree pins on first modification like a gadget, and an accept merely advances
+   * the worktree's accepted commit (to the same auto-commit) with no pin in the new generation,
+   * so a merge written now carries no entry here. Auto-commits are internal bookkeeping,
+   * squashed out of explicit history -- the worktree's reported head is untouched, and a later
+   * explicit commit parents on that head, never on an auto-commit. Clients do not need to read
+   * this field: a re-pin that is still in effect is mirrored in ChatCodeBase.pins, which is the
+   * only pin source a client uses.
+   */
+  worktreePins?: {worktreeId: WorkpieceId, baseCommit: string}[];
+} | {
+  /**
+   * Indicates that at this point in the chat, the user chose to revert all changes starting at the
+   * given sequence number through the end of the chat as of that time. These changes are
+   * completely erased from the chat's uncommitted state. Subsequent changes will be based only on
+   * what existed before this point, and any later merge will not include the reverted changes.
+   */
+  type: "revert";
+  revertFrom: number;
+} | {
+  /** Indicates that the agent in this chat performed an action. */
+  type: "action",
+  actionId: number;
+
+  /**
+   * Denormalized description of the action.
+   *
+   * This is inlined into the message at the time of query, so it is always present and always
+   * current in messages delivered to the client. It is marked optional only because it is not
+   * present in messages stored in the chat table on the server side.
+   */
+  actionLog?: ActionLogEntry;
+} | {
+  /**
+   * Indicates that the AI agent accessed the gadget one or more times. This is logged in order
+   * to track whether information known to the gadget may have tainted the agent session.
+   */
+  type: "useGadget";
+} | {
+  /**
+   * The always-available resources changed after the agent's system prompt listed them: a
+   * catalog changed, e.g. a skill was added to the Context Library, or the chat gained a resource,
+   * e.g. the owner turned on Web Search. The agent writes this before the model request that first
+   * sees the change, and tells the model what changed, so the system prompt can stay the same for
+   * the whole chat. Clients show nothing for it.
+   */
+  type: "catalogChange";
+
+  /** Each changed or new resource, as it is now. */
+  resources: AlwaysAvailableResource[];
+} | {
+  /**
+   * Indicates that the agent run ended with an error (e.g. LLM API failure, server
+   * restart). This is displayed to the user with a "retry" button, but is NOT included in the
+   * chat log sent to the LLM so the agent does not react to it.
+   */
+  type: "error";
+  message: string;
+  /**
+   * Optional machine-readable code so the client can react specially (e.g. "usage_limit" opens
+   * the "connect Cloudflare / add credits" modal instead of a generic error + retry; "stopped"
+   * marks a run the user stopped, which is not a failure).
+   */
+  code?: string;
+} | {
+  /**
+   * Indicates that a call was delivered to the agent: a method was called on its `self` object
+   * (which code run by the agent's `executeCode` tool receives, and may pass along or store) or on
+   * the stub an agent spawner's `spawnCallable()` returned. The call activates the agent to
+   * respond; nothing is returned to the caller.
+   */
+  type: "agentCallback";
+
+  /** The method name that was called. */
+  methodName: string;
+
+  /** A depth-limited summary string of the arguments for the agent's context window. */
+  argsSummary: string;
+
+  /**
+   * Name under which the arguments appear in the agent's `env`. Absent on messages from before
+   * callable agents became durable, whose arguments are no longer available.
+   */
+  bindingName?: string;
+} | {
+  /**
+   * A model-visible control note for an approved-decision handoff, explicit Retry, or Stop.
+   * It also ends the preceding decision segment for recovery. Not rendered in the chat UI:
+   * the decision cards and turn controls already show these transitions to the user.
+   * Older logs used this variant to nudge an agent whose callbacks were still unresolved.
+   */
+  type: "agentNudge";
+  text: string;
+} | {
+  /**
+   * The agent requested that the user connect a gatekeeper (e.g. "I need ClickHouse cluster X").
+   * Rendered inline in the chat as an accept/deny card. State is mutated in-place when the user
+   * accepts or denies; the message is re-delivered to subscribers so the card updates. On accept the
+   * agent is resumed with the outcome (see the history builder in agent.ts); on deny the agent is
+   * not resumed (the user drives what happens next).
+   */
+  type: "connectionRequest";
+
+  /** Unique id used by acceptConnectionRequest()/denyConnectionRequest(). */
+  requestId: string;
+
+  /**
+   * The gatekeeper vendor the agent is requesting (id + denormalized display name), or
+   * AGENT_SPAWNER_CONNECTION_ID for an agent spawner.
+   */
+  vendorId: string;
+  vendorName: string;
+
+  /** Denormalized vendor logo URL, for the connection card icon. */
+  vendorLogoUrl?: string;
+
+  /**
+   * Denormalized human-readable resource type/scope being requested (e.g. "Home Assistant
+   * Instance", "Gmail Mailbox"), resolved from the vendor's supported resources at request time.
+   */
+  resourceTitle?: string;
+
+  /**
+   * A fully- or partially-specified resource URL, if the agent could infer one. When absent (or
+   * incomplete) the accept flow opens the vendor's resource configurator to fill in the gaps.
+   */
+  resourceUrl?: string;
+
+  /**
+   * The urlPattern of the supported resource this request resolved to at request time (one of the
+   * vendor's SupportedResource.urlPattern values, e.g. "https://github.com/:owner/:repo" or the
+   * whole-instance "https://*"). The backend guarantees every connection request for a vendor
+   * resolves to a concrete resource (see resolveRequestedResource), and the accept modal
+   * pre-selects exactly this resource — so accepting never opens a blank "create new connection"
+   * picker. Absent for an agent spawner, which has no resources: accepting opens its form.
+   */
+  resourceUrlPattern?: string;
+
+  /** Stable vendor-scoped type ID. Authoritative over the legacy pattern when present. */
+  resourceTypeId?: string;
+
+  /** Why the agent wants this connection. Shown to the user to inform their decision. */
+  reason: string;
+
+  /** Lifecycle state. Starts "pending"; set by the user's accept/deny. */
+  state: "pending" | "accepted" | "denied";
+
+  /**
+   * Once accepted, the id of the created gatekeeper. The resource is surfaced to the agent as a
+   * named binding in the chat's env; the agent can additionally bind it into a gadget via
+   * setGadgetBinding if its gadget code needs it.
+   */
+  gatekeeperId?: WorkpieceId;
+
+  /**
+   * The name under which the resource will appear in the chat's env (`env.NAME` in executeCode)
+   * once the request is accepted. Supplied by the agent as a required parameter of the
+   * requestConnection tool -- the agent knows why it is requesting the resource, so it picks the
+   * name itself -- and recorded here at request time. The name is claimed in the chat's scope
+   * from that moment until the request is denied. Optional only because messages persisted
+   * before named chat bindings existed lack it; those are named and stamped lazily at the
+   * turn-start naming chokepoint.
+   */
+  bindingName?: string;
+} | {
+  /**
+   * The agent asked to fetch a URL that the workspace's restricted mode refuses (see
+   * `AdminSettingsView.restrictedWebFetchApprovals`). Rendered as an approve/deny card, and mutated
+   * in place when the user decides, who vouches that the URL holds no restricted data.
+   */
+  type: "webFetchRequest";
+
+  /** Unique id used by approveWebFetchRequest()/denyWebFetchRequest(). */
+  requestId: string;
+
+  /** The URL, exactly as it will be requested. */
+  url: string;
+
+  /** Starts "pending"; set by the user's decision. */
+  state: "pending" | "approved" | "denied";
+};
+
+/**
+ * A resource the agent can always use without requesting it (e.g. the Context Library's read
+ * session), as its system prompt lists it.
+ */
+export type AlwaysAvailableResource = {
+  /** The resource's binding name in the agent's `env`. */
+  name: string;
+
+  /** The resource's title. */
+  title: string;
+
+  /** The resource's discovery catalog, or null if it has none or it failed to load. */
+  catalog: AgentCatalog | null;
+};
+
+/**
+ * A previously uploaded blob to attach to a chat message, with display/model-input metadata.
+ * The blob must be present in this workspace's Git store. Attachment limits and MIME signatures
+ * are checked when sending. The ID-only variant accepts legacy staged uploads.
+ */
+export type ChatAttachmentHandle = {
+  /** Immutable Git blob returned by `uploadBlob()`. */
+  oid: GitOid;
+  /** MIME type of this use of the blob; it does not change the stored bytes. */
+  mimeType: string;
+  /** Original display filename, sanitized when sending. */
+  name?: string;
+} | {
+  /** Legacy staged-upload ID; new clients use a blob OID instead. */
+  id: string;
+};
+
+/**
+ * Attachment metadata returned to clients.
+ *
+ * For supported inline image formats, `content` carries the image bytes so the client can render
+ * them without an extra round trip. For other attachments, fetch the bytes on demand via
+ * `Overseer.getChatAttachmentContent()`.
+ */
+export type ChatAttachmentRef = {
+  /** Chat-owned attachment identity used for downloads and message rendering. */
+  id: string;
+  /** Original immutable upload blob. Absent on legacy attachments. */
+  oid?: GitOid;
+  /** MIME type the sender declared for the attachment, normalized when sending. */
+  mimeType: string;
+  /** Display filename, sanitized when sending. Absent when the sender gave none. */
+  name?: string;
+  /** Size of the attachment in bytes. */
+  size: number;
+
+  /**
+   * Path in the chat's scratch worktree, preserving uploaded bytes for every file format.
+   * Absent only on legacy attachments committed before workspace ingress was introduced.
+   */
+  workspacePath?: string;
+
+  /** Inlined bytes for small image attachments. Present only for images. */
+  content?: Uint8Array;
+};
+
+/** Whether attachment bytes can be decoded and inlined into the agent's prompt as text. */
+export function isTextLikeAttachmentMimeType(mimeType: string): boolean {
+  if (mimeType.startsWith("image/")) return false;
+  return mimeType.startsWith("text/") ||
+      /\b(json|javascript|typescript|xml|yaml|csv|markdown)\b/.test(mimeType);
+}
+
+/**
+ * Describes a tool call performed by an AI agent as part of a message.
+ *
+ * The agent addresses workpieces by their chat binding name (the `gadget`/`workpiece` parameters
+ * on several variants), never by workpiece ID. Logs persisted before multi-gadget workspaces lack
+ * these names; when a name is absent, the workspace's `defaultGadgetId` (from `WorkspaceMetadata`)
+ * is assumed, and it is an error for it to be omitted when there is no default.
+ */
+export type AiToolCall = {
+  /** ID of the original tool call, useful to reproduce the model messages. */
+  toolCallId: string;
+
+  /**
+   * Obsolete. Before the git-storage migration this recorded the code version the tool call
+   * observed. Its *presence* still marks the call as pre-migration -- history replay elides
+   * such calls' observed content, which is no longer available -- but the value itself drives
+   * nothing.
+   */
+  observedCodeVersion?: number;
+
+  /** If the tool failed, the error. */
+  error?: string;
+} & ({
+  /**
+   * Any workpiece can potentially export files. Gadgets, in particular, export their source code
+   * as files, but other workpieces may export other filesystems. Hence, a file is identified by
+   * the pair of a workpiece reference (the `workpiece` chat binding name) and `filename`.
+   */
+  toolName: "readFile";
+  input: {
+    workpiece?: string;
+    filename: string;
+
+    /**
+     * Optional line window: `startLine` is 1-based and `lineCount` is the number of lines to return
+     * from there, each defaulting to the file's edge. A windowed read ends with a line stating the
+     * range shown and where to continue. Absent on reads recorded before ranges existed.
+     */
+    startLine?: number;
+    lineCount?: number;
+  };
+
+  /**
+   * Present when the read was served from committed code rather than the chat's uncommitted
+   * content: the workpiece was not pinned in the chat (see ChatGadgetPin), so the agent read the
+   * file at its head -- a gadget's mainline head, a worktree's accepted commit -- and this is
+   * the blob oid of the content it saw. History replay reproduces the read's exact text from
+   * it, whatever the head holds now, and the agent's read-before-edit gate compares it against
+   * the file's oid at the head an edit is about to pin at, refusing an edit anchored to content
+   * another chat has since changed. Reads of pinned workpieces come from the chat's content,
+   * which cannot go stale within an epoch, and carry no stamp.
+   */
+  observedOid?: string;
+
+  /**
+   * No longer written; honored when read. Before reads were stamped with the blob's oid
+   * (`observedOid`), an unpinned read recorded the commit it read at; replay resolves the file's
+   * blob from it by path.
+   */
+  observedCommit?: string;
+} | {
+  /**
+   * Search a workpiece's files for lines matching a regular expression, in `grep -n` form. The
+   * output, bounded as the model saw it, is recorded so replay doesn't re-run the search.
+   */
+  toolName: "grep";
+  input: {
+    workpiece: string;
+
+    /** JavaScript regular expression, matched against each line. */
+    pattern: string;
+
+    /** A file to search, or a directory to search recursively. Absent means the whole workpiece. */
+    path?: string;
+  };
+  output?: string;
+} | {
+  toolName: "writeFile";
+  input: {
+    workpiece?: string;
+    filename: string;
+    content: string;
+  };
+} | {
+  toolName: "editFile";
+  input: {
+    workpiece?: string;
+    filename: string;
+    textToReplace: string;
+    replacement: string;
+  };
+} | {
+  /**
+   * Describe a binding by name: one of the chat's bindings or, when `gadget` is given, one of
+   * that gadget's own bindings. Numeric names appear only in logs persisted before named chat
+   * bindings (they were capsule indices).
+   */
+  toolName: "describeBinding";
+  input: {
+    name: string | number;
+    /** Chat binding name of a gadget; when present, `name` is a binding in that gadget's env. */
+    gadget?: string;
+  };
+
+  /**
+   * The description, exactly as the model saw it (already bounded), which history replay returns
+   * verbatim rather than describing the binding again. Absent when the call failed, and in logs
+   * persisted before descriptions were recorded, whose replay elides the result.
+   */
+  output?: string;
+} | {
+  toolName: "setBindingHook";
+  input: {
+    bindingName: string;
+    entrypoint: string | null;
+  };
+} | {
+  /**
+   * Wire one of the chat's bindings into a gadget's own binding list, or an agent spawner's. The
+   * addition is provisional to the chat, recorded by a "changes" message (see `addedBindings`).
+   */
+  toolName: "setGadgetBinding";
+  input: {
+    /** Chat binding name of the target gadget or agent spawner. */
+    gadget: string;
+    /** Chat binding name of the resource to wire into the gadget. */
+    source: string;
+    /** Name to bind the resource under within the gadget; defaults to `source`. */
+    name?: string;
+  };
+
+  /**
+   * The added binding edge as resolved when the tool ran -- the durable record of what the call
+   * did, which history replay reproduces instead of re-running the tool, mirroring createGadget's
+   * recorded output. `changeId` is the change number of the batch that records the addition (see
+   * `addedBindings`). Absent only when the call failed (`error` is set).
+   */
+  output?: {gadgetId: WorkpieceId, name: string, target: WorkpieceId, changeId: number};
+} | {
+  /**
+   * Obsolete predecessor of `setGadgetBinding`, from before named chat bindings; appears only in
+   * old chat logs. Its additions were immediate and permanent (nothing provisional to recover),
+   * so replay is a recorded no-op.
+   */
+  toolName: "saveCapsuleAsBinding";
+  input: {
+    capsuleId: number;
+    bindingName: string;
+  };
+} | {
+  /** Create a new gadget workpiece in the workspace, either empty or instantiated from a blueprint. */
+  toolName: "createGadget";
+  input: {
+    /** Human-readable title for the new gadget. Required: the agent always names its creations. */
+    title: string;
+
+    /**
+     * Name under which the gadget appears in the chat's env and, once merged, the workspace
+     * default binding list (see validateBindingName()).
+     */
+    bindingName: string;
+
+    /**
+     * If present, the new gadget starts with the named blueprint's files (copied into the chat's
+     * proposed changes) instead of empty.
+     */
+    blueprintId?: string;
+  };
+
+  /**
+   * The created gadget's workpiece ID, recorded when the gadget was actually created. History
+   * replay reconstructs tool outputs by re-running persisted calls, but a creation tool can't be
+   * re-run; replay returns this recorded result without creating anything.
+   *
+   * `changeId` is the change number of the "changes" batch that records the creation (see
+   * `createdGadgets` on the "changes" message body), reported like writeFile/editFile report
+   * theirs so reverts can be referred to precisely.
+   *
+   * `blueprintNotes` is present for blueprint instantiations: formatted text describing the files
+   * copied in and the bindings the blueprint expects the agent to wire up. Recorded so replay
+   * doesn't have to re-fetch the blueprint (whose content may have changed since).
+   */
+  output?: {gadgetId: WorkpieceId, changeId?: number, blueprintNotes?: string};
+} | {
+  /**
+   * Create a new worktree workpiece: an empty file tree or one rooted at a git commit, private
+   * to the creating chat, whose files the agent then reads and edits with the regular file tools. Unlike a
+   * gadget, a worktree has no output, no bindings, and cannot execute; its name lives only in
+   * the chat's binding map, never in the workspace default binding list.
+   */
+  toolName: "createWorktree";
+  input: {
+    /** Human-readable title for the new worktree. Required, like a gadget's. */
+    title: string;
+
+    /**
+     * Name under which the worktree appears in the chat's env (see validateBindingName()). The
+     * chat's binding map is the only namespace a worktree name occupies.
+     */
+    bindingName: string;
+
+    /**
+     * Omit to create an empty worktree. Otherwise the git commit to root it at: a full 40-hex oid,
+     * resolved against the workspace's local git store and its gatekeeper-provided metadata
+     * (never a remote lookup -- remote refs resolve through gatekeeper APIs first). Abbreviated ids
+     * are refused, since knowing a commit's id is the capability to read it; logs written before that may carry an
+     * unambiguous prefix.
+     */
+    commitId?: string;
+  };
+
+  /**
+   * The created worktree's workpiece ID, recorded when the worktree was actually created; like
+   * createGadget's output, replay returns this recorded result instead of re-creating.
+   *
+   * `changeId` is the change number of the "changes" batch that records the creation (see
+   * `createdWorktrees` on the "changes" message body), like createGadget's.
+   *
+   * `baseCommit` is the full oid `input.commitId` resolved to, or the empty root commit when
+   * omitted -- the commit the worktree is rooted at, and its accepted commit until the chat's
+   * first accept of changes to it. Recorded because the input of an older log may be a prefix and
+   * the model is told the resolved oid. The creation pins nothing: the worktree reads as its accepted commit until its first modification pins it
+   * (see ChatGadgetPin), so replay serves untouched files from the pin when there is one and
+   * from the accepted commit otherwise, never from this field.
+   */
+  output?: {worktreeId: WorkpieceId, changeId?: number, baseCommit: string};
+} | {
+  toolName: "executeCode";
+  input: {
+    code: string;
+  };
+
+  /** Output, if the code actually ran. (Otherwise, `error` should be present.) */
+  output?: string;
+} | {
+  /**
+   * **Obsolete.** Rejected all of the agent's outstanding callbacks with an error. No longer
+   * emitted since callable agents stopped returning values; retained so older chat logs remain
+   * readable.
+   */
+  toolName: "giveUp";
+  input: {
+    error: string;
+  };
+} | {
+  toolName: "webFetch";
+  input: {
+    url: string;
+    /** If true, return the raw response body without Markdown conversion. */
+    raw?: boolean;
+  };
+
+  /**
+   * Output, if the fetch actually completed. (Otherwise, `error` should be present.) This is
+   * stored so that the agent's chat history can be replayed without re-issuing the fetch.
+   * Formatted as a YAML-frontmatter header followed by the body (see formatWebFetchResult).
+   */
+  output?: string;
+} | {
+  /** This actually shouldn't ever appear in logs unless the agent misunderstands the tool. */
+  toolName: "observeUserChanges";
+  input: {};
+} | {
+  /**
+   * List the blueprints the workspace owner could instantiate (their own blueprints, their
+   * library, and the deployment's featured blueprints), so the agent can pass a blueprintId to
+   * createGadget. The formatted text output is recorded so replay doesn't re-list.
+   */
+  toolName: "listBlueprints";
+  input: {};
+  output?: string;
+} | {
+  /**
+   * List the resource types a gatekeeper vendor offers, so the agent can construct a resourceUrl
+   * for requestConnection. Resource patterns are only surfaced on demand (not in the system prompt).
+   */
+  toolName: "listConnectableResources";
+  input: {
+    vendorId: string;
+  };
+  output?: string;
+} | {
+  /**
+   * Ask the user to connect a gatekeeper, pre-configured as much as the agent can manage. Renders
+   * an accept/deny card in the chat; non-blocking (the turn ends, and the agent is resumed if the
+   * user accepts; on deny the agent is not resumed).
+   */
+  toolName: "requestConnection";
+  input: {
+    vendorId: string;
+    /** Stable type ID from listConnectableResources; omitting it retains URL-based selection. */
+    resourceTypeId?: string;
+    resourceUrl?: string;
+    reason: string;
+
+    /**
+     * Name under which the resource will appear in the chat's env once accepted (see
+     * `connectionRequest.bindingName`). Optional only because logs persisted before named chat
+     * bindings lack it.
+     */
+    bindingName?: string;
+  };
+  output?: string;
+} | {
+  /**
+   * Create a new external resource of a creatable type (see `SupportedResource.creatable`). Its
+   * binding is usable at once: the gatekeeper simulates the resource until a user approves the
+   * creation action, choosing the account to create it in.
+   */
+  toolName: "createExternalResource";
+  input: {
+    vendorId: string;
+
+    /** Stable ID of the creatable resource type, from listConnectableResources. */
+    resourceTypeId?: string;
+
+    /** Legacy persisted tool calls used the type's exact URL pattern instead. */
+    resourceUrlPattern?: string;
+
+    /** Title of the new resource, e.g. a document's title. */
+    title: string;
+
+    /**
+     * A configuration to suggest, for a type that describes one (see
+     * `SupportedResource.creationConfigurationDescription`): the approver's configurator opens on
+     * it, and they may choose otherwise. Refused for any other type.
+     */
+    configuration?: string;
+
+    /** Name under which the resource appears in the chat's env (see validateBindingName()). */
+    bindingName: string;
+  };
+
+  /** The new gatekeeper workpiece; replay re-binds it rather than creating again. */
+  output?: {gatekeeperId: WorkpieceId};
+});
+
+// TODO: Extend AiToolCall for code-mode tool calls.
+// - Includes inline audit logs from the action.
+// - Actions can be approved or rejected inline.
+
+/**
+ * A standard output format named inline in a chat message, recorded so the message can be redrawn
+ * the way it was composed. Display only: the agent reads the noun as ordinary text and resolves it
+ * against the deployment's live catalog, so no blueprint id is carried here.
+ *
+ * Shaped like `CapsuleSpecifier`, but carries no authority: naming a format grants nothing, so
+ * there is no workpiece behind it.
+ */
+export type MessageFormatRef = {
+  /**
+   * Position and length of the format's name within the message text. Exists so we can render as
+   * format with icon in chat UI.
+   */
+  position: number;
+  length: number;
+
+  /** Denormalized so an old message still displays after the format is renamed or un-promoted. */
+  noun: string;
+  icon: OutputIcon;
+};
+
+/**
+ * Capsules are resource references that are embedded inline in a chat message. The name comes
+ * from the fact that they are represented as a pill-shaped inline element, and that they represent
+ * a capability (in the capability-based security sense).
+ *
+ * When the user is typing a chat message and inserts a link into the message, they will be
+ * prompted to turn the link into a capsule. Doing so implicitly creates a gatekeeper and grants
+ * the agent permission to use it.
+ */
+export type CapsuleSpecifier = {
+  /**
+   * Position and length of the text within the chat message which should be replaced by the
+   * capsule. The chat message contains some placeholder text which the capsule replaces. This
+   * placeholder text exists mostly for ease of debugging -- it is never actually displayed to
+   * the user nor the agent. Typically, the placeholder text should be an integer in square
+   * brackets, where the integer is the position of the capsule within the message's capsule
+   * list, e.g. `[0]`, `[1]`, etc. However, nothing should actually depend on the placeholder
+   * text's content; the CapsuleSpecifier itself is all that matters.
+   */
+  position: number;
+  length: number;
+
+  /**
+   * ID of the workpiece, which should have been created using newGatekeeper() or similar.
+   *
+   * This can reference any workpiece, including gadgets. It should be called `workpieceId`, but
+   * when it was introduced it could only point to gatekeepers, and a name change would break
+   * existing storage.
+   */
+  gatekeeperId: WorkpieceId;
+
+  /**
+   * Denormalized resource description from calling GatekeeperClient.describe() at the time of
+   * insertion. We store this in the chat message to avoid the need to start up the gatekeeper
+   * to ask for it again every time the message is displayed.
+   */
+  description: ResourceDescription;
+
+  /**
+   * Vendor whose gatekeeper the resource came from, denormalized at insertion like `description`
+   * and trusted no more than it is, so the message can show the vendor's logo without starting the
+   * gatekeeper. Display metadata only, never authority.
+   */
+  vendorId?: string;
+
+  /**
+   * The name under which the pasted resource appears in the chat's env (`env.NAME` in
+   * executeCode). Stamped onto the persisted message at the turn-start naming chokepoint; absent
+   * until then. Messages from before named chat bindings existed are stamped lazily the same
+   * way. If the same workpiece already has a name in the chat's scope, that name is reused
+   * rather than minting a new one.
+   */
+  bindingName?: string;
+};
+
+/** Identifies a Gatekeeper slash command or the built-in `/compact` command. */
+export type SlashCommandId = {
+  gatekeeperId: WorkpieceId;
+  commandId: string;
+  builtin?: never;
+} | {
+  builtin: true;
+  commandId: "compact";
+};
+
+/** A slash command invocation parsed by the client. */
+export type SlashCommandRequest = {
+  id: SlashCommandId;
+
+  /**
+   * Unparsed natural-language arguments surrounding the command, with the command itself removed.
+   * The provider may consume or transform these into an agent-visible message.
+   */
+  args: string;
+
+  /**
+   * Index in `args` where the user typed the command, so a transcript can show it where they put it
+   * rather than implying it led the line. Display only.
+   */
+  commandPosition?: number;
+};
+
+/** One slash command as shown in the Workshop picker. */
+export type SlashCommandChoice = {
+  /** Selection to pass back when invoking this command. */
+  selection: SlashCommandId;
+
+  /** Name shown after `/`. */
+  name: string;
+
+  /** Short description shown in the picker. */
+  description: string;
+
+  /**
+   * Name of the command's provider: the offering Gatekeeper's title, or the Workshop itself for a
+   * built-in command.
+   */
+  providerLabel: string;
+
+  /** Optional resource label used when multiple commands share a name. */
+  resourceLabel?: string;
+
+};
+
+/**
+ * One provisional streaming event emitted while an agent step is still in progress.
+ *
+ * At most one provisional stream is active per chat at a time. The client should not persist
+ * these events. Instead, it should display them temporarily and discard them as soon as the
+ * corresponding durable `message()` and/or `changes` message arrives, when the agent stops
+ * running (`activeAgent` becomes unset in the chat metadata), or when a `streamReset` event
+ * arrives.
+ */
+export type AiChatStreamEvent = {
+  /** The turn is summarizing older context before it can continue, or before `/compact` ends. */
+  type: "compacting";
+} | {
+  /**
+   * The in-progress model request failed transiently and will be retried. Nothing it streamed
+   * will become durable, so the client should discard the step's provisional state -- streamed
+   * text and reasoning, tool-call cards, the active-file marker and all edit previews -- as it
+   * would for an error message. The retry then streams afresh.
+   */
+  type: "streamReset";
+} | {
+  /**
+   * The compaction attempt ended, whether it compacted, failed, was cancelled, or found nothing to
+   * do.
+   */
+  type: "compacted";
+
+  /**
+   * Set when the attempt made no checkpoint because nothing precedes the newest message to
+   * summarize. Only `/compact` reports this, since an explicit command is otherwise silent.
+   */
+  nothingToCompact?: boolean;
+} | {
+  type: "textDelta";
+  delta: string;
+  /** Newly pinned embeds in this delta; persisted with the completed message as embeds. */
+  embeds?: ChatEmbeds;
+} | {
+  type: "reasoningDelta";
+  delta: string;
+} | {
+  type: "toolCallStarted";
+  toolCallId: string;
+  toolName: AiToolCall["toolName"];
+} | {
+  /**
+   * For the executeCode tool specifically, we stream the code as the AI writes it. (writeFile and
+   * editFile stream their in-progress content through the editPreview* events below instead; other
+   * tool calls' inputs are not streamed.)
+   */
+  type: "toolCodeDelta";
+  toolCallId: string;
+  delta: string;
+} | {
+  /**
+   * This is a provisional UI lifecycle event. For most tools it means the full tool call input has
+   * been received, so the tool is no longer visually "in progress". executeCode does not emit this
+   * during streaming; its provisional card is cleared when the final durable message arrives.
+   */
+  type: "toolCallFinished";
+  toolCallId: string;
+} | {
+  /**
+   * Indicates which file the agent is currently editing, if any. This is emitted while a
+   * writeFile/editFile call is streaming, and set to null when a non-edit tool becomes active.
+   */
+  type: "setActiveFile";
+  file: { workpieceId: WorkpieceId, filename: string } | null;
+} | {
+  /** Streaming write/edit target file, used by the UI before the finalized tool call arrives. */
+  type: "toolCallTarget";
+  toolCallId: string;
+  file: { workpieceId: WorkpieceId, filename: string };
+} | {
+  /**
+   * Opens a live preview of a writeFile/editFile call whose content the model is still
+   * generating: the streamed value (delivered by editPreviewDelta events) progressively replaces
+   * a span of the target file, so the user watches the edit appear as it is written. Emitted
+   * once the call's input has streamed far enough to identify the target (which happens when the
+   * content/replacement field begins, since it is the input's final field).
+   *
+   * The event carries no base content: the client locates the span in its own copy of the file
+   * -- the chat's content, or the committed head (a worktree's accepted commit) for a workpiece
+   * the chat doesn't cover, read via readFilesAtCommit() if not yet loaded -- which mirrors the
+   * content the agent computes its edit against (both are the same change stream).
+   * The preview is display-only provisional state, never entering the client's own change
+   * tracking.
+   *
+   * At most one preview is *streaming* at a time (a new editPreviewStart ends the previous
+   * call's delta stream), but a preview outlives its streaming: tool calls execute only after
+   * the whole model response has streamed, so several previews can finish before any of their
+   * durable rows exists. The client must keep displaying each finished preview's final text --
+   * a call's edits would otherwise vanish until its row lands -- until the preview resolves,
+   * which happens in one of two ways: the completed call's change row arrives via
+   * AiChatSubscriber.changeApplied() carrying the same final content (the ordinary end), or an
+   * editPreviewClear withdraws it because no row will come. Since rows arrive in call order,
+   * per-file previews resolve oldest-first. As with all provisional state, the client should
+   * also discard whatever remains when the agent stops running.
+   */
+  type: "editPreviewStart";
+  toolCallId: string;
+  file: { workpieceId: WorkpieceId, filename: string };
+  /**
+   * For editFile: the exact text being replaced. The client finds its unique match in the file
+   * (skipping the preview if there isn't exactly one -- the call itself will then fail). Absent
+   * for writeFile, whose streamed content replaces the whole file.
+   */
+  textToReplace?: string;
+} | {
+  /** Appends newly decoded characters to the streaming edit preview's content. */
+  type: "editPreviewDelta";
+  toolCallId: string;
+  delta: string;
+} | {
+  /**
+   * Withdraws an edit preview whose tool call will produce no change row -- its input failed to
+   * parse or validate, the call failed, or the edit turned out to be a no-op. May name any call
+   * of the current response, not just the one currently streaming (failures surface at
+   * execution, after later calls' previews may have started). The client restores the previewed
+   * file to its real content. (Successful calls emit no clear: the durable changeApplied row
+   * supersedes the preview instead.)
+   */
+  type: "editPreviewClear";
+  toolCallId: string;
+} | {
+  /**
+   * Streaming createGadget output format, used by the UI before the finalized tool call arrives.
+   * Has the deployment's overrides applied, so it matches what the gadget is stamped with.
+   */
+  type: "toolCallOutputFormat";
+  toolCallId: string;
+  output: BlueprintOutput;
+} | {
+  type: "toolOutputDelta";
+  toolCallId: string;
+  delta: string;
+};
+
+/** Interface implemented by the client to receive action-log upserts. */
+export interface ActionsSubscriber {
+  entry(record: ActionLogEntry): void;
+
+  /**
+   * @deprecated Fires after the subscription has caught up to the current time. However, this is
+   * only a useful signal when a subscription is being used to enumerate past actions using a
+   * distant-past `startAfter`. This is not the correct way to use `subscribeToActions()`; use
+   * `listActions()` instead.
+   */
+  ready(): void;
+}
+
+/**
+ * Interface implemented by the client to receive callback notifications whenever there is new
+ * chat activity. Use Overseer.subscribeToChat() to register a subscriber.
+ */
+export interface AiChatSubscriber {
+  /**
+   * Sent exactly once, at the start of a subscription, before any other callbacks. Carries an
+   * opaque value identifying the current server (Overseer DO) instance. If a resubscribing client
+   * sees a different value than on its previous subscription, the DO has fully restarted since
+   * then, meaning any in-flight provisional stream content was lost and will be re-streamed from
+   * scratch; the client should discard its provisional streaming state. An unchanged value (a
+   * plain network reconnect to the same live instance) means provisional state should be kept.
+   */
+  streamGeneration(generation: number): void;
+
+  /** Metadata for the given chat thread has changed, or a new chat thread was created. */
+  metadata(chat: AiChatMetadata): void;
+
+  /** Indicates the chat thread was deleted. */
+  deleted(chatId: number): void;
+
+  /** Adds a message to the chat. */
+  message(msg: AiChatMessage): void;
+
+  /**
+   * Delivers one accepted change of a chat's change stream: a human submitCodeChange(), an agent
+   * tool edit (broadcast when the tool call completes, superseding the provisional editPreview*
+   * stream of its in-progress content -- see AiChatStreamEvent). Changes must be applied in
+   * revision order within a generation; a gap means events were lost and the client should
+   * rebuild from fresh metadata and history. On a generation switch, first finish the old
+   * generation's remaining changes -- complete once seen through
+   * ChatCodeBase.prior.finalRevision -- before re-basing onto the new stream (see
+   * ChatCodeBase.prior), and ignore stray events only for generations fully left behind.
+   * Subscriptions replay each chat's not-yet-materialized changes, so newly-joined clients can
+   * reconstruct uncommitted state without a separate fetch; changes a `changes` message has since
+   * absorbed are dropped via the message's `watermark` instead (there is no separate "cleared"
+   * event).
+   *
+   * Changes produced by submitCodeChange() echo the submitter's identity as `submission` (the
+   * CodeChangeSubmission's clientId and seq), so the submitting client recognizes its own change
+   * -- in the live feed and in subscribe-replay alike, without depending on ack/broadcast
+   * ordering -- and drops its in-flight buffer instead of re-applying. The echo is informational
+   * only; server-authored changes (agent edits) omit it.
+   */
+  changeApplied(chatId: number, generation: number, revision: number, author: AiChatAuthorInfo,
+                change: CodeChange, submission?: {clientId: string, seq: number}): void;
+
+  /** Delivers one provisional streaming event. Clients may ignore event types they don't support. */
+  stream(chatId: number, event: AiChatStreamEvent): void;
+}
+
+/**
+ * Interface implemented by the client to receive callback notifications about console logs written
+ * by the gadget.
+ */
+export interface ConsoleLogSubscriber {
+  /**
+   * Deliver a batch of logs. Often just one log is delivered at a time, but for efficiency they
+   * may be batched.
+   *
+   * If `chatId` is non-null, then the logs were generated while running the version of the gadget
+   * code including the changes in the given chat. This can be used to associate the logs with
+   * an ongoing agent session and report them to that session.
+   */
+  event(chatId: number | null, logs: ConsoleLogEvent[]): Promise<void>;
+}
+
+/** One console call made by a gadget's code. */
+export type ConsoleLogEvent = {
+  timestamp: Date;
+
+  level: "debug" | "info" | "log" | "warn" | "error";
+
+  /**
+   * The parameters that were passed to the log function, represented as an array of serializable
+   * values.
+   */
+  message: any[];
+}
+
+/**
+ * Summary of one workpiece, delivered via Overseer.subscribeToWorkpieces(), discriminated by
+ * `type`. Gadgets and worktrees are published (gatekeeper workpieces -- chat capsules, ambient
+ * singletons, connections -- are not listed). Worktrees are published only to subscriptions that
+ * include pending workpieces (build role): like a pending gadget, a worktree belongs to one chat
+ * (its `chatId` is always set) and the UI shows it only while that chat is selected.
+ */
+export type WorkpieceSummary = GadgetSummary | WorktreeSummary;
+
+/** The WorkpieceSummary of a gadget: an app built from code, with a committed mainline head. */
+export type GadgetSummary = {
+  id: WorkpieceId;
+  type: "gadget";
+
+  /** Display title: the gadget's user-renamable title. */
+  title: string;
+
+  /**
+   * The format this workpiece was built as, inherited from the blueprint it was instantiated
+   * from. Absent means a generic app. The UI names and draws the workpiece from this.
+   */
+  output?: BlueprintOutput;
+
+  /**
+   * The gadget's head commit (40-hex hash) in the workspace's git object store -- i.e. its
+   * committed mainline code, readable via Overseer.listTree() / readFilesAtCommit() /
+   * getCommitLog(). Advances when a chat's changes are accepted; subscribeToWorkpieces()
+   * delivers a fresh entry() whenever it does. Absent only while the gadget is still pending in
+   * a chat (see `chatId`): every permanent gadget has a head, even before it has any code (an
+   * empty initial commit), so a chat's first edit always has a commit to pin (see ChatGadgetPin).
+   */
+  commitId?: string;
+
+  /**
+   * Where this gadget's code came from: the blueprint it follows, or that it was built from
+   * scratch (see GadgetUpstream). Absent if that is not known, as for a gadget made before it
+   * was recorded. Delivered only to subscribers with the "build" role: a blueprint id is a share
+   * link to the blueprint's code, which a "use" collaborator cannot otherwise read.
+   */
+  upstream?: GadgetUpstream;
+
+  /**
+   * If present, this workpiece exists only in the context of the given chat. The UI should display
+   * it only while the given chat is open.
+   *
+   * For gadgets, this means the gadget is still provisional: it becomes permanent when the user
+   * accepts the chat's changes through its creation message, and is deleted if those changes are
+   * reverted (or the chat is deleted).
+   */
+  chatId?: number;
+};
+
+/**
+ * The blueprint a gadget follows: the one it takes updates from, and how much of it the gadget
+ * already has. An update is available when the blueprint names a current release
+ * (`BlueprintMetadata.commitId`, from `PublicApi.getBlueprint()`) other than a known `commitId`.
+ *
+ * A gadget built from scratch in its workspace follows no blueprint, and its upstream says so
+ * by naming none. That differs from a gadget with no upstream at all, whose origin is unknown.
+ */
+export type GadgetUpstream = {
+  /**
+   * The blueprint's id. Absent if the gadget was built from scratch: there is then no blueprint
+   * to offer it updates from, and no `commitId` either. GadgetClient.applyBlueprint() treats
+   * such a gadget like one of unknown origin, and gives it a blueprint to follow if its
+   * proposal is accepted.
+   */
+  blueprintId?: string;
+
+  /**
+   * The release of that blueprint the gadget most recently merged: a release commit, and an
+   * ancestor of the gadget's head. For a blueprint stored before releases were commits, it is
+   * the commit that everyone who reads that content derives from its files.
+   *
+   * Absent if the gadget was created from the blueprint before gadgets recorded the release
+   * they took. Which release that was is then unknown: whether an update is available cannot
+   * be told, and applying the blueprint merges over a guessed base (see
+   * BlueprintMerge.unverifiedBase), as for a gadget that follows no blueprint. Accepting that
+   * proposal records the release.
+   */
+  commitId?: string;
+};
+
+/**
+ * A proposal to merge a release of a blueprint into a gadget (see
+ * AiChatMessageBody.blueprintMerges). It records everything about the proposal as it was made,
+ * so describing it needs no second look at a blueprint that may have been republished since.
+ */
+export type BlueprintMerge = {
+  /** The gadget the release is merged into. */
+  gadgetId: WorkpieceId;
+
+  /** The blueprint, which the gadget follows once the proposal is accepted. */
+  blueprintId: string;
+
+  /** The blueprint's title at this release. */
+  title: string;
+
+  /** The blueprint's version counter at this release (`BlueprintMetadata.version`). */
+  version: number;
+
+  /** The release: the commit that the gadget's history gains as a parent, if it lacks it. */
+  commitId: string;
+
+  /**
+   * What the proposal does to the gadget's files, as the result of the merge decides it:
+   * - "follow": nothing. Either the release is already in the gadget's history, or the gadget
+   *   already has every change the release made since the base.
+   * - "fastForward": they become the release's exactly. The gadget had no changes of its own
+   *   since the base, or was created from the release.
+   * - "merge": the gadget and the blueprint both changed files since the base, and the two
+   *   sets of changes were merged, three ways. A merge that conflicted is one even if no file
+   *   changes: a file the gadget changed and the release deleted is kept, but whether it
+   *   should stay is still to be decided.
+   */
+  kind: "follow" | "fastForward" | "merge";
+
+  /**
+   * The commit the merge took as the version the gadget and the release have in common. Absent
+   * if there was nothing to merge: the release was already in the gadget's history, or the
+   * gadget was created from it.
+   */
+  baseCommit?: string;
+
+  /**
+   * The files whose merge was not clean, as paths within the gadget, in sorted order. Each
+   * holds inline conflict markers, or for a file one side deleted and the other changed, the
+   * changed content with no markers (as for `mainlineMerge`). Empty unless `kind` is "merge".
+   */
+  conflictPaths: string[];
+
+  /**
+   * Present if the gadget and the release share no history, so that `baseCommit` is a guess at
+   * what the gadget was built from. A change the gadget's owner made that the guess happens to
+   * include looks like something the blueprint removed, and is undone with no conflict
+   * reported.
+   */
+  unverifiedBase?: true;
+
+  /**
+   * The bindings the release declares that the gadget had none named for, by binding name.
+   * Absent if there were none. A binding that exists only to feed an agent spawner
+   * (`spawnerOnly`) has no name in the gadget to look for, so it is listed only when a missing
+   * agent-spawner binding's agents get it.
+   */
+  missingBindings?: Record<string, BlueprintBinding>;
+};
+
+/**
+ * One gadget's part of an update from mainline (see AiChatMessageBody.mainlineMerge): the three
+ * sides of its merge, as commits, and what did not merge cleanly. The other two sides are on
+ * the message's pin declaration for the gadget: its `mergedCommit` is the head that was
+ * merged, and its `baseCommit` the merge commit, whose parents are that head and
+ * `chatCommit`. Where the chat had nothing of its own to merge, no merge commit was written,
+ * and the declaration's `baseCommit` is the head itself.
+ */
+export type MainlineMergeGadget = {
+  /** The pinned gadget that was brought up to date. */
+  gadgetId: WorkpieceId;
+
+  /**
+   * The base of the merge: the mainline commit the chat had last merged for this gadget, which
+   * is the pin's ChatGadgetPinState.mergedCommit as it was before the update. A revert of the
+   * update puts the pin's `mergedCommit` back to this.
+   */
+  baseCommit: string;
+
+  /**
+   * A commit of the chat's files for the gadget as they were before the update. Its parent is
+   * the pin's `baseCommit` as it was then, the commit the chat's changes were made on; where the
+   * files were that commit's own, it is that commit.
+   */
+  chatCommit: string;
+
+  /**
+   * The files whose merge was not clean, as paths within the gadget, in sorted order (see
+   * BlueprintMerge.conflictPaths).
+   */
+  conflictPaths: string[];
+};
+
+/** Result of GadgetClient.applyBlueprint(). */
+export type ApplyBlueprintResult = {
+  /** A new chat holds the proposal, to preview and then accept or discard. */
+  outcome: "proposed";
+
+  /** The new chat. */
+  chatId: number;
+} | {
+  /** The gadget already follows this blueprint at its current release. Nothing was proposed. */
+  outcome: "upToDate";
+} | {
+  /**
+   * The gadget and the blueprint share no history, and the caller did not allow for that.
+   * Nothing was proposed. Calling again with `allowUnrelated` proposes a merge over a guessed
+   * base (see BlueprintMerge.unverifiedBase), which the user should be warned of first.
+   */
+  outcome: "unrelated";
+} | {
+  /**
+   * The gadget and the blueprint share a version, but its files are not available to merge
+   * against. Nothing was proposed.
+   */
+  outcome: "baseUnavailable";
+};
+
+/**
+ * The WorkpieceSummary of a worktree: a checkout of an external git repository that an agent
+ * works in (see AiChatMessageBody.createdWorktrees). It has no app and no bindings; the UI shows
+ * only its code. Its three commits are the worktree's state as the chat sees it; the OT rows of
+ * the chat's current epoch compose on the chat pin's `baseCommit`, which is `pinBase` unless an
+ * agent step re-rooted the pin (see ChatGadgetPinState.mergedCommit).
+ */
+export type WorktreeSummary = {
+  id: WorkpieceId;
+  type: "worktree";
+
+  /** Display title: the name the worktree was created under. */
+  title: string;
+
+  /**
+   * The chat this worktree belongs to, for its whole life (a worktree is never shared across
+   * chats). Always set: the UI displays the worktree only while this chat is selected, as it
+   * does a pending gadget, and the worktree is deleted with the chat.
+   */
+  chatId: number;
+
+  /**
+   * The accepted commit (40-hex hash): the worktree's content as of the chat's last accept, and
+   * the worktree analog of a gadget's `commitId`. While the worktree is unpinned in its chat, its
+   * content reads as this commit's tree (via Overseer.listTree()/readFilesAtCommit()), and a
+   * client's pin declaration (CodeChangeSubmission.pins) is accepted iff its `baseCommit` equals
+   * this. Advances when the chat's changes are accepted (to the accept's auto-commit of the
+   * changed content); subscribeToWorkpieces() delivers a fresh entry() whenever it does.
+   */
+  pinBase: string;
+
+  /**
+   * The last explicit commit the agent made (initially `baseCommit`): what the worktree's own
+   * API reports as HEAD. Header display only -- it plays no role in what the UI shows as changed,
+   * which is always relative to `pinBase`. Re-delivered whenever it advances, and rolled back
+   * with the changes that advanced it when they are reverted.
+   */
+  headCommit: string;
+
+  /** The commit the worktree was created at. Immutable; informational. */
+  baseCommit: string;
+};
+
+/** Callback interface used to receive workpiece-list updates. See Overseer.subscribeToWorkpieces(). */
+export interface WorkpiecesSubscriber {
+  /**
+   * Upsert: called once per existing workpiece when the subscription starts, then again whenever
+   * a workpiece is created or its summary changes (e.g. it is renamed).
+   */
+  entry(summary: WorkpieceSummary): void;
+
+  /** The workpiece was deleted. */
+  removed(id: WorkpieceId): void;
+
+  /** Called after entry() has been called for all workpieces known so far. */
+  ready(): void;
+}
+
+/**
+ * Information about one of a gadget's bindings, for display in the Connections tab. Returned by
+ * GadgetClient.listBindings().
+ */
+export type GadgetBindingInfo = {
+  /** The binding name, as it appears in the gadget worker's `env`. */
+  name: string;
+
+  /** The workpiece that the binding points at. */
+  target: WorkpieceId;
+
+  /** Denormalized display info about the target. */
+  resourceTitle: string;
+  vendorId?: string;
+
+  /**
+   * If present, this binding is still provisional to the given chat (which is necessarily the
+   * `chatId` passed to listBindings(); edges pending in other chats are never listed). It becomes
+   * permanent when the user accepts that chat's changes through the message that recorded it, and
+   * is deleted if those changes are reverted.
+   */
+  chatId?: number;
+};
+
+/**
+ * An auto-approvable action kind offered by a specific connection. Aggregated from each bound
+ * gatekeeper's getAutoApprovableActions(); `alreadyEnabled` reports whether a matching rule exists.
+ */
+export type PreApprovableAction = {
+  gatekeeperId: WorkpieceId;
+  resourceTitle: string;
+  actionKind: ActionKind;
+  alreadyEnabled: boolean;
+
+  /** Vendor of the gatekeeper holding this connection. Absent for vendorless gatekeepers. */
+  vendorId?: string;
+};
+
+// =======================================================================================
+// Blueprint types
+// =======================================================================================
+
+/**
+ * Describes how a gatekeeper was originally created. Stored on each GatekeeperRecord so that
+ * bindings can be recreated and blueprint metadata can be derived.
+ */
+export type GatekeeperCreationSpec = {
+  type: "gatekeeper";
+  vendorId: string;        // identifies the gatekeeper adapter (e.g. "google")
+  resourceUrl?: string;    // absent until a resource created by createExternalResource exists
+  /** Stable vendor-scoped type ID, absent on records created before stable IDs. */
+  resourceTypeId?: string;
+  typeUrlPattern: string;  // Matching/prefill snapshot and exact-match fallback for legacy records.
+  /** The configuration createExternalResource suggested (see its `configuration`). */
+  configuration?: string;
+} | {
+  type: "aiModel";
+  modelId: string;         // the user's configured model ID
+  provider: string;        // provider name (e.g. "anthropic")
+  modelName: string;       // model name on the provider's API (e.g. "claude-sonnet-4-6")
+} | {
+  type: "agentSpawner";
+  /**
+   * The spawner's config, less `env`: its bindings change after creation, so they are binding
+   * edges of the spawner instead, added with the agent's setGadgetBinding tool.
+   */
+  config: Omit<AgentSpawnerConfig, "env">;
+
+  /**
+   * Denormalized from the creating user's model config at binding creation time.
+   * Absent when config.modelId is null. Used to populate blueprint suggestedModel
+   * without requiring a live lookup.
+   */
+  modelProvider?: string;
+  modelName?: string;
+} | {
+  /**
+   * A singleton gatekeeper account (e.g. the Context Library) auto-provided to every gadget as an
+   * unnamed capsule so the agent can read/search it in code. Not user-configured, so excluded from
+   * blueprints; re-added automatically if missing.
+   */
+  type: "ambient";
+  vendorId: string;        // the singleton gatekeeper's id (GATEKEEPER_<ID> suffix, lowercased)
+  accountId: number;       // the owner's connected-account id for this singleton (in their user DO)
+};
+
+/**
+ * User-provided metadata controlling how a gatekeeper binding should appear in blueprints.
+ * Stored on the binding edge (a gadget's binding-name -> gatekeeper mapping), not on the
+ * gatekeeper itself: two gadgets binding the same gatekeeper can annotate it differently for
+ * their respective blueprints. Optional: when absent, the binding is included in the blueprint
+ * with a generated title, empty description, and no resource suggestion.
+ *
+ * Legacy field `included` may still be present on records written by older versions of
+ * the workshop. The backend still honors `included: false`, but new writes omit it.
+ */
+export type BlueprintBindingAnnotation = {
+  title: string;           // friendly name shown to people using the blueprint
+  description: string;     // explains what resource to connect (may be empty)
+  suggestValue?: boolean;  // include the specific URL/model as a suggestion
+};
+
+/**
+ * Symbolic target of one agent-spawner env entry in a blueprint. Workpiece IDs are
+ * workspace-local, so a spawner's `env` (see AgentSpawnerConfig.env) can't transfer into a
+ * blueprint as-is; instead each entry references either one of the blueprint's own bindings by
+ * name -- the user fills it at instantiation time like any other binding, and the spawner env
+ * entry resolves to the gatekeeper created for it -- or the blueprint's gadget itself, resolving
+ * to the newly instantiated gadget.
+ */
+export type SpawnerEnvTarget = {
+  type: "binding";
+
+  /**
+   * Key into BlueprintMetadata.bindings. May reference a binding that is also bound into the
+   * gadget, or one synthesized purely to feed this spawner (see BlueprintBinding.spawnerOnly).
+   */
+  name: string;
+} | {
+  /**
+   * This spawner binding refers back to the gadget itself (the one instantiated from the
+   * blueprint).
+   */
+  type: "gadget";
+};
+
+/**
+ * Describes one binding required by a blueprint. Stored in BlueprintMetadata.bindings as a
+ * Record keyed by binding name. Consumers identify bindings by their key (the binding name)
+ * while `title` and `description` provide user-facing text.
+ */
+export type BlueprintBinding = {
+  title: string;        // friendly name shown to people using the blueprint
+  description: string;  // explains what resource to connect here (may be empty)
+
+  /**
+   * If true, this binding exists only to satisfy an agent spawner's env (it is referenced by
+   * some spawner's `env` entry as a SpawnerEnvTarget). The user fills it at instantiation time
+   * like any other binding, but the created gatekeeper is fed only to the spawner(s) referencing
+   * it -- it is not bound into the gadget itself.
+   */
+  spawnerOnly?: true;
+} & ({
+  /** A regular external-resource gatekeeper binding. */
+  type: "gatekeeper";
+
+  /**
+   * Identifies the gatekeeper adapter (currently mapped to the workshop's
+   * GATEKEEPER_<name> service binding).
+   */
+  gatekeeperName: string;
+
+  /** Stable vendor-scoped type ID. Authoritative when present, including after pattern changes. */
+  resourceTypeId?: string;
+
+  /** Matching hint; legacy bindings without an ID resolve only by exact current pattern. */
+  typeUrlPattern: string;
+
+  /** The specific resource URL from the source gadget (suggestion only). */
+  resourceUrl?: string;
+} | {
+  /**
+   * An AI model binding. The user instantiating the blueprint picks one of their own
+   * configured models.
+   */
+  type: "aiModel";
+
+  /**
+   * The blueprint creator may suggest a particular model to use, or omit this to leave
+   * it up to the recipient.
+   */
+  suggestedModel?: {provider: string, modelName: string};
+
+  /** The source binding's model kind, so installers pick one of that kind; absent: `"language"`. */
+  modelKind?: ModelKind;
+} | {
+  /** An agent spawner binding. */
+  type: "agentSpawner";
+
+  /**
+   * The blueprint creator may suggest a particular model to use, or omit this. (The
+   * value is `null` if the suggestion is that AgentSpawnerConfig.modelId should be
+   * configured as `null`. This is different from `undefined`, which means no suggestion.)
+   */
+  suggestedModel?: {provider: string, modelName: string} | null;
+
+  /**
+   * Symbolic form of AgentSpawnerConfig.env: env name -> target, resolved to concrete workpiece
+   * IDs at instantiation time (see SpawnerEnvTarget).
+   */
+  env: Record<string, SpawnerEnvTarget>;
+});
+
+/** A screenshot image uploaded with a blueprint, which stores it apart from its metadata. */
+export type BlueprintScreenshotUpload = {
+  mimeType: "image/jpeg" | "image/png";
+  content: Uint8Array;
+};
+
+export const BLUEPRINT_SCREENSHOT_R2_PREFIX = 'screenshots/';
+export const BLUEPRINT_SCREENSHOT_PATH_PREFIX = '/blueprint-screenshot/';
+
+export function blueprintScreenshotUrl(id: string, metadata: { screenshot?: true, lastUpdated: Date }): string | undefined {
+  return metadata.screenshot ?
+      `${BLUEPRINT_SCREENSHOT_PATH_PREFIX}${id}?v=${metadata.lastUpdated.valueOf()}` : undefined;
+}
+
+/**
+ * General metadata about a blueprint. Stored (in slightly different wrapper records) in
+ * three locations: Gadget DO, User DO, and KV.
+ */
+export type BlueprintMetadata = {
+  title: string;
+  description: string;  // longer-form description of what the blueprint does
+  author: AiChatAuthorInfo;
+  created: Date;
+
+  version: number;       // increments every time the blueprint is updated
+  lastUpdated: Date;
+
+  /**
+   * The git commit this version of the blueprint is: its *release commit*, whose tree holds the
+   * blueprint's files. The blueprint's content is a packfile of that commit.
+   *
+   * Absent on a blueprint stored before releases were commits, whose content is a snapshot of
+   * its files alone.
+   */
+  commitId?: string;
+
+  /**
+   * If present, a screenshot is stored separately from the metadata. The server uses this
+   * to decide when to include a derived screenshotUrl.
+   */
+  screenshot?: true;
+
+  /**
+   * What instantiating this blueprint produces. Absent means a generic app. Inherited by gadgets
+   * created from this blueprint, and preserved when such a gadget is republished as a blueprint.
+   */
+  output?: BlueprintOutput;
+
+  /** Key = binding name. */
+  bindings: Record<string, BlueprintBinding>;
+};
+
+/** Public view (returned by PublicApi.getBlueprint). */
+export type BlueprintPublicInfo = {
+  id: string;
+  metadata: BlueprintMetadata;
+
+  /** If present, browser-loadable URL for the public screenshot. */
+  screenshotUrl?: string;
+};
+
+/** Gadget-side summary (returned by Overseer.listBlueprints). */
+export type BlueprintGadgetSummary = {
+  id: string;
+  title: string;
+  description: string;
+  version: number;
+  codeVersionDate: Date;  // timestamp of the exported code version
+  screenshotUrl?: string;
+  dirty?: boolean;        // true if last publish failed and needs retry
+
+  /**
+   * Present if the gadget the blueprint is published from has committed files other than the
+   * ones the blueprint last published: Overseer.updateBlueprint() with `updateCode` would
+   * publish them. It goes by the files alone, so a gadget whose history has moved on but whose
+   * files are back as they were published has none.
+   */
+  unpublishedChanges?: true;
+};
+
+/**
+ * Where a blueprint the user owns came from. This distinguishes the case the UI cares about — the
+ * source workspace still exists, so it can be opened and it owns deletion of the blueprint — from
+ * the two cases where it does not, so no caller has to infer that from display text. `workspaceId`
+ * is reachable only in the case where opening it is meaningful.
+ */
+export type BlueprintSource =
+    // Published from a workspace that still exists. `workspaceTitle` is its current title.
+    { type: "workspace"; workspaceId: string; workspaceTitle: string }
+    // Published from a workspace that has since been deleted.
+  | { type: "deletedWorkspace" }
+    // Added to the user's library rather than published from one of their workspaces.
+  | { type: "imported" };
+
+/** User-side summary (returned by AuthenticatedApi.listOwnBlueprints and getOwnBlueprint). */
+export type BlueprintUserSummary = {
+  id: string;
+  title: string;
+  description: string;
+  /** Where this blueprint came from, and whether that origin is still openable. */
+  source: BlueprintSource;
+  version: number;
+  lastUpdated: Date;
+  pinned?: boolean;
+};
+
+/** User-side library summary (returned by AuthenticatedApi.listLibraryBlueprints). */
+export type BlueprintLibrarySummary = {
+  id: string;
+  metadata: BlueprintMetadata;
+  addedAt: Date;
+  uploaded: boolean;
+  pinned?: boolean;
+};
+
+/**
+ * Binding assignment (input to newWorkspaceFromBlueprint).
+ * When instantiating a blueprint, the user provides a Record mapping binding name ->
+ * assignment. Every required binding in the blueprint must have a corresponding entry.
+ */
+export type BlueprintBindingAssignment = {
+  type: "gatekeeper";
+  accountId: number;      // user's connected account ID
+  resourceUrl: string;
+} | {
+  type: "aiModel";
+  modelId: string;        // one of the user's configured models
+} | {
+  type: "agentSpawner";
+  modelId: string | null; // model to run, or null for no agent
+};
+
+/**
+ * Common base interface for per-workpiece capabilities. Each workpiece type has its own
+ * subinterface (GadgetClient, GatekeeperClient<T>) for type-specific operations; this base holds
+ * the shared identity/lifecycle surface.
+ */
+export interface WorkpieceClient extends RpcTarget {
+  /** Get the workpiece's ID, unique among all workpieces in the workspace (of any type). */
+  getId(): Promise<WorkpieceId>;
+
+  /**
+   * Human-readable title, for display. For a gadget this is its user-renamable title; for a
+   * gatekeeper it is the connected resource's title.
+   */
+  getTitle(): Promise<string>;
+
+  /**
+   * Rename this workpiece (a gadget or a gatekeeper): change its title.
+   *
+   * (Note gatekeeper titles are initially based on the title of the underlying resource, but this
+   * method does not change the remote resource, only the display name used locally within this
+   * workspace.)
+   */
+  setTitle(title: string): Promise<void>;
+
+  /**
+   * Delete this workpiece (a gadget or a gatekeeper), permanently removing it from the workspace.
+   *
+   * For a gadget, this deletes its registry entry (including its binding map) and hooks and
+   * clears its files; gatekeepers it bound survive, possibly no longer bound by any gadget. For
+   * a gatekeeper, this destroys the connection itself -- distinct from merely unbinding it from
+   * one gadget (GadgetClient.unbind()).
+   */
+  remove(): Promise<void>;
+}
+
+/** Describes a file export format supported by a Gadget. */
+export type GadgetExportFormat = {
+  /** Unique, non-empty identifier for this format. */
+  id: string;
+
+  /** User-facing label for the format. */
+  label: string;
+
+  /** Whether the Workshop captures a browser or invokes a server-side handler. */
+  mode: "browser" | "server";
+
+  /** Media type of the exported file. */
+  contentType: string;
+
+  /** File extension, including the leading dot. */
+  fileExtension: string;
+
+  /** Suggested download filename, including its extension. Defaults to the Gadget title plus fileExtension when unset. */
+  fileName?: string;
+};
+
+/**
+ * Capability representing one gadget workpiece within a workspace. Obtained from
+ * Overseer.createGadget() or Overseer.getGadget(). Workspace-level concerns (code sync, chats,
+ * sharing, actions, blueprint listing) stay on Overseer; this covers the per-gadget surface.
+ */
+export interface GadgetClient extends WorkpieceClient {
+  /**
+   * Get the gadget's deployed UI code, to be run inside an iframe sandbox.
+   *
+   * Returns null if the gadget has no deployed UI code (e.g. if it's new, or if it's just an AI
+   * agent with no code). Throws, naming the file and line, when the UI's imports break the rules
+   * for UI code.
+   */
+  getUiBundle(chatId?: number): Promise<UiBundle | null>;
+
+  /**
+   * Open an RPC connection to the gadget's server side, which holds its data, to call it.
+   * The server side is the gadget's Durable Object facet, and the calls are to its own methods.
+   * The frontend may pass this stub into the gadget's iframe sandbox, so that the gadget UI can
+   * communicate with its server side. It can also permit the coding agent to make direct calls.
+   *
+   * The methods are the gadget's own code, so this API does not list them: the gadget's README.md
+   * and server.js say what they are, readable through Overseer.listTree() and
+   * Overseer.readFilesAtCommit() at its head commit (GadgetSummary.commitId).
+   *
+   * If `chatId` is specified, then the gadget will include changes currently proposed in the given
+   * chat.
+   */
+  // @ts-ignore - TODO: Fix type instantiation issue
+  connectToGadget(chatId?: number): Promise<RpcStub<any>>;
+
+  /**
+   * Lists the Gadget's supported file export formats. If `chatId` is specified,
+   * the formats are read from the code currently proposed in that chat.
+   */
+  getExportFormats(chatId?: number): Promise<GadgetExportFormat[]>;
+
+  /**
+   * Exports the format with the given ID. If `chatId` is specified, the export
+   * uses changes currently proposed in that chat.
+   */
+  export(id: string, chatId?: number): Promise<ReadableStream<Uint8Array>>;
+
+  // --- Binding management ---
+  //
+  // A gadget's bindings are edges mapping a name (as it appears in the gadget worker's `env`) to
+  // a target workpiece -- today always a gatekeeper. The same gatekeeper may be bound multiple
+  // times in one gadget or by several gadgets, under independent names.
+
+  /**
+   * List this gadget's bindings: the names it adds to its worker's `env`, besides the GADGET and
+   * GIT every one holds, with what each is bound to.
+   *
+   * If `chatId` is specified, bindings which have been proposed but not yet accepted in the given
+   * chat thread will be included.
+   */
+  listBindings(chatId?: number): Promise<GadgetBindingInfo[]>;
+
+  /**
+   * Get the gatekeeper bound under the given name, or null if there is no such binding.
+   *
+   * @nullWhen this gadget has no accepted binding by that name whose gatekeeper still exists;
+   *   listBindings() also lists one whose gatekeeper is gone, and, given a chat, that chat's pending ones
+   */
+  getBinding(name: string): Promise<GatekeeperClient<any> | null>;
+
+  /**
+   * Bind the given workpiece (a gatekeeper) into this gadget's `env` under `name`. Throws if the
+   * name is invalid (see validateBindingName()), reserved, or already bound in this gadget
+   * (including bound provisionally by another chat).
+   *
+   * If `chatId` is provided, the binding is treated like an edit made in the given chat -- it is
+   * proposed, but someone needs to click "accept changes" (call `mergeChanges()`) to make it
+   * final. Until then it exists only in the given chat. Throws if `chatId` names a spawned
+   * agent's chat (see AiChatMetadata.spawnerName), which may hold changes only to worktrees.
+   */
+  bind(name: string, target: WorkpieceId, chatId?: number): Promise<void>;
+
+  /**
+   * Like bind(), but if the target isn't already bound in this gadget, choose a name based on the
+   * resource's own suggestion (deduplicated against this gadget's existing binding names). If the
+   * target is already bound, does nothing. Either way, returns the target's binding name.
+   */
+  bindWithSuggestedName(target: WorkpieceId, chatId?: number): Promise<string>;
+
+  /**
+   * Remove the binding with the given name. This only removes the edge from this gadget -- the
+   * target gatekeeper itself survives (possibly no longer bound by any gadget); use
+   * GatekeeperClient.remove() to destroy the connection itself.
+   */
+  unbind(name: string): Promise<void>;
+
+  /**
+   * Rename a binding while preserving its target and blueprint annotation. Throws if `oldName`
+   * does not exist or `newName` is reserved or already bound in this gadget.
+   */
+  renameBinding(oldName: string, newName: string): Promise<void>;
+
+  /**
+   * Get the blueprint annotation for the named binding, if one has been set. Annotations live on
+   * the binding edge, not on the target gatekeeper (see BlueprintBindingAnnotation).
+   */
+  getBlueprintAnnotation(name: string): Promise<BlueprintBindingAnnotation | null>;
+
+  /** Set the blueprint annotation for the named binding. */
+  setBlueprintAnnotation(name: string, annotation: BlueprintBindingAnnotation): Promise<void>;
+
+  /**
+   * Publish this gadget's current committed code as a new blueprint.
+   * PublicApi.downloadBlueprint() exports it as a `.gadget` archive.
+   * `title` defaults to the gadget's title if omitted.
+   *
+   * The blueprint is always owned by the workspace owner, regardless of who calls this method.
+   *
+   * Steps: generate ID, snapshot code, collect binding metadata, store locally, propagate
+   * to User DO + KV + R2. Maintenance of existing blueprints stays on Overseer (see
+   * Overseer.updateBlueprint() etc.).
+   */
+  createBlueprint(title?: string, description?: string, screenshot?: BlueprintScreenshotUpload): Promise<BlueprintGadgetSummary>;
+
+  /**
+   * Propose merging the current release of a blueprint into this gadget: to take an update from
+   * the blueprint the gadget follows, or to switch it to another. The proposal is recorded in a
+   * new chat (see AiChatMessageBody.blueprintMerges), where it is previewed and then accepted
+   * or discarded like any other proposed change. Nothing about the gadget changes until it is
+   * accepted, including which blueprint it follows.
+   *
+   * The merge is three-way, against the newest version the gadget and the release have in
+   * common. If they share no history that version has to be guessed, which is only done if
+   * `allowUnrelated` is set (see ApplyBlueprintResult). Unless the release is already in the
+   * gadget's history, the merge is written as a commit, which the new chat is pinned at.
+   *
+   * A proposal of kind "merge" starts an agent turn in the new chat, to resolve what conflicted
+   * and to check that the two sets of changes work together. `modelId` is the model that runs
+   * it: as for Overseer.newChat(), one of the IDs in the result of `listModels()`, or null for
+   * no agent. No other proposal starts a turn.
+   *
+   * Throws if the blueprint does not exist, or if the gadget is still pending in a chat and so
+   * has no committed code to merge into. Throws too, creating no chat, if the gadget and the
+   * blueprint both changed a file and a version of it, or the merged text, is too large for a
+   * file to hold; the error names the file. Making it smaller, or undoing the gadget's own
+   * changes to it, lets the blueprint be applied.
+   */
+  applyBlueprint(blueprintId: string, options: {modelId: string | null, allowUnrelated?: boolean})
+      : Promise<ApplyBlueprintResult>;
+}
+
+/**
+ * A static snapshot of one gadget (see Overseer.getGadgetSnapshot()). It permits rendering,
+ * interacting with and exporting the snapshot, mainline-only (`chatId` must be omitted), and has
+ * none of GadgetClient's other methods.
+ */
+export interface GadgetSnapshotClient extends RpcTarget, Pick<GadgetClient,
+    "getId" | "getTitle" | "getUiBundle" | "connectToGadget" | "getExportFormats" | "export"> {
+  /** When the snapshot's state and code were copied from the gadget. */
+  getRefreshedAt(): Promise<Date>;
+
+  /**
+   * Replace the snapshot with a new copy of the gadget's current state and code, discarding
+   * anything written to the old copy, and return when the new copy was taken. Stubs returned by
+   * earlier connectToGadget() calls stop working; connect again. Throws, keeping the old copy,
+   * once the caller may no longer open the snapshot (see Overseer.getGadgetSnapshot()), and while
+   * the deployment forbids snapshot sharing (see ServerConfig.snapshotSharingEnabled).
+   */
+  refresh(): Promise<Date>;
+}
+
+/**
+ * Capability representing one gatekeeper (connection) workpiece. Note that binding-edge
+ * operations -- binding names and blueprint annotations -- live on GadgetClient, since a
+ * gatekeeper may be bound by several gadgets under different names.
+ */
+export interface GatekeeperClient<Session extends RpcCompatible<Session>> extends WorkpieceClient {
+  /** Get the resource description, including the schema of its RPC interface. */
+  describe(): Promise<ResourceDescription>;
+
+  /**
+   * Open a direct session to this gatekeeper. Particularly useful when using the AI agent to talk
+   * to the resource directly.
+   */
+  openSession(): Promise<RpcStub<Session>>;
+
+  /** Get the creation spec describing how this gatekeeper was originally created. */
+  getCreationSpec(): Promise<GatekeeperCreationSpec>;
+
+  // TODO: Get/set permissions.
+}
+
+/**
+ * The level of access a collaborator holds or a permission edge or share link confers.
+ *
+ * - "build": full access -- edit code, use and participate in chats, manage bindings, etc. (the
+ *   same access the owner has, modulo the owner-only exceptions documented in sharing.md).
+ * - "use": may only render, interact with, and export the deployed UIs of certain gadgets
+ *   (getUiBundle(), connectToGadget(), getExportFormats(), and export()), plus read basic
+ *   metadata. Which gadgets is part of the grant, as is whether each may be opened live or only
+ *   viewed as a static snapshot (see CollaboratorGrant, CollaboratorAccess).
+ */
+export type CollaboratorRole = "build" | "use";
+
+/**
+ * Access a new grant confers: "workspace" ("build" on the whole workspace), or "use" of one
+ * gadget's deployed UI. A gadget grant opens the live gadget, verifying its recipient as an observer
+ * of what it reaches, and never its snapshot; with `mode: "view"`, it opens only a static snapshot
+ * (see Overseer.getGadgetSnapshot()), verifying nothing. A view grant can't be made while the
+ * deployment forbids snapshot sharing (see ServerConfig.snapshotSharingEnabled).
+ */
+export type CollaboratorGrant = "workspace" | {gadgetId: WorkpieceId, mode?: "view"};
+
+/**
+ * A collaborator's effective access: the union of their valid grants reachable from the owner.
+ * A grant counts only while its sharer (or share link creator) holds "build"; the owner is the
+ * implicit root with "build". `gadgetIds` lists the gadgets a "use" collaborator may open, and
+ * `viewOnly` (absent when empty) those of them they may only view, as a static snapshot,
+ * since none of their grants of it is a live one.
+ */
+export type CollaboratorAccess =
+  | {role: "build"}
+  | {role: "use", gadgetIds: WorkpieceId[], viewOnly?: WorkpieceId[]};
+
+/** One person currently connected to a gadget. */
+export type PresenceParticipant = {
+  /** Opaque key matching this participant across add/remove events. */
+  key: string;
+  user: AiChatAuthorInfo;
+  role: CollaboratorRole;
+};
+
+/**
+ * `init` delivers the full roster once on subscribe.
+ * `add`/`remove` (keyed by `key`) report changes thereafter.
+ */
+export interface PresenceSubscriber {
+  init(participants: PresenceParticipant[]): void;
+  add(participant: PresenceParticipant): void;
+  remove(key: string): void;
+}
+
+/** Describes how one user came to have collaborator access. */
+export type PermissionEdge = {
+  created: Date;
+
+  /**
+   * The role granted by this edge. Absent on edges created before roles were introduced; such
+   * edges are treated as "build" for backwards compatibility.
+   */
+  role?: CollaboratorRole;
+
+  /**
+   * The one gadget a "use" edge grants. Every "use" edge names one, including each of the edges
+   * a share link to several gadgets gives its recipient, one per gadget.
+   */
+  gadgetId?: WorkpieceId;
+
+  /** Set on a "use" edge that grants only a view of its gadget (see CollaboratorGrant). */
+  mode?: "view";
+} & ({
+  /** Granted directly by another user. */
+  type: "user";
+  sharer: string;  // profile.id of the person who shared
+  note?: string;
+} | {
+  /** Gained by redeeming a share key. */
+  type: "shareKey";
+
+  /**
+   * The id of the share link that was redeemed (the hash of its first key). Every key of the link
+   * resolves to this id, so redeeming any of them yields the same edges.
+   */
+  keyId: string;
+});
+
+/** Information about a single collaborator, returned by list/add operations. */
+export type CollaboratorInfo = {
+  profile: AiChatAuthorInfo;
+  addedBy: PermissionEdge[];
+
+  /** The collaborator's effective access. */
+  access: CollaboratorAccess;
+};
+
+/**
+ * Describes a collaborator whose access would narrow (or did narrow) as a result of a removal or
+ * share key revocation. Used by the preview/confirm flow, which must surface not only users who
+ * lose access entirely but also users who would keep only some of it.
+ */
+export type AffectedCollaborator = {
+  profile: AiChatAuthorInfo;
+  addedBy: PermissionEdge[];
+
+  /** The effective access before the change. */
+  oldAccess: CollaboratorAccess;
+
+  /** The effective access after the change, or null if the user loses access entirely. */
+  newAccess: CollaboratorAccess | null;
+};
+
+/**
+ * Information about a share link, for the management UI. Each link may have one or more keys.
+ * When users "copy" an existing link, they are getting a new key.
+ */
+export type ShareLinkInfo = {
+  linkId: string;
+  note?: string;
+  created: Date;
+  createdBy: AiChatAuthorInfo;
+
+  /**
+   * The role granted to anyone who redeems this link. Absent implies "build" for links created
+   * before roles were introduced.
+   */
+  role?: CollaboratorRole;
+
+  /** The one gadget a "use" link grants, unless it grants several (see `gadgets`). */
+  gadgetId?: WorkpieceId;
+
+  /** Set on a "use" link that grants only a view of its gadget (see CollaboratorGrant). */
+  mode?: "view";
+
+  /**
+   * The gadgets a "use" link to several gadgets grants, those of them that can still be shared,
+   * with their titles. Such a link is what became of a link to every gadget, made before gadgets
+   * were shared individually: it was frozen to the gadgets its workspace then held. No new one can
+   * be created, but it can still be copied and redeemed.
+   */
+  gadgets?: {id: WorkpieceId; title: string}[];
+
+  /** Whether this is its creator's default link for what it grants (see `createShareLink`). */
+  default?: true;
+};

@@ -1,0 +1,38 @@
+// Generated from cloudflare.config.ts by scripts/generate-worker-configs.ts -- do not edit.
+// Change cloudflare.config.ts and run `pnpm configs:generate`.
+{
+  "name": "router",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-04",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "invocation_logs": false
+    }
+  },
+  "version_metadata": {
+    "binding": "CF_VERSION"
+  },
+  "services": [
+    {
+      "binding": "WORKSHOP_BACKEND",
+      "service": "workshop-backend"
+    }
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/*",
+      "!/assets/*"
+    ],
+    "directory": "../workshop-frontend/dist"
+  },
+  "flagship": [
+    {
+      "binding": "FLAGS",
+      "app_id": "83ba3cf1-c6ae-4858-9a22-380fd0589661"
+    }
+  ]
+}

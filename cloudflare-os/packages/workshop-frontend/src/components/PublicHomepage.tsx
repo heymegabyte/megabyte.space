@@ -31,6 +31,7 @@ import {
   type Catalog,
   type CatalogItem,
 } from '../data/catalog'
+import { BRAND_ICONS } from '../data/brandIcons'
 import {
   JsonRender,
   type JsonRenderCatalogEntry,
@@ -161,15 +162,17 @@ const DIRECTORY_CATALOG: readonly JsonRenderCatalogEntry[] = [
   },
 ]
 
-/** Each app's icon, served SAME-ORIGIN through the router's /api/app-icon proxy. The proxy resolves the
- *  estate-curated icon → the app's own favicon/apple-touch icon → an on-brand cyan monogram server-side
- *  and edge-caches the result, so the ~70-card homepage burst is one HTTP/2-multiplexed origin with zero
- *  external fan-out. (Fetching icons straight from the browser rate-limited home.megabyte.space + Google's
- *  gstatic CDN under the burst → connection resets → console errors.) The proxy ALWAYS returns an image;
- *  the client monogram is a backstop for a total proxy failure. */
+/** Each app's icon. Prefers the VENDORED copy of home.megabyte.space's own icon — downloaded into this
+ *  repo's source (public/brand-icons/, generated map src/data/brandIcons.ts via scripts/sync-brand-icons.mjs)
+ *  and served SAME-ORIGIN as a static asset, so the homepage shows the exact same icon home.megabyte.space
+ *  does with zero runtime dependency on it or any CDN. For a catalog host with no home icon (claw/comfy/
+ *  vllm), falls back to the router's /api/app-icon proxy (favicon → monogram); the client monogram is the
+ *  final backstop. All paths are same-origin, so the ~70-card burst is HTTP/2-multiplexed + edge-cached. */
 function AppIcon({ host, title }: { host: string; title: string }): ReactNode {
   const [failed, setFailed] = useState(false)
-  if (failed || !host.includes('.')) {
+  const vendored = BRAND_ICONS[host]
+  const src = vendored ?? (host.includes('.') ? `/api/app-icon?host=${encodeURIComponent(host)}` : undefined)
+  if (failed || !src) {
     return (
       <span className="mbh-card-icon mbh-card-icon--fallback" aria-hidden="true">
         {(title.trim()[0] ?? '?').toUpperCase()}
@@ -178,7 +181,7 @@ function AppIcon({ host, title }: { host: string; title: string }): ReactNode {
   }
   return (
     <img
-      src={`/api/app-icon?host=${encodeURIComponent(host)}`}
+      src={src}
       alt=""
       aria-hidden="true"
       loading="lazy"

@@ -7,7 +7,7 @@ Use this reference only after reading the current checkout. Commands, validation
 Collect the smallest useful, sanitized evidence:
 
 - Exact failing command and first error.
-- Root commit, submodule gitlink, and checked-out submodule commit.
+- Root commit and the vendored `cloudflare-os` tree OID (`git rev-parse HEAD:cloudflare-os`).
 - Whether the worktree changed before or during the failure.
 - Node, pnpm, project-pinned Wrangler versions.
 - Boolean presence of `CLOUDFLARE_API_TOKEN`, never its value.
@@ -22,7 +22,7 @@ Do not paste full production configs or logs by default. Never run a command tha
 
 ```text
 Failure
-|- Before submodule checkout: provenance or source access
+|- Before an upstream subtree pull: provenance or source access
 |- During install/build/test: local setup or compatibility
 |- During generated-config validation: deployment.jsonc
 |- During Wrangler dry-run: generated configuration, build output, or local validation
@@ -35,18 +35,19 @@ Failure
 `- Reports/logs are absent: signal semantics, sampling, time range, or binding
 ```
 
-## Submodule And Provenance
+## Vendored Subtree And Provenance
+
+The vendored `cloudflare-os/` tree checks out WITH this repo — there is nothing to initialize to USE it, so these symptoms are about a CORRUPT working tree or an upstream `git subtree pull`, not a submodule checkout.
 
 | Symptom | Check | Safe response |
 | --- | --- | --- |
-| `cloudflare-os/package.json` is absent | `git submodule status`, parent gitlink, `.gitmodules` | Initialize only from the reviewed configured source. |
-| SSH permission denied | Whether `.gitmodules` points to a private host and operator is entitled | Stop. Use authorized access, or approve a public mirror only after proving the exact SHA exists. |
-| Host key prompt | Expected source host and organization instructions | Do not accept an unknown key merely to proceed. Verify out of band. |
-| Submodule begins with `-` in status | It is not initialized | Run the checkout's documented init after source review. |
-| Submodule begins with `+` | Checked-out SHA differs from gitlink | Stop. Restore the pinned commit or review an explicit upgrade. |
+| `cloudflare-os/package.json` is absent | `git rev-parse HEAD:cloudflare-os`, `git status cloudflare-os/` | The vendored tree is corrupt/incomplete, not uninitialized — restore it from a clean checkout of this repo, or re-vendor via a reviewed `git subtree pull`. |
+| SSH permission denied (during an upstream subtree pull) | Whether the upstream remote is a private host and the operator is entitled | Stop. Use authorized access, or approve a public mirror only after proving the exact SHA exists. |
+| Host key prompt (during an upstream subtree pull) | Expected upstream host and organization instructions | Do not accept an unknown key merely to proceed. Verify out of band. |
+| `git status` shows modified `cloudflare-os/` files | Uncommitted hand-edits to the vendored upstream | Stop. Revert them (the vendored upstream is read-only in practice) or review an explicit subtree pull. |
 | Commit unavailable on proposed mirror | Mirror provenance or incomplete history | Do not substitute a nearby commit or branch head. Escalate. |
 
-Never use `git submodule update --remote` for setup or recovery.
+Never `git subtree pull` from an unreviewed or moving ref for setup or recovery.
 
 ## Toolchain And Install
 
@@ -54,8 +55,8 @@ Never use `git submodule update --remote` for setup or recovery.
 | --- | --- | --- |
 | Unsupported engine or syntax | Node major and repository `packageManager` | Install the documented Node/pnpm versions. Do not regenerate the lockfile with another manager. |
 | `pnpm` lockfile changes on install | pnpm version, checkout cleanliness, dependency provenance | Stop and review. A setup operation should not silently become a dependency update. |
-| Package missing under submodule | Separate root and `cloudflare-os` installs | Run both documented installs. |
-| Build fails after submodule move | Parent wrapper compatibility, base configs, APIs, dependencies | Treat it as an incomplete upgrade, not an ordinary build issue. |
+| Package missing under the vendored tree | Separate root and `cloudflare-os` installs | Run both documented installs. |
+| Build fails after a subtree pull | Parent wrapper compatibility, base configs, APIs, dependencies | Treat it as an incomplete upgrade, not an ordinary build issue. |
 | `wrangler.prod.jsonc` remains | Active check/deploy process and original failure | Preserve the error, prove no active process, then remove only stale generated files. Never edit/deploy them. |
 | Concurrent writes to generated config | Multiple operations in one checkout | Stop both safely and use separate worktrees. |
 
@@ -225,7 +226,7 @@ For breaking contracts, do not alternate old/new code under the same service nam
 
 ## Upgrade Regression
 
-Likely causes after a gitlink update:
+Likely causes after a subtree pull (vendored-tree update):
 
 - An upstream Wrangler base-config field is overwritten by `scripts/deploy.ts`.
 - Shared RPC or Gatekeeper interfaces changed.
@@ -257,7 +258,7 @@ After two identical failures, provide:
 
 ```text
 Goal and operation mode:
-Root/submodule commits and source provenance:
+Root commit / vendored cloudflare-os tree OID and source provenance:
 Target account/route (redacted as appropriate):
 Exact failing stage and first sanitized error:
 Stages already mutated and deployment IDs:

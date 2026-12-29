@@ -32,14 +32,26 @@ One owner implements, tests, documents and verifies every task.
   push verification.
 
 ## Remaining
-- [ ] Docs/skills subtree-language migration (`.claude/commands/run-the-loop.md`,
-  `.claude/run-the-loop/README.md` + `OPERATING-PRINCIPLES.md`, `.agents/skills/cloudflare-os-operator/
-  SKILL.md` + `references/{troubleshooting,upgrade-and-rollback}.md`, `docs/MIGRATION.md`,
-  `docs/deployment-provenance.md`, `docs/customization.md`, `docs/ws-11-rollback.md`,
-  `docs/decisions/0002-fresh-cloudflare-os-relaunch.md`): replace `git submodule update --init
-  cloudflare-os` / `git submodule status` / gitlink / `--remote` guidance with the subtree workflow
-  (`git subtree pull`). Pure doc text — safe, coherent batch; best done together so operator guidance
-  matches the now-migrated tooling. Preserve `.ai/runs/*` + LEDGER/BACKLOG historical logs verbatim.
+- [ ] **Docs/skills subtree migration — DOCTRINE-LEVEL, not a mechanical text swap (re-scoped after
+  reading the files 2026-12-29).** `.claude/commands/run-the-loop.md` (+ `.claude/run-the-loop/
+  README.md`, `OPERATING-PRINCIPLES.md`) weave the submodule concept into load-bearing fleet doctrine,
+  not just setup commands: an "Upstream Sync lane that bumps the PIN", "overlay boundary / never edit
+  inside the submodule", "a submodule pointer move = drift → revert", `git submodule update --init
+  cloudflare-os` + `git submodule status` fleet steps, and a large salvage paragraph (run-the-loop.md
+  ~L223) that still describes `check-fire-committed.mjs`'s NOW-REMOVED `forkDirty`/gitlink-stranding/
+  push-to-`origin/megabyte-os` behavior (a code↔doc inconsistency this change-set introduced). Doing
+  this right requires DECISIONS about the subtree operating model — upstream sync becomes `git subtree
+  pull --prefix=cloudflare-os <url> <ref>` (canonical cmd in `docs/cloudflare-os-vendoring.md`); the
+  "bump the pin" / "never edit in-tree" / "pin-move = drift" doctrine must be restated for a vendored
+  tree; the salvage paragraph must drop the submodule sub-clauses while keeping the still-true core
+  (dirty watched tree + no live fire = stranded ⇒ salvage; GUARD 1 now covers `^cloudflare-os/`). The
+  core salvage principle and `check-fire-committed` invocation remain valid — only the submodule
+  sub-clauses are stale. NOT a safe rushed-loop edit; warrants a focused doctrine pass. Lower-value
+  than the code fixes already landed (these are reference/runbook text; nothing is blocked). Also:
+  `.agents/skills/cloudflare-os-operator/SKILL.md` + `references/{troubleshooting,upgrade-and-rollback}.md`
+  (submodule init + gitlink/`--remote` guidance), `docs/MIGRATION.md`, `docs/deployment-provenance.md`,
+  `docs/customization.md`, `docs/ws-11-rollback.md`, `docs/decisions/0002-fresh-cloudflare-os-relaunch.md`.
+  Preserve `.ai/runs/*` + LEDGER/BACKLOG historical logs verbatim.
 - [ ] (separate concern, not subtree drift) `scripts/deploy.ts --check` ENOENT on
   `error-reporter/wrangler.prod.jsonc` — see the Discovered section above.
 - [ ] `.claude/commands/run-the-loop.md` + `.claude/run-the-loop/README.md` — replace `git submodule update --init cloudflare-os` / `git submodule status` fleet steps with subtree-integrity equivalents.

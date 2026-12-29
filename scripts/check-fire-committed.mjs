@@ -8,52 +8,46 @@
  * that never reached main. fire-53 had to salvage it by hand. A fire that MARKS work done
  * but leaves it in the working tree is lying to the next fire.
  *
- * THE GUARD: at §11 (right before releasing the fire lease), the working tree must have NO
- * dirty TRACKED files under the source + canonical-home surfaces. Untracked files (??) are
- * allowed — screenshots, scratch captures, generated wrangler.prod.jsonc are expected noise.
- * Ground truth is `git status --porcelain`; no deploy-id / rebased-fork confound (unlike a
- * SHA-resolution check — see the deleted check-ledger-shas.mjs, 2026-10-03).
+ * GUARD 1: at §11 (right before releasing the fire lease), the working tree must have NO
+ * dirty TRACKED files under the source + canonical-home surfaces (WATCHED). Untracked files (??)
+ * are allowed — screenshots, scratch captures, generated wrangler.prod.jsonc are expected noise.
+ * Ground truth is `git status --porcelain`; no deploy-id / rebased-fork confound.
  *
- * Advisory by default (exit 0 + warn). `--ci` exits 1 on any dirty tracked file.
- *
- * SECOND GUARD (fire-147): a PLACEHOLDER-SHA scan of BACKLOG.md. The fire-146 class — a lead
- * dies mid-slice having TICKED a frontier item (`- [x] … fork <this>`) but never filled the
- * real gitlink/commit SHA. A ticked item crediting a phantom `<this>` SHA lies to the next fire
- * exactly like uncommitted work does. Scoped to `- [x]` lines in BACKLOG.md ONLY — the LEDGER's
+ * GUARD 2 (fire-147): a PLACEHOLDER-SHA scan of BACKLOG.md. The fire-146 class — a lead dies
+ * mid-slice having TICKED a frontier item (`- [x] … fork <this>`) but never filled the real
+ * gitlink/commit SHA. A ticked item crediting a phantom `<this>` SHA lies to the next fire exactly
+ * like uncommitted work does. Scoped to `- [x]` lines in BACKLOG.md ONLY — the LEDGER's
  * `outer <this>` is a DELIBERATE self-referential convention (the recording commit's own SHA is
  * unknowable at write time), never a lie, so it is NOT scanned.
  *
- * THIRD GUARD (fire-148): SUBMODULE SYNC. The PID-205 / fire-147 stranding class — a fire commits
- * INSIDE the cloudflare-os fork but dies before (a) bumping the superproject gitlink, or (b) pushing
- * the submodule commit to origin. Result: prod/git drift + the gitlink pointing at an unreachable
- * (unpushed) SHA. GUARD 1 MISSES it: `cloudflare-os` (the gitlink) is NOT in WATCHED, so a dirty
- * ` M cloudflare-os` slips through — which is EXACTLY how PID 205's a11y commit stranded (fire-148
- * had to salvage it). This guard closes the gap: the fork pointer must be committed AND the
- * submodule HEAD must be reachable from the pushed fork branch (origin/megabyte-os).
+ * RETIRED GUARD 3 + GUARD 4 (2026-12-23 subtree consolidation): cloudflare-os used to be a git
+ * SUBMODULE, so two extra guards existed — fire-148's "submodule sync" (the gitlink must be
+ * committed AND the submodule HEAD pushed to origin/megabyte-os) and fire-164's "fork working-tree
+ * dirt" (query the fork's OWN .git porcelain, invisible to the parent's diff.ignoreSubmodules=dirty).
+ * cloudflare-os is now a VENDORED SUBTREE — a normal tracked directory in THIS repo with no own
+ * .git, no 160000 gitlink, and no separate origin/megabyte-os branch — so both guards are obsolete
+ * (forkInitialized was always false post-subtree, which made GUARD 3 emit a false "not initialized"
+ * every fire and falsely exit 1 under --ci). Their protection (a fire that edits cloudflare-os/ but
+ * doesn't commit it) is now carried by GUARD 1, whose WATCHED includes `^cloudflare-os/`; the
+ * "unpushed" concern is now just the parent repo's own push verification. See
+ * docs/cloudflare-os-vendoring.md + openspec/changes/migrate-cloudflare-os-subtree-terminology.
  *
- * FOURTH GUARD (fire-164): FORK WORKING-TREE DIRT. This repo sets `diff.ignoreSubmodules=dirty`, so the
- * parent `git status` (GUARD 1 + GUARD 3's gitlink check) is BLIND to UNCOMMITTED changes INSIDE the
- * cloudflare-os fork working tree — it surfaces the fork only on a committed-HEAD/gitlink mismatch, never
- * on a dirty working file. That blindness is EXACTLY how fire-164's Audit-panel feature
- * (`ResourcesPanel.tsx`, edited + DEPLOYED but never committed to the fork) slipped past fire-165's
- * partial salvage: GUARD 3 caught the unpushed COMMITS but nothing saw the uncommitted WORKING-TREE file,
- * leaving prod ahead of git on the fork + the committed journey-editor (expects the Audit panel)
- * incoherent with the committed fork source (no Audit panel). This guard queries the fork DIRECTLY (its
- * own porcelain, unaffected by the parent's ignore setting) + flags dirty TRACKED files (untracked ?? =
- * allowed, same policy as GUARD 1 — generated wrangler.prod.jsonc etc.).
+ * Advisory by default (exit 0 + warn). `--ci` exits 1 on any dirty tracked file or placeholder SHA.
  *
  * Usage: node scripts/check-fire-committed.mjs [--ci]
  *   Run it last in a fire, before `loop-fire-lock release`.
  */
-import { execFileSync, } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const CI = process.argv.includes("--ci");
 const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 
 // Surfaces a fire is expected to COMMIT (not leave dirty). Dirty files elsewhere are ignored —
-// this guard is about "did the fire land the work it touched", not general repo hygiene.
-const WATCHED = [/^\.claude\/commands\/run-the-loop\.md$/, /^packages\//, /^scripts\//, /^deployment\.jsonc$/, /^\.claude\/run-the-loop\//, /^\.claude\/modifier-matrix\.json$/, /^docs\//, /^CLAUDE\.md$/];
+// this guard is about "did the fire land the work it touched", not general repo hygiene. The
+// vendored `^cloudflare-os/` subtree is included: post-submodule its files are normal parent-repo
+// tracked files, so an edited-but-uncommitted vendored file is caught here (fire-164 protection).
+const WATCHED = [/^\.claude\/commands\/run-the-loop\.md$/, /^packages\//, /^scripts\//, /^deployment\.jsonc$/, /^\.claude\/run-the-loop\//, /^\.claude\/modifier-matrix\.json$/, /^docs\//, /^CLAUDE\.md$/, /^cloudflare-os\//];
 
 let porcelain = "";
 try {
@@ -97,54 +91,11 @@ try {
   });
 } catch { /* BACKLOG absent — nothing to scan */ }
 
-// GUARD 3 — SUBMODULE SYNC (fire-148). The cloudflare-os fork pointer must be committed (no dirty
-// gitlink) AND the submodule's checked-out HEAD must be pushed (reachable from origin/megabyte-os).
-const SUBMODULE = "cloudflare-os";
-const submoduleIssues = [];
-// An empty submodule directory makes git -C walk up to the parent repository.
-// Require its own .git marker before reading HEAD or porcelain (fresh fleet worktrees).
-const forkInitialized = existsSync(`${ROOT}/${SUBMODULE}/.git`);
-if (!forkInitialized) {
-  submoduleIssues.push(`${SUBMODULE} not initialized — run git submodule update --init ${SUBMODULE} before verifying the fork`);
-}
-try {
-  const gitlinkStatus = execFileSync("git", ["status", "--porcelain", "--", SUBMODULE], { cwd: ROOT, encoding: "utf8" }).trim();
-  if (gitlinkStatus) {
-    submoduleIssues.push(`gitlink uncommitted ('${gitlinkStatus}') — commit the ${SUBMODULE} pointer bump (fork advanced without a superproject commit)`);
-  }
-} catch { /* parent git status unavailable */ }
-if (forkInitialized) try {
-  const subHead = execFileSync("git", ["-C", SUBMODULE, "rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
-  let pushed = false;
-  try {
-    execFileSync("git", ["-C", SUBMODULE, "merge-base", "--is-ancestor", subHead, "origin/megabyte-os"], { cwd: ROOT });
-    pushed = true;
-  } catch { /* non-zero = not an ancestor = unpushed */ }
-  if (!pushed) {
-    submoduleIssues.push(`submodule HEAD ${subHead.slice(0, 8)} NOT pushed to origin/megabyte-os — push the fork (the gitlink points at an unreachable SHA)`);
-  }
-} catch {
-  submoduleIssues.push(`${SUBMODULE} HEAD inspection failed — repair its Git metadata before verifying the fork`);
-}
-
-// GUARD 4 — FORK WORKING-TREE DIRT (fire-164). Query the fork's OWN porcelain directly; the parent's
-// `diff.ignoreSubmodules=dirty` can't suppress it. Dirty TRACKED fork files = a feature edited/deployed
-// but never committed to the fork (prod-ahead-of-git). Untracked (??) inside the fork is allowed.
-const forkDirty = [];
-if (forkInitialized) try {
-  const forkPorcelain = execFileSync("git", ["-C", SUBMODULE, "status", "--porcelain=v1", "-z"], { cwd: ROOT, encoding: "utf8" });
-  forkDirty.push(...trackedEntries(forkPorcelain));
-} catch {
-  submoduleIssues.push(`${SUBMODULE} working-tree inspection failed — fork cleanliness is unverified`);
-}
-
 const out = {
   meta: { repo: ROOT },
   dirty,
   placeholders,
-  submoduleIssues,
-  forkDirty,
-  summary: { dirty: dirty.length, placeholders: placeholders.length, submoduleIssues: submoduleIssues.length, forkDirty: forkDirty.length, exit: (dirty.length || placeholders.length || submoduleIssues.length || forkDirty.length) && CI ? 1 : 0 },
+  summary: { dirty: dirty.length, placeholders: placeholders.length, exit: (dirty.length || placeholders.length) && CI ? 1 : 0 },
 };
 process.stdout.write(JSON.stringify(out, null, 2) + "\n");
 
@@ -177,22 +128,5 @@ if (placeholders.length) {
   for (const p of placeholders) process.stderr.write(`   L${p.line}  ${p.text}\n`);
 } else {
   process.stderr.write(`✅ no placeholder-SHA ticked items in BACKLOG — the fire credited real commits.\n`);
-}
-if (submoduleIssues.length) {
-  process.stderr.write(`\n⚠️  ${submoduleIssues.length} ${SUBMODULE} submodule-sync issue(s) — the PID-205/fire-147 stranding class; resolve before releasing the lease:\n`);
-  for (const s of submoduleIssues) process.stderr.write(`   ${s}\n`);
-} else {
-  process.stderr.write(`✅ ${SUBMODULE} fork synced — gitlink committed + submodule HEAD pushed to origin.\n`);
-}
-if (forkDirty.length) {
-  process.stderr.write(`\n⚠️  ${forkDirty.length} dirty TRACKED file(s) INSIDE the ${SUBMODULE} fork — commit them to the fork + bump the gitlink before releasing the lease (fire-164 class — invisible to the parent's diff.ignoreSubmodules=dirty):\n`);
-  for (const f of forkDirty) process.stderr.write(`   ${f.xy}  ${SUBMODULE}/${f.path}\n`);
-  process.stderr.write(`A dirty fork file is UNcommitted ⇒ NOT in the gitlink. The lease phase can't say whether prod serves it (a fire flips to verify/ship for LOCAL vitest/tsc BEFORE deploying — fire-244). Cross-check check-deploy-state: (a) if prod ALREADY ran this (deployed-but-uncommitted, prod-ahead-of-git) → salvage = commit+push fork + bump gitlink; (b) if NOT deployed (built-but-not-shipped, fire-243 class) → salvage = the FULL finish: commit+push fork → bump gitlink → DEPLOY → prod-verify. Never assume prod already serves a forkDirty change.\n`);
-} else if (!forkInitialized) {
-  process.stderr.write(`⚠️  ${SUBMODULE} fork working-tree checks skipped — not initialized.\n`);
-} else if (submoduleIssues.some((issue) => issue.includes("working-tree inspection failed"))) {
-  process.stderr.write(`⚠️  ${SUBMODULE} fork working tree unverified — Git inspection failed.\n`);
-} else {
-  process.stderr.write(`✅ ${SUBMODULE} fork working tree clean — no deployed-but-uncommitted fork changes.\n`);
 }
 process.exit(out.summary.exit);

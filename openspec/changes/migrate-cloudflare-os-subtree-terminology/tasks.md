@@ -14,34 +14,34 @@ One owner implements, tests, documents and verifies every task.
 ## Discovered pre-existing, UNRELATED `check`-gate failure (surfaced 2026-12-29, not subtree drift)
 - [ ] `scripts/deploy.ts --check` (last step of `pnpm run check`) fails with `ENOENT … packages/error-reporter/wrangler.prod.jsonc` — `wrangler deploy --config wrangler.prod.jsonc --dry-run` for `error-reporter`. This is PRE-EXISTING (the file was never git-tracked) and UNRELATED to the cloudflare-os consolidation; it was simply never reached before because `check` died at step 1 (now fixed). deploy.ts generates `wrangler.prod.jsonc` per worker from `wrangler.jsonc` (`errorReporting.enabled=true` → `generated.errorReporter`), so the generated prod config is not landing where `deployWorker(packageDirs.errorReporter)` reads it — a deploy-subsystem bug in the error-reporter path needing its own careful diagnosis. NOT fixed here (distinct concern; avoided blind-debugging an unrelated subsystem). Full-chain `pnpm run check` therefore still exits 1 at the deploy step until this is addressed separately.
 
-## Remaining (needs per-file diagnosis — do NOT blind-sweep fleet logic)
-- [ ] `scripts/check-fire-committed.mjs` — DIAGNOSED (2026-12-29), execution-ready plan below; NOT
-  yet applied (delicate — its 200+-line test is deeply fork-coupled; warrants its own fully
-  test-verified change, not a rushed tail-of-fire edit).
-  - **GUARD 1 (WATCHED dirty) + GUARD 2 (BACKLOG placeholder-SHA): model-agnostic — KEEP.**
-  - **GUARD 3 (lines ~100-128, "SUBMODULE SYNC") + GUARD 4 (lines ~130-139, "FORK WORKING-TREE
-    DIRT"): submodule-premised — REMOVE (obsolete).** Post-subtree there is no `cloudflare-os/.git`,
-    so `forkInitialized=false` ALWAYS, which makes GUARD 3 emit a false
-    `"cloudflare-os not initialized — run git submodule update --init"` every fire → under `--ci`
-    (exit logic line 147 includes `submoduleIssues.length`) it **falsely exits 1 and blocks lease
-    release on every fire**. There is no gitlink to bump and no separate `origin/megabyte-os` fork
-    branch to push (that fork repo is the one pending deletion) — committing+pushing the PARENT now
-    fully covers the vendored tree.
-  - **Re-cover the real protection via GUARD 1:** add `/^cloudflare-os\//` to `WATCHED` so a fire
-    that edits the vendored tree but doesn't commit it is still caught (exactly as `^packages/` is).
-    This preserves the fire-164 "deployed-but-uncommitted" protection under the subtree model
-    (untracked `??` still allowed — generated `wrangler.prod.jsonc` etc.).
-  - **Drop** `submoduleIssues`/`forkDirty` from the `out` object, `summary`, and stderr reporting;
-    simplify the header doc (preserve the historical "why" for GUARDS 3/4 but mark them retired at
-    the 2026-12-23 subtree consolidation).
-  - **Test (`check-fire-committed.test.ts`, ~200 lines):** remove the fork/submodule scenarios
-    (`uninitialized fork`, `broken fork gitdir`, all `fork-rename`/`fork-copy`/`forkDirty`/
-    `origin/megabyte-os` cases); KEEP + re-point the NUL-porcelain framing tests (rename/copy/unusual
-    path) at parent-repo WATCHED paths; ADD a `cloudflare-os/ dirty tracked file → GUARD 1 blocks`
-    scenario + an `untracked cloudflare-os/ file → allowed` control.
-  - **Verify:** `node --test scripts/check-fire-committed.test.ts` green; live `node
-    scripts/check-fire-committed.mjs --ci` on the real repo exits 0 (clean tree) with NO false
-    submodule issue; fleet run-the-loop end-of-fire preflight no longer false-fails.
+## Done in the third change-set (2026-12-29)
+- [x] `scripts/check-fire-committed.mjs` — MIGRATED + VERIFIED. GUARD 3 (submodule sync: gitlink +
+  push to `origin/megabyte-os`) + GUARD 4 (fork own-`.git` working-tree dirt) were submodule-premised
+  and, post-subtree (`forkInitialized` always false), emitted a false "cloudflare-os not initialized —
+  run git submodule update --init" every fire → **falsely exited 1 under `--ci`, blocking lease
+  release**. Removed both; extended GUARD 1's `WATCHED` with `/^cloudflare-os\//` so an edited-but-
+  uncommitted vendored file is still caught (fire-164 protection, untracked `??` still allowed);
+  dropped `submoduleIssues`/`forkDirty` from `out`/`summary`/stderr; rewrote the header to record
+  GUARDS 3/4 as retired at the 2026-12-23 subtree consolidation. Rewrote `check-fire-committed.test.ts`
+  (removed all fork/submodule scenarios; kept + re-pointed the NUL-porcelain rename/copy/unusual-path
+  parser tests at parent-repo paths; added `cloudflare-os/ dirty tracked → blocks`, `untracked incl.
+  cloudflare-os/ → allowed`, unwatched-path, placeholder-SHA, clean-pass). Verified: `node --test` 8
+  tests / 8 pass / 0 fail; live `node scripts/check-fire-committed.mjs` emits only
+  `meta,dirty,placeholders,summary` (no `submoduleIssues`/`forkDirty`, no false "not initialized");
+  `check-scripts-types.mjs` GREEN. The "unpushed fork" concern now folds into the parent repo's own
+  push verification.
+
+## Remaining
+- [ ] Docs/skills subtree-language migration (`.claude/commands/run-the-loop.md`,
+  `.claude/run-the-loop/README.md` + `OPERATING-PRINCIPLES.md`, `.agents/skills/cloudflare-os-operator/
+  SKILL.md` + `references/{troubleshooting,upgrade-and-rollback}.md`, `docs/MIGRATION.md`,
+  `docs/deployment-provenance.md`, `docs/customization.md`, `docs/ws-11-rollback.md`,
+  `docs/decisions/0002-fresh-cloudflare-os-relaunch.md`): replace `git submodule update --init
+  cloudflare-os` / `git submodule status` / gitlink / `--remote` guidance with the subtree workflow
+  (`git subtree pull`). Pure doc text — safe, coherent batch; best done together so operator guidance
+  matches the now-migrated tooling. Preserve `.ai/runs/*` + LEDGER/BACKLOG historical logs verbatim.
+- [ ] (separate concern, not subtree drift) `scripts/deploy.ts --check` ENOENT on
+  `error-reporter/wrangler.prod.jsonc` — see the Discovered section above.
 - [ ] `.claude/commands/run-the-loop.md` + `.claude/run-the-loop/README.md` — replace `git submodule update --init cloudflare-os` / `git submodule status` fleet steps with subtree-integrity equivalents.
 - [ ] `.agents/skills/cloudflare-os-operator/SKILL.md` + `references/troubleshooting.md` — migrate operator guidance to subtree (drop `--remote`/gitlink advice).
 - [ ] `docs/MIGRATION.md` + `docs/deployment-provenance.md` — update submodule bootstrap/provenance steps to the subtree flow.

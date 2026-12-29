@@ -58,6 +58,26 @@ One owner implements, tests, documents and verifies every task.
   `check-deploy-state` currently prints a transient false "drift" (advisory, exit 0) that SELF-HEALS on
   the next `record-deploy` run (writes the current tree OID). No action needed.
 
+## Done in the fifth change-set (2026-12-29) — run-the-loop.md command doctrine (the DOCTRINE-LEVEL pass)
+- [x] `.claude/commands/run-the-loop.md` — the LOAD-BEARING fleet command, FULLY migrated. Covered:
+  the mission ("PINNED submodule"→"VENDORED via git subtree"); the two dead §0 commands (`git
+  submodule update --init cloudflare-os`→"checks out WITH the repo" + `check-fork-workspace.mjs`;
+  `git submodule status`→`check-fork-workspace.mjs` subtree-integrity); the big RESUME-CHECK **salvage
+  paragraph** — the code↔doc inconsistency the THIRD change-set INTRODUCED (it still described
+  check-fire-committed's REMOVED `forkDirty`/gitlink-behind-pushed-fork/push-to-`megabyte-os`
+  mechanics) → rewritten to the dirty-`cloudflare-os/`-tree + committed-tree-OID reality, preserving
+  every fire-number + memory slug + the salvage discipline; the 4 canonical answers (#2 PINNED
+  core→VENDORED core, #4 submodule-force-moves→unreviewed subtree pulls); the §1.18 Upstream Sync lane
+  (pin-bump→`git subtree pull` from a reviewed ref per `docs/cloudflare-os-vendoring.md`); roles 6/12 +
+  the §3 boundary + the brief contract + the adversarial diff-review (submodule-pointer-move→unreviewed
+  vendored-upstream edit); and the dense GitHub-fleet-execution-contract block (fork `.git` marker /
+  exact-pin bootstrap / fork-pin / externally-advanced-gitlink → vendored-tree / exact-ref /
+  subtree-pull). PRESERVED the still-valid meanings a blind sed would have broken: the `pinned` pnpm
+  version (L145-147), `Opus-pinned` model routing (L262/330/332), and "fork" where it names the
+  upstream `heymegabyte/cloudflare-os` fork remote the subtree still pulls from. Verified: `grep -nE
+  'submodule'` → 1 line (the intentional "there is NO submodule to initialize"); all residual
+  `gitlink`/`pinned` are intentional.
+
 ## Remaining
 - [ ] **Docs/skills subtree migration — DOCTRINE-LEVEL, not a mechanical text swap (re-scoped after
   reading the files 2026-12-29).** `.claude/commands/run-the-loop.md` (+ `.claude/run-the-loop/
@@ -81,7 +101,7 @@ One owner implements, tests, documents and verifies every task.
   Preserve `.ai/runs/*` + LEDGER/BACKLOG historical logs verbatim.
 - [ ] (separate concern, not subtree drift) `scripts/deploy.ts --check` ENOENT on
   `error-reporter/wrangler.prod.jsonc` — see the Discovered section above.
-- [ ] `.claude/commands/run-the-loop.md` + `.claude/run-the-loop/README.md` — replace `git submodule update --init cloudflare-os` / `git submodule status` fleet steps with subtree-integrity equivalents.
+- [ ] `.claude/run-the-loop/README.md` + `OPERATING-PRINCIPLES.md` — mirror the completed run-the-loop.md doctrine migration (run-the-loop.md itself is DONE — fifth change-set): subtree-integrity fleet steps (drop `git submodule update --init` / `git submodule status`), VENDORED-core canonical answers, the Upstream-Sync `git subtree pull` lane, the vendored-upstream-edit boundary.
 - [ ] `.agents/skills/cloudflare-os-operator/SKILL.md` + `references/troubleshooting.md` — migrate operator guidance to subtree (drop `--remote`/gitlink advice).
 - [ ] `docs/MIGRATION.md` + `docs/deployment-provenance.md` — update submodule bootstrap/provenance steps to the subtree flow.
 - [ ] Preserve `.ai/runs/*` historical logs verbatim (audit trail — do not rewrite).

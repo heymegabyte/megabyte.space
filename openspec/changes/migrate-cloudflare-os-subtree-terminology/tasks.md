@@ -31,6 +31,33 @@ One owner implements, tests, documents and verifies every task.
   `check-scripts-types.mjs` GREEN. The "unpushed fork" concern now folds into the parent repo's own
   push verification.
 
+## Done in the fourth change-set (2026-12-29) — newly-found deploy-state scripts (NOT in the original grep)
+- [x] `scripts/record-deploy.mjs` + `scripts/check-deploy-state.mjs` — MIGRATED + a REAL BUG FIXED.
+  Neither was in the proposal's original Evidence grep, yet both carried `const SUBMODULE =
+  "cloudflare-os"` + "fork gitlink" prose (an audit gap). Diagnosed post-subtree: `git rev-parse
+  HEAD:cloudflare-os` now resolves to the vendored directory's TREE OID (not a `160000` gitlink SHA) —
+  still non-null, so BOTH scripts keep functioning; the deploy-state comparison stays apples-to-apples
+  (record-deploy writes the same rev-parse) and is arguably a BETTER fingerprint (the tree OID reflects
+  shipped CONTENT, confirmed live: `HEAD:cloudflare-os` = `a11a5e9c…`, matching check-fork-workspace's
+  `treeOid`). **BUG:** `record-deploy.mjs` `pushMain` pushed a SECOND target `git push origin
+  megabyte-os` with `cwd=cloudflare-os/`; post-subtree that dir has no own `.git`, so git walked up to
+  the PARENT repo and tried to push a (nonexistent) local `megabyte-os` branch → `src refspec … does
+  not match any` → a spurious fail-soft failure on EVERY `pnpm deploy --push` (the `deploy` npm script
+  runs `--commit --push`). Removed that target (the vendored subtree ships WITH the `origin main` push);
+  rewrote its two `pushMain` tests (which had asserted the buggy 2-target behavior "inside the submodule
+  tree"). Renamed both `const SUBMODULE`→`VENDORED_DIR`; fixed stale comments — including
+  check-deploy-state's reference to the REMOVED `check-fire-committed` GUARD 4 — and reworded "fork
+  gitlink"→"vendored-tree OID" in the advisory MESSAGES, while PRESERVING the persisted
+  `.last-deploy.json` `forkSha`/`forkMatches` field names (receipt + caller + `check-deploy-state.test.ts`
+  compat — a schema rename would be a zero-benefit one-way-door) and every test-asserted message
+  substring (so `check-deploy-state.test.ts` needed NO edit). Verified: `node --test
+  record-deploy.test.ts check-deploy-state.test.ts` 22/22 pass; `check-deploy-state.mjs --selftest`
+  10/10; `check-scripts-types.mjs` GREEN; no local/remote `megabyte-os` branch existed (the old push was
+  pure noise, no unwanted side effect); residual `submodule` tokens are intentional historical context.
+  NOTE: the live `.last-deploy.json` still holds a PRE-subtree gitlink (`836d4b45…`, 2026-12-02), so
+  `check-deploy-state` currently prints a transient false "drift" (advisory, exit 0) that SELF-HEALS on
+  the next `record-deploy` run (writes the current tree OID). No action needed.
+
 ## Remaining
 - [ ] **Docs/skills subtree migration — DOCTRINE-LEVEL, not a mechanical text swap (re-scoped after
   reading the files 2026-12-29).** `.claude/commands/run-the-loop.md` (+ `.claude/run-the-loop/

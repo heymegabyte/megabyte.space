@@ -1,7 +1,7 @@
 # Migrate cloudflare-os submodule→subtree terminology & fleet logic
 
 **Owner:** claude session 38cf5156 (one owner through verification)
-**Status:** in progress (fork-workspace + submodule-resolvable landed; fire-committed/docs remaining)
+**Status:** in progress (fork-workspace + submodule-resolvable + fire-committed + deploy-state scripts landed; run-the-loop + operator-skill + docs terminology remaining)
 **Priority:** medium (no runtime breakage today; misleading advice + latent fleet-logic drift)
 **Opened:** 2026-12-29
 
@@ -24,7 +24,15 @@ gitlink), so every "it's a submodule" assumption is stale.
 - `scripts/check-fire-committed.mjs:108` — fork-verification LOGIC that reports "submodule not
   initialized — run git submodule update --init before verifying the fork". **Load-bearing fleet
   (run-the-loop) code** — needs diagnosis: is the submodule/gitlink detection now dead, or does it
-  misbehave against a vendored tree?
+  misbehave against a vendored tree? **MIGRATED + VERIFIED** (third change-set — retired GUARDs 3/4).
+- `scripts/check-deploy-state.mjs` + `scripts/record-deploy.mjs` — **NOT surfaced by this grep (an
+  audit gap)**, yet both carried `const SUBMODULE = "cloudflare-os"` + "fork gitlink" prose. **FIXED
+  this change-set** (fourth change-set in `tasks.md`): post-subtree `git rev-parse HEAD:cloudflare-os`
+  resolves to the vendored TREE OID (non-null) so both scripts still function; removed a REAL
+  `record-deploy` `pushMain` bug (the retired `git push origin megabyte-os` fork target that fail-soft
+  errored on every `pnpm deploy --push`), renamed the const, fixed stale comments/messages (incl. a
+  reference to the removed `check-fire-committed` GUARD 4), and KEPT the `.last-deploy.json`
+  `forkSha`/`forkMatches` schema. Verified: 22/22 tests + 10/10 selftest + scripts-types GREEN.
 - `scripts/check-fork-workspace.mjs` — fork-workspace preflight premised on a submodule checkout;
   it hard-expected a `160000` gitlink and so broke `pnpm run check` at step 1 post-subtree. **FIXED
   this change-set** (re-expressed as a vendored-subtree presence check; live + test verified).

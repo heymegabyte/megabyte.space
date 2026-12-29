@@ -2,9 +2,9 @@
 /**
  * Compare committed source with the local deployment receipt; never probe production.
  * A mismatch is receipt drift, not proof that HEAD is ahead of production. A matching
- * fork does not establish wrapper identity, per-Worker versions or runtime health.
- * Keep legacy status values and --ci behavior for existing callers: --ci exits 1 on
- * receipt fork mismatch; default mode remains advisory. --json exposes both sources.
+ * vendored-tree OID does not establish wrapper identity, per-Worker versions or runtime health.
+ * Keep legacy status values + field names (forkSha/forkMatches) and --ci behavior for existing
+ * callers: --ci exits 1 on receipt mismatch; default mode remains advisory. --json exposes both sources.
  * Use live per-Worker version/source evidence before deciding whether to deploy.
  * Usage: node scripts/check-deploy-state.mjs [--json] [--ci] [--selftest]
  */
@@ -13,15 +13,15 @@ import { readFileSync } from "node:fs";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const LEDGER = `${ROOT}/.claude/run-the-loop/.last-deploy.json`;
-const SUBMODULE = "cloudflare-os";
+const VENDORED_DIR = "cloudflare-os"; // vendored via git subtree (was a submodule until 2026-12-23)
 
 /**
  * PURE comparison — no git, no fs. Given HEAD's SHAs + the ledger (or null), decide the verdict.
- * Verdict statuses:
- *   "ok"       — fork gitlink matches the local receipt; live source remains unverified.
- *   "drift"    — fork gitlink differs from the local receipt; no ordering is inferred.
+ * Verdict statuses (the forkSha/forkMatches field names are retained for receipt + caller compat):
+ *   "ok"       — vendored-tree OID matches the local receipt; live source remains unverified.
+ *   "drift"    — vendored-tree OID differs from the local receipt; no ordering is inferred.
  *   "no-ledger"— no deploy ledger yet; deploy-state is unprovable from git alone.
- *   "unknown"  — HEAD fork SHA couldn't be resolved (shouldn't happen in-repo).
+ *   "unknown"  — HEAD vendored-tree OID couldn't be resolved (shouldn't happen in-repo).
  *
  * @param {{ forkSha?: string|null, outerSha?: string|null }} head
  * @param {{ forkSha?: string, outerSha?: string, iso?: string }|null} ledger
@@ -43,7 +43,7 @@ export function compareDeployState(head, ledger) {
 
   if (!headFork) {
     return { status: "unknown", forkMatches: false, outerMoved: false, ...base,
-      message: "could not resolve HEAD's cloudflare-os fork gitlink — cannot assess deploy-state." };
+      message: "could not resolve HEAD's cloudflare-os vendored-tree OID — cannot assess deploy-state." };
   }
   if (!ledger || !ledFork) {
     return { status: "no-ledger", forkMatches: false, outerMoved: false, ...base,
@@ -57,14 +57,14 @@ export function compareDeployState(head, ledger) {
 
   if (!forkMatches) {
     return { status: "drift", forkMatches, outerMoved, ...base,
-      message: `DRIFT: HEAD's fork gitlink ${headFork.slice(0, 8)} != receipt ${ledFork.slice(0, 8)} ` +
+      message: `DRIFT: HEAD's vendored-tree OID ${headFork.slice(0, 8)} != receipt ${ledFork.slice(0, 8)} ` +
         `(ledger ${ledIso ?? "?"}). Receipt mismatch does not establish which source is live. ` +
         `PROBE PROD and correlate per-Worker versions with source before deciding whether to deploy; ` +
         `do not rewrite the receipt or redeploy merely to silence this warning.` };
   }
   // A fork match says nothing about wrapper changes or the current live deployment.
   return { status: "ok", forkMatches, outerMoved, ...base,
-    message: `OK: fork gitlink ${headFork.slice(0, 8)} matches the local receipt (ledger ${ledIso ?? "?"}). ` +
+    message: `OK: vendored-tree OID ${headFork.slice(0, 8)} matches the local receipt (ledger ${ledIso ?? "?"}). ` +
       (outerMoved ? `Outer HEAD differs; wrapper/runtime changes may require deployment. ` : "") +
       `Live source identity and runtime health remain unverified; a fork match alone is insufficient.` };
 
@@ -104,10 +104,11 @@ function readHead() {
     try { return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim(); }
     catch { return null; }
   };
-  // Compare the COMMITTED gitlink (`HEAD:cloudflare-os`) with the receipt, rather than
-  // inferring live identity. The submodule's floating working HEAD can be a dirty
-  // checkout ahead of the gitlink (a separate concern GUARD 4 of check-fire-committed owns).
-  return { forkSha: g(["rev-parse", "HEAD:" + SUBMODULE]), outerSha: g(["rev-parse", "HEAD"]) };
+  // Compare the COMMITTED vendored-tree OID (`HEAD:cloudflare-os`) with the receipt, rather than
+  // inferring live identity. Pre-subtree this rev-parse returned the submodule gitlink; post-2026-12-23
+  // it returns the directory's tree OID (it changes whenever vendored content changes — a better deploy
+  // fingerprint). An edited-but-uncommitted vendored file is caught by check-fire-committed GUARD 1.
+  return { forkSha: g(["rev-parse", "HEAD:" + VENDORED_DIR]), outerSha: g(["rev-parse", "HEAD"]) };
 }
 
 function readLedger() {

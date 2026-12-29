@@ -24,27 +24,24 @@ test("parseArgs: --note/--fire VALUES are never misread as the iso or as --push"
   assert.equal(a.iso, null, "a flag value must not leak into the positional iso scan");
 });
 
-test("pushMain: publishes origin/main AND the fork, in that order", () => {
+test("pushMain: publishes origin/main (vendored subtree ships with it — fork target retired 2026-12-23)", () => {
   const calls: Array<{ args: string[]; cwd: string }> = [];
   const res = pushMain((args: string[], cwd: string) => {
     calls.push({ args, cwd });
   });
-  assert.deepEqual(res.map((r) => r.label), ["origin/main", "fork megabyte-os"]);
+  assert.deepEqual(res.map((r) => r.label), ["origin/main"]);
   assert.ok(res.every((r) => r.pushed === true));
+  assert.equal(calls.length, 1, "exactly ONE push target — the old `git push origin megabyte-os` fork push is gone");
   assert.deepEqual(calls[0].args, ["push", "origin", "main"]);
-  assert.deepEqual(calls[1].args, ["push", "origin", "megabyte-os"]);
-  assert.ok(calls[1].cwd.endsWith("/cloudflare-os"), "the fork push must run inside the submodule tree");
 });
 
-test("pushMain: fail-soft — a throwing git NEVER throws, each target independent", () => {
-  // Simulate origin failing (non-ff race) while the fork succeeds: the failure must not abort the fork.
-  let n = 0;
+test("pushMain: fail-soft — a throwing git NEVER throws", () => {
+  // Simulate origin/main failing (non-ff race): the push must fail-soft, never abort/throw.
   const res = pushMain(() => {
-    if (n++ === 0) throw new Error("! [rejected] main -> main (non-fast-forward)\nextra line");
-    /* fork: succeed */
+    throw new Error("! [rejected] main -> main (non-fast-forward)\nextra line");
   });
+  assert.equal(res.length, 1);
   assert.equal(res[0].pushed, false);
-  assert.equal(res[1].pushed, true, "the fork push must still run after origin/main failed");
   assert.ok(res[0].detail && !res[0].detail.includes("\n"), "detail is a single trimmed line");
 });
 

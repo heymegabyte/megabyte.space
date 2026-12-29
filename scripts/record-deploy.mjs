@@ -16,7 +16,8 @@
  *
  * Writes `.claude/run-the-loop/.last-deploy.json`:
  *   { forkSha, outerSha, iso, fire?, note? }
- * - forkSha  = the cloudflare-os fork gitlink that was deployed (what actually ships to prod)
+ * - forkSha  = the committed cloudflare-os VENDORED-TREE OID that shipped (git rev-parse HEAD:cloudflare-os;
+ *              a submodule gitlink pre-2026-12-23, a tree OID post-subtree — key name kept for receipt compat)
  * - outerSha = the superproject HEAD at deploy time
  * - iso      = when (a plain Date().toISOString() in a plain node script — NOT a workflow event)
  * - fire     = the fire slug that deployed, auto-read from the lease (fire-263). SELF-DOCUMENTS a
@@ -25,9 +26,9 @@
  *              engineer the commit msg to learn what shipped. The tag lets check-fire-committed name it.
  * - note     = optional one-line slice description (`--note "/search depth"`) for the same reason.
  *
- * `--push` (fire-266): after stamping, fail-soft `git push origin main` + fork `git push origin
- * megabyte-os`. WHY HERE: the committed code + gitlink that `pnpm deploy` just shipped ALREADY exist
- * at this point, and record-deploy runs ONE step after the deploy — so publishing here shrinks the
+ * `--push` (fire-266): after stamping, fail-soft `git push origin main`. WHY HERE: the committed code
+ * (incl. the vendored cloudflare-os subtree) that `pnpm deploy` just shipped ALREADY exists at this
+ * point, and record-deploy runs ONE step after the deploy — so publishing here shrinks the
  * "prod runs a commit absent from origin" window (the fire-238 unpushed-outer strand, which recurred
  * at fires 238 + 264/265) from the many death-prone steps between deploy and §11 down to a single
  * step. Fail-soft by design: a push failure (offline, a non-fast-forward race with a concurrent
@@ -67,7 +68,7 @@ const LEDGER = `${ROOT}/${LEDGER_REL}`;
 const LEDGER_MD_REL = ".claude/run-the-loop/LEDGER.md"; // the narrative ledger; stub pathspec (cwd=ROOT)
 const LEDGER_MD = `${ROOT}/${LEDGER_MD_REL}`;
 const LEASE = `${ROOT}/.claude/run-the-loop/.fire-lease.json`;
-const SUBMODULE = "cloudflare-os";
+const VENDORED_DIR = "cloudflare-os"; // vendored via git subtree (was a submodule until 2026-12-23)
 
 function sha(args) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
@@ -116,14 +117,17 @@ function defaultExec(args, cwd) {
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" });
 }
 
-// Publish the already-committed HEAD + fork so prod never runs a commit absent from origin. Each
-// push is INDEPENDENTLY fail-soft: one failing (e.g. fork up-to-date is a success; a non-ff race is
-// a soft fail) never aborts the other, and NEITHER ever throws. Returns a per-target verdict for the
-// caller to log + the test to assert. `exec` is injected so the test can simulate failure offline.
+// Publish the already-committed HEAD so prod never runs a commit absent from origin. Fail-soft: a
+// non-ff race with a concurrent shared-tree fire is a soft fail that NEVER throws. The vendored
+// cloudflare-os subtree ships WITH this one push — it's a normal tracked directory in THIS repo, not
+// a fork branch, so the pre-subtree second target (`git push origin megabyte-os` run inside
+// cloudflare-os/, retired at the 2026-12-23 subtree consolidation) is GONE — that dir now has no own
+// .git, so the old target pushed the parent repo's (nonexistent) `megabyte-os` branch and failed-soft
+// every deploy. Returns a per-target verdict for the caller to log + the test to assert. `exec` is
+// injected so the test can simulate failure offline.
 export function pushMain(exec = defaultExec) {
   const targets = [
     { label: "origin/main", args: ["push", "origin", "main"], cwd: ROOT },
-    { label: "fork megabyte-os", args: ["push", "origin", "megabyte-os"], cwd: `${ROOT}/${SUBMODULE}` },
   ];
   return targets.map(({ label, args, cwd }) => {
     try {
@@ -228,13 +232,15 @@ export function main(argv) {
   const iso = isoArg || new Date().toISOString();
   const fire = leaseFire(fireArg);
 
-  // The COMMITTED gitlink (`HEAD:cloudflare-os`) is what `pnpm deploy` builds + ships — NOT the
-  // submodule's floating working-tree HEAD, which can be a dirty checkout ahead of the gitlink.
+  // `HEAD:cloudflare-os` is the committed VENDORED-TREE OID that `pnpm deploy` builds + ships. Pre-
+  // subtree (before 2026-12-23) this same rev-parse returned the submodule gitlink; post-subtree it
+  // returns the directory's tree OID — which changes whenever the vendored CONTENT changes, a better
+  // deploy fingerprint. The `forkSha` receipt key is kept for `.last-deploy.json` + comparison compat.
   let forkSha = "";
   try {
-    forkSha = sha(["rev-parse", "HEAD:" + SUBMODULE]);
+    forkSha = sha(["rev-parse", "HEAD:" + VENDORED_DIR]);
   } catch {
-    process.stderr.write(`record-deploy: cannot resolve the committed ${SUBMODULE} gitlink (HEAD:${SUBMODULE})\n`);
+    process.stderr.write(`record-deploy: cannot resolve the committed ${VENDORED_DIR} vendored tree (HEAD:${VENDORED_DIR})\n`);
     process.exit(1);
   }
   const outerSha = sha(["rev-parse", "HEAD"]);

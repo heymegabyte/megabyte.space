@@ -758,9 +758,9 @@ function deployWorker(dir: string, extraArgs: string[]): void {
   }
 }
 
-function requireSubmodule(): void {
+function requireVendoredCloudflareOs(): void {
   if (!existsSync(join(root, "cloudflare-os/package.json"))) {
-    throw new Error("CloudflareOS submodule is not initialized. Run git submodule update --init.");
+    throw new Error("CloudflareOS vendored tree is incomplete (cloudflare-os/package.json missing). cloudflare-os is a git subtree, not a submodule — re-vendor via `git subtree pull --prefix=cloudflare-os <url> <ref>` (see docs/cloudflare-os-vendoring.md).");
   }
 }
 
@@ -792,7 +792,7 @@ function reportAiGateway(config: DeploymentConfig): void {
 }
 
 async function main(): Promise<void> {
-  requireSubmodule();
+  requireVendoredCloudflareOs();
   const config = await readDeployment(join(root, "deployment.jsonc"));
   const generated = generateConfigs(config, {
     router: await readJsonc(join(root, packageDirs.router, "wrangler.jsonc")),

@@ -3,7 +3,7 @@
 One owner implements, tests, documents and verifies every task.
 
 ## Done in the opening change-set (2026-12-29)
-- [x] `scripts/deploy.ts` — rename `requireSubmodule`→`requireVendoredCloudflareOs`, accurate subtree error (scripts typecheck GREEN).
+- [x] `scripts/deploy.ts` — rename `requireSubmodule`→`requireVendoredCloudflareOs`, accurate subtree error (scripts typecheck GREEN). **Follow-up (sixth change-set):** the opening pass renamed only that one function; a later grep found the internal `submoduleBuild()` build helper (+ 9 call sites + 2 comments: "a package in the submodule's workspace", "submodule targets") STILL carrying submodule terminology. Renamed `submoduleBuild`→`vendoredBuild` (pairs with the existing `ownBuild`; internal, not exported, no test refs) + fixed both comments. Residual `submodule` in deploy.ts = 1 intentional (the `requireVendoredCloudflareOs` error "cloudflare-os is a git subtree, not a submodule — re-vendor via `git subtree pull`"). scripts-types GREEN.
 - [x] `README.md` — drop stale `git submodule update --init` setup step; "pinned submodule"→subtree + vendoring cross-link.
 - [x] `docs/cloudflare-os-vendoring.md` — "archived (read-only backup)"→"retired & slated for deletion (local mirror backup)".
 

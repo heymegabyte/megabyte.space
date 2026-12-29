@@ -641,8 +641,8 @@ export function generateConfigs(config: DeploymentConfig, bases: BaseConfigs): G
 // `--no-cache` goes before the task name. Everything after it is `[ADDITIONAL_ARGS]`, forwarded to
 // the task's own command -- `vp run -F x build --no-cache` reaches `tsc` as an unknown option.
 
-/** `vp run --no-cache <task>` for a package in the submodule's workspace. */
-function submoduleBuild(pkg: string, task = "build"): string[] {
+/** `vp run --no-cache <task>` for a package in the vendored cloudflare-os subtree workspace. */
+function vendoredBuild(pkg: string, task = "build"): string[] {
   return ["--dir", "cloudflare-os", "exec", "vp", "run", "-F", pkg, "--no-cache", task];
 }
 
@@ -655,7 +655,7 @@ function ownBuild(pkg: string, task = "build"): string[] {
  * The build steps `pnpm check` and `pnpm deploy` run, in order, from the repository root.
  *
  * Every one goes through `vp run` rather than `pnpm --filter <pkg> build`. Two of the three
- * submodule targets have no `build` *script* at all any more -- they have a Vite+ *task*, which
+ * vendored cloudflare-os targets have no `build` *script* at all any more -- they have a Vite+ *task*, which
  * `pnpm --filter` cannot see -- and `vp run` runs scripts and tasks alike, so one form covers both.
  *
  * `--no-cache` on every one. A cache hit is only as good as its fingerprint, which is cheap to get
@@ -675,22 +675,22 @@ export function buildCommands(config: DeploymentConfig): BuildCommand[] {
     // nested invocation carrying its own flag -- measured: the configurator app replayed from
     // cache. Rebuilding it here from source is what upstream's own `deploy` script does; the
     // `build` step below then type-checks and replays the bytes this step just wrote.
-    { args: submoduleBuild("@gadgets/gatekeeper-context", "build:app") },
-    { args: submoduleBuild("@gadgets/gatekeeper-context") },
+    { args: vendoredBuild("@gadgets/gatekeeper-context", "build:app") },
+    { args: vendoredBuild("@gadgets/gatekeeper-context") },
     // The Scheduler's `build` nests the same cached `vp run build:app`, so it needs the same pair.
-    { args: submoduleBuild("@gadgets/gatekeeper-scheduler", "build:app") },
-    { args: submoduleBuild("@gadgets/gatekeeper-scheduler") },
+    { args: vendoredBuild("@gadgets/gatekeeper-scheduler", "build:app") },
+    { args: vendoredBuild("@gadgets/gatekeeper-scheduler") },
     // Each extra gatekeeper builds its configurator UI; wrangler's own capnweb-validate build.command
     // then generates the worker entry at deploy time (see EXTRA_GATEKEEPERS).
-    { args: submoduleBuild("@gadgets/pdf-renderer") },
-    ...EXTRA_GATEKEEPERS.map((g) => ({ args: submoduleBuild(g.pkg, "build:configurator") })),
+    { args: vendoredBuild("@gadgets/pdf-renderer") },
+    ...EXTRA_GATEKEEPERS.map((g) => ({ args: vendoredBuild(g.pkg, "build:configurator") })),
     { args: ownBuild("custom-gatekeeper") },
     ...(config.errorReporting.enabled ? [{ args: ownBuild("error-reporter") }] : []),
     // Access mode is a build-time constant in the frontend bundle (`src/useAuth.ts`), so it is set
     // here rather than inherited: a bundle built under a different value is wrong, not just stale.
-    { args: submoduleBuild("@gadgets/workshop-frontend"), env: { VITE_CF_ACCESS_MODE: "true" } },
-    { args: submoduleBuild("@gadgets/router") },
-    { args: submoduleBuild("@gadgets/workshop-backend") },
+    { args: vendoredBuild("@gadgets/workshop-frontend"), env: { VITE_CF_ACCESS_MODE: "true" } },
+    { args: vendoredBuild("@gadgets/router") },
+    { args: vendoredBuild("@gadgets/workshop-backend") },
   ];
 }
 

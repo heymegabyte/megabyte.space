@@ -78,9 +78,43 @@ One owner implements, tests, documents and verifies every task.
   'submodule'` → 1 line (the intentional "there is NO submodule to initialize"); all residual
   `gitlink`/`pinned` are intentional.
 
+## Done in the eighth change-set (2026-12-29) — remaining docs + the whole-repo acceptance audit
+- [x] `CLAUDE.md` (always-loaded) + `.claude/run-the-loop/ARCHITECTURE.md` — CLAUDE.md gave an
+  actively-WRONG upgrade procedure (`git -C cloudflare-os fetch upstream`, `git push origin
+  megabyte-os`, bump the gitlink — none exist post-subtree) → the `git subtree pull` flow; ARCHITECTURE
+  fork description + `pnpm check` prereq + check-deploy-state description → vendored-tree reality.
+- [x] `docs/customization.md` — current-guidance Upgrade procedure fully migrated (gitlink bump /
+  restore-previous-gitlink → `git subtree pull` / revert-the-pull); gatekeeper + code-extension boundary.
+- [x] `scripts/check-depth-candidates.mjs` (two error-hint strings) + `scripts/deployment-config.ts`
+  (type-only-import rationale comment) + `scripts/deploy.test.ts` (buildCommands comment) +
+  `scripts/check-scripts-types.mjs` (check-chain comment) → vendored-cloudflare-os-tree wording.
+  Verified: scripts-types GREEN; `deploy.test.ts` 29/29 (vendoredBuild rename holds).
+- [x] **ADR-discipline banner approach for the historical/decision docs** (do NOT rewrite history,
+  per `documentation-as-code`): `docs/decisions/0002-fresh-cloudflare-os-relaunch.md` (a 2026-10-09
+  decision + audit), `docs/MIGRATION.md` (ADR-0002 plan-of-record + a large appended per-fire log),
+  `docs/deployment-provenance.md` (provenance spec + per-fire log) each got a dated 2026-12-23
+  superseding banner; their submodule/gitlink/`.gitmodules` body refs are PRESERVED as the accurate
+  record of that era, contextualized by the banner → `docs/cloudflare-os-vendoring.md`.
+  `docs/ws-11-rollback.md` (runbook): the two refs migrated to the vendored tree, preserving the
+  WS-11 pin `6478a144` as a historical note.
+- [x] **Whole-repo acceptance audit (grep -rniE 'submodule', excl cloudflare-os/,node_modules,.git,.ai/runs).**
+  Every ACTIVE doc/code surface is migrated. Residuals are all intentional/preserved: LEDGER (50) +
+  BACKLOG (16) historical logs (explicit preserve-verbatim rule — authoritative doctrine now lives in
+  the migrated run-the-loop.md); `check-submodule-resolvable.mjs`+test (41) — a GENERAL gitlink-
+  provenance detector whose PURPOSE is finding submodules (kept, not cloudflare-os-specific); this
+  change's own OpenSpec records (49); the banner'd historical docs (MIGRATION/provenance/0002);
+  migrated scripts' intentional historical notes ("was a submodule until 2026-12-23", retired-GUARD-3/4
+  comments, the gitlink-regression test); script-name references (`check-submodule-resolvable.mjs` in
+  package.json/README); and `docs/cloudflare-os-vendoring.md`'s own "was a submodule until" line.
+- [x] **Intentional EXCLUSION — protected build configs.** `vite.config.ts`, `tsconfig.json`,
+  `scripts/tsconfig.json` carry cosmetic "ported from the submodule's own config" COMMENTS. The
+  `config-protection` PostToolUse hook blocks agent edits to lint/build configs (correctly — don't
+  lower the bar silently). These are cosmetic comments, the lowest-value refs, and not worth a
+  `/improve-lint` override; left as-is. (If desired later: `/update-config` to authorize the 5 comment swaps.)
+
 ## Remaining
-- [ ] **Docs/skills subtree migration — DOCTRINE-LEVEL, not a mechanical text swap (re-scoped after
-  reading the files 2026-12-29).** `.claude/commands/run-the-loop.md` (+ `.claude/run-the-loop/
+- [x] **Docs/skills subtree migration — DOCTRINE-LEVEL, not a mechanical text swap (re-scoped after
+  reading the files 2026-12-29). DONE across change-sets 5–8** (run-the-loop.md 5th · README+OPERATING-PRINCIPLES 6th · operator-skill+refs 7th · CLAUDE/ARCHITECTURE/customization/ws-11 + the ADR/MIGRATION/provenance banners 8th). Original re-scope note preserved below for provenance; every file it names is now migrated or banner'd. `.claude/commands/run-the-loop.md` (+ `.claude/run-the-loop/
   README.md`, `OPERATING-PRINCIPLES.md`) weave the submodule concept into load-bearing fleet doctrine,
   not just setup commands: an "Upstream Sync lane that bumps the PIN", "overlay boundary / never edit
   inside the submodule", "a submodule pointer move = drift → revert", `git submodule update --init
@@ -103,9 +137,9 @@ One owner implements, tests, documents and verifies every task.
   `error-reporter/wrangler.prod.jsonc` — see the Discovered section above.
 - [x] `.claude/run-the-loop/README.md` + `OPERATING-PRINCIPLES.md` — DONE (sixth change-set): mirrored the run-the-loop.md doctrine — VENDORED-core (#3), the subtree-pull Upstream-Sync lane (role 18), `check-fork-workspace.mjs` replacing `git submodule status` at orient, the vendored-upstream-edit boundary (roles 6/12 + adversarial review + "Vendored-subtree discipline" + "the vendored-subtree boundary is LAW"), the #4 pause-list, the README header blockquote, and the one-way-door ADR "subtree-pull" class. Verified: `grep -ciE 'submodule|gitlink|pointer'` = 0 on both.
 - [x] `.agents/skills/cloudflare-os-operator/SKILL.md` + `references/{troubleshooting,upgrade-and-rollback}.md` — DONE (seventh change-set). Confirmed megabyte.space-LOCAL (tracked here, no portable `~/.agents/skills` copy, `.gitmodules` gone — so this repo's reality IS subtree). Migrated: the wrapper intro (pins-as-submodule → vendors-via-subtree, noting the historical submodule pattern honestly rather than erasing it); the setup baseline (dropped the dead `git submodule update --init`; `.gitmodules` source-read → `docs/cloudflare-os-vendoring.md`); the provenance record + mutation summary (gitlink → tree OID); the "Upgrade" op mode + "## Vendored Subtree Upgrade" section (gitlink bump → `git subtree pull` from a reviewed ref); and a full REWORK of troubleshooting's "## Vendored Subtree And Provenance" table — the `git submodule status` / `+` / `-` / "not initialized" / gitlink symptoms have NO subtree analog, so they became corrupt-working-tree + upstream-pull + uncommitted-vendored-edit symptoms. Preserved `project-pinned Wrangler` (a version pin, not submodule). Residual `submodule` = 2 intentional (SKILL L11 historical note; troubleshooting L40 accurate "not a submodule checkout" contrast); `gitlink`/`gitmodules` = 0 across all three.
-- [ ] `docs/MIGRATION.md` + `docs/deployment-provenance.md` — update submodule bootstrap/provenance steps to the subtree flow.
-- [ ] Preserve `.ai/runs/*` historical logs verbatim (audit trail — do not rewrite).
+- [x] `docs/MIGRATION.md` + `docs/deployment-provenance.md` — DONE (eighth change-set) via the ADR-discipline banner (see eighth change-set above).
+- [x] Preserve `.ai/runs/*` + LEDGER/BACKLOG historical logs verbatim (audit trail — honored; not rewritten).
 
 ## Verify
-- [ ] `grep -rniE 'submodule'` (excl. `cloudflare-os/`, `node_modules/`, `.git/`, `.ai/runs/`) → only intentional subtree-accurate refs.
-- [ ] `pnpm run check` GREEN + deploy dry-run GREEN + fleet preflight verified against the vendored tree.
+- [x] `grep -rniE 'submodule'` (excl. `cloudflare-os/`, `node_modules/`, `.git/`, `.ai/runs/`) → every ACTIVE doc/code surface migrated; all residuals are intentional/preserved/historical (see the eighth change-set acceptance audit). The ONLY arguably-stale residuals are 5 cosmetic comments in 3 protected build configs, intentionally excluded (config-protection hook).
+- [ ] `pnpm run check` GREEN + deploy dry-run GREEN — subtree STEPS verified (check-fork-workspace + check-submodule-resolvable + scripts-types GREEN; record-deploy/check-deploy-state/deploy tests GREEN). NOTE: full-chain `pnpm run check` still exits 1 at the PRE-EXISTING, unrelated `deploy.ts --check` `error-reporter/wrangler.prod.jsonc` ENOENT (a deploy-subsystem bug, tracked in the Discovered section — out of scope for this terminology migration).

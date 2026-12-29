@@ -1,7 +1,7 @@
 # Migrate cloudflare-os submodule→subtree terminology & fleet logic
 
 **Owner:** claude session 38cf5156 (one owner through verification)
-**Status:** in progress (all code + fleet-doctrine landed: fork-workspace + submodule-resolvable + fire-committed + deploy-state scripts + run-the-loop.md + run-the-loop/README + OPERATING-PRINCIPLES; remaining = operator-skill + docs/ terminology)
+**Status:** COMPLETE within scope + authority (8 change-sets). All ACTIVE code + fleet-doctrine + operator-skill + docs migrated: deploy-state scripts (+ a real `record-deploy` fork-push bug fixed) · deploy.ts (`vendoredBuild`) · check-fork-workspace · check-fire-committed · run-the-loop.md · run-the-loop/README + OPERATING-PRINCIPLES + ARCHITECTURE · cloudflare-os-operator SKILL + 2 references · CLAUDE.md · customization.md · scripts (check-depth-candidates, deployment-config, deploy.test, check-scripts-types). Historical/decision docs (0002 ADR · MIGRATION.md · deployment-provenance.md · ws-11-rollback) got dated superseding banners per `documentation-as-code` (history preserved, not rewritten). Intentionally excluded/preserved: LEDGER/BACKLOG + `.ai/runs` historical logs, the general `check-submodule-resolvable` detector (keep-as-is), and 5 cosmetic comments in 3 config-protection-guarded build configs. NOTE: full-chain `pnpm run check` is still blocked by the PRE-EXISTING, unrelated `error-reporter/wrangler.prod.jsonc` ENOENT (own concern, tracked in tasks.md).
 **Priority:** medium (no runtime breakage today; misleading advice + latent fleet-logic drift)
 **Opened:** 2026-12-29
 

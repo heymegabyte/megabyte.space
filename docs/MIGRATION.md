@@ -3,6 +3,7 @@
 **Governing brief:** `docs/decisions/0002-fresh-cloudflare-os-relaunch.md` (ADR 0002, ACCEPTED 2026-10-09).
 **Authoritative execution procedure:** `.agents/skills/cloudflare-os-operator/SKILL.md` (operator skill — the ADR cites it as authoritative; its approval gates govern HOW).
 **Status:** Phase 1 CLOSED (audit + git safety net done). Phases 2–5 PENDING a single batched go-ahead (first prod mutation is approval-gated per the operator skill + ADR mutation summary).
+**Update (2026-12-23):** the `cloudflare-os` **submodule** mechanism referenced in the plan below — and in the appended per-fire verification log — was consolidated into a git **subtree** (megabyte.space is the single source of truth; the standalone fork repo is retired). The submodule / gitlink / `.gitmodules` references below are PRESERVED as the accurate plan-of-record + historical fire-log — do not rewrite them. For the CURRENT vendoring mechanism and the `git subtree pull` upgrade flow, see `docs/cloudflare-os-vendoring.md`; the subtree-aware fleet doctrine lives in `.claude/commands/run-the-loop.md`.
 
 This is a **deployment / migration / stabilization** project — NOT feature development. No scope expansion, no absorption, no new OS-on-OS. Implement only fixes that improve security/reliability/perf/maintainability/a11y/UX **without changing the native OS product**.
 

@@ -6,6 +6,14 @@ Governing mission: [ADR 0002](decisions/0002-fresh-cloudflare-os-relaunch.md).
 The [operator procedure](../.agents/skills/cloudflare-os-operator/SKILL.md) continues
 to govern production approval, storage compatibility and rollback.
 
+**Update (2026-12-23):** `cloudflare-os` was consolidated from a git **submodule** into a git
+**subtree**. The "gitlink" this spec correlates is now the vendored directory's **tree OID** —
+`record-deploy.mjs` + `check-deploy-state.mjs` still read it via `git rev-parse HEAD:cloudflare-os`
+(the comparison is unchanged, and a tree OID is a stronger fingerprint since it reflects shipped
+content). The submodule / gitlink / `.gitmodules` references in the contract below and in the
+appended per-fire provenance log are PRESERVED as the accurate record of that era — do not rewrite
+them. Current vendoring + upgrade flow: `docs/cloudflare-os-vendoring.md`.
+
 The current `.last-deploy.json` is a local assertion about HEAD, not immutable
 build or live-version evidence. Keep historical receipts unchanged. Implement this
 contract before crediting the migration's per-Worker source-correlation acceptance.

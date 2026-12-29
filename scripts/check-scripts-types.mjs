@@ -4,7 +4,7 @@
 // WHY this exists: scripts/ (the loop's own tooling — deploy, verify-*, the fire lock, the
 // backlog-frontier extractor + their *.test.ts) is type-checked ONLY by `pnpm types:scripts`
 // (tsc -p scripts/tsconfig.json), which `pnpm lint` runs. But the LOOP's standard gates —
-// `pnpm check` (submodule + interconnect + deploy dry-run) and green-sweep (prod verifiers) —
+// `pnpm check` (fork-workspace + submodule-resolvable + interconnect + deploy dry-run) and green-sweep (prod verifiers) —
 // never ran a scripts typecheck. So a RED types:scripts could (and did, fires ~230-235) hide for
 // several fires while the loop kept shipping: `backlog-frontier.test.ts` + `loop-fire-lock.test.ts`
 // drifted RED (untyped .mjs exports inferred as `never`/required-params) and no gate noticed.

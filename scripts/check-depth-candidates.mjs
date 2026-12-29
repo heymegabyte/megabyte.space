@@ -25,7 +25,7 @@ let files
 try {
   files = readdirSync(ROUTES).filter((f) => f.endsWith('.tsx') && !f.startsWith('__'))
 } catch {
-  console.log(`cannot read ${ROUTES} — run from the repo root (submodule checked out?)`)
+  console.log(`cannot read ${ROUTES} — run from the repo root (vendored cloudflare-os tree present?)`)
   process.exit(0)
 }
 
@@ -122,6 +122,6 @@ try {
     console.log('    frontier / other workstreams until a new per-user signal RPC lands, then thread it in the same way.')
   }
 } catch {
-  // pulse.tsx unreadable (submodule absent) — skip the Pulse inventory; the DEPTH sections already printed.
+  // pulse.tsx unreadable (vendored cloudflare-os tree missing) — skip the Pulse inventory; the DEPTH sections already printed.
 }
 process.exit(0)

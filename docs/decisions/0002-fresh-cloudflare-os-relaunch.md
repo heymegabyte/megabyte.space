@@ -3,6 +3,11 @@
 **Status:** ACCEPTED (Brian, 2026-10-09) · execution PENDING (phased, approval-gated at cutover)
 **Supersedes:** the "megabyte.space = ADVANCED PLAYGROUND; absorb projectsites.dev into the OS" direction
 in `CLAUDE.md` + the WS-DEMO/beautify slice loop. That direction is RETIRED for the APEX.
+**Update (2026-12-23):** the `cloudflare-os` **submodule** mechanism described in the audit + plan below was
+later consolidated into a git **subtree** (megabyte.space is now the single source of truth; the standalone
+fork repo is retired). The submodule / gitlink / `.gitmodules` references below are PRESERVED as the accurate
+2026-10-09 historical record — do not rewrite them. For the CURRENT vendoring + upgrade flow (`git subtree
+pull`), see `docs/cloudflare-os-vendoring.md`.
 
 ## Decision
 

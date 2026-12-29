@@ -31,7 +31,7 @@ Changing `customDomain` moves `publicBaseUrl` → `https://megabyte.space`, and 
 
 ## Architecture decision — overlay must be a WRAPPER worker (the router is upstream)
 
-The `megabyte-os` router serves the OS frontend from the pinned submodule — the overlay CANNOT be
+The `megabyte-os` router serves the OS frontend from the vendored `cloudflare-os` tree — the overlay CANNOT be
 patched into it. At the apex, a **wrapper worker owns `megabyte.space`** and:
 
 - first-run navigation (no `megabyteOS_entered` cookie) → serve the WebGL overlay (reuse the
@@ -77,7 +77,7 @@ internal route); the wrapper owns `megabyte.space`. This is Slice-4 design work 
 
 ## Invariants (unchanged by the flip)
 
-- `cloudflare-os` submodule stays pinned (`6478a144`) — overlay is wrapper-owned, never a submodule patch.
+- `cloudflare-os` stays vendored (the WS-11 submodule pin was `6478a144`; consolidated to a git subtree 2026-12-23) — overlay is wrapper-owned, never a patch to the vendored upstream.
 - `run_worker_first` + the full security-header set stay on every apex response.
 - Better Auth (WS-8) is the eventual human identity; Access stays the edge gate through this migration.
 

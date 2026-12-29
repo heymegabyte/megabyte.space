@@ -1,7 +1,7 @@
 # Migrate cloudflare-os submodule→subtree terminology & fleet logic
 
-**Owner:** unassigned (one owner through verification)
-**Status:** proposed
+**Owner:** claude session 38cf5156 (one owner through verification)
+**Status:** in progress (fork-workspace + submodule-resolvable landed; fire-committed/docs remaining)
 **Priority:** medium (no runtime breakage today; misleading advice + latent fleet-logic drift)
 **Opened:** 2026-12-29
 
@@ -25,7 +25,12 @@ gitlink), so every "it's a submodule" assumption is stale.
   initialized — run git submodule update --init before verifying the fork". **Load-bearing fleet
   (run-the-loop) code** — needs diagnosis: is the submodule/gitlink detection now dead, or does it
   misbehave against a vendored tree?
-- `scripts/check-fork-workspace.mjs` — fork-workspace preflight premised on a submodule checkout.
+- `scripts/check-fork-workspace.mjs` — fork-workspace preflight premised on a submodule checkout;
+  it hard-expected a `160000` gitlink and so broke `pnpm run check` at step 1 post-subtree. **FIXED
+  this change-set** (re-expressed as a vendored-subtree presence check; live + test verified).
+  Surfaced a **pre-existing, unrelated** downstream failure: `deploy.ts --check` ENOENTs on
+  `packages/error-reporter/wrangler.prod.jsonc` (never-tracked; a deploy-subsystem bug, not subtree
+  drift) — recorded in `tasks.md`, left for separate diagnosis.
 - `.claude/commands/run-the-loop.md:209,222` + `.claude/run-the-loop/README.md:65` — fleet-run
   instructions to `git submodule update --init cloudflare-os` / `git submodule status` the pin.
 - `.agents/skills/cloudflare-os-operator/SKILL.md:44,152` + `references/troubleshooting.md:42,49` —
@@ -64,7 +69,10 @@ does not change the already-vendored subtree).
 
 - `grep -rniE 'submodule' . ` (excluding `cloudflare-os/`, `node_modules/`, `.git/`, and preserved
   historical `.ai/runs/` logs) returns only intentional, subtree-accurate references.
-- `pnpm run check` + a deploy dry-run stay GREEN; fleet run-the-loop preflight verified against the
-  vendored tree (no false "submodule not initialized" / false unpushed-fork-SHA).
+- `pnpm run check` subtree steps GREEN (fork-workspace + submodule-resolvable verified); fleet
+  run-the-loop preflight no longer emits a false "gitlink missing" for the vendored tree. NOTE:
+  full-chain `check` still exits 1 at `deploy.ts --check` on the pre-existing, unrelated
+  `error-reporter/wrangler.prod.jsonc` ENOENT (tracked in `tasks.md`) — out of scope for the
+  subtree terminology migration.
 - Each LOGIC file's submodule branch is explicitly removed, retained-and-re-expressed, or replaced —
   with a one-line rationale — and covered by its existing/added check.

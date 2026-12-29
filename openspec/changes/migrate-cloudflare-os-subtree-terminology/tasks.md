@@ -112,6 +112,23 @@ One owner implements, tests, documents and verifies every task.
   lower the bar silently). These are cosmetic comments, the lowest-value refs, and not worth a
   `/improve-lint` override; left as-is. (If desired later: `/update-config` to authorize the 5 comment swaps.)
 
+## Done in the ninth change-set (2026-12-29) — pre-deletion backup audit surfaced a dead upgrade command
+- [x] **Backup-safety audit before the armed `DELETE-REPOS.sh`.** Verified every repo targeted for
+  unattended deletion has a recoverable local mirror at `~/Documents/.repo-backups-2026-12-23/`. Found a
+  GAP: 5 of 6 had `<repo>.git` mirrors but `cloudflare-os` had NONE — yet `docs/cloudflare-os-vendoring.md`
+  CLAIMED "a full mirror backup is archived locally." Created the missing `cloudflare-os.git` mirror
+  (97M, 33 refs: `main` c04c0d2d + dependabots + tags) → the claim is now true; deletion is recoverable
+  (standalone repo → mirror; megabyte-patched version → this repo's subtree).
+- [x] **Dead upgrade command fixed** (surfaced by the audit): `git ls-remote` proved the fork has NO
+  `megabyte-os` branch (only `main` + dependabots), AND the fork `heymegabyte/cloudflare-os` is itself
+  one of the repos being deleted. So the documented `git subtree pull …heymegabyte/cloudflare-os.git
+  megabyte-os` (in `docs/cloudflare-os-vendoring.md` + the CLAUDE.md upgrade note) referenced a
+  nonexistent branch on a soon-deleted fork. Repointed both to the official upstream
+  (`git subtree pull --prefix=cloudflare-os https://github.com/cloudflare/cloudflare-os.git main`,
+  resolve conflicts in favour of the vendored megabyte patches) — the permanent, correct forward source.
+  Verified no ACTIVE doc still instructs the dead fork-branch pull (the only residual `@megabyte-os`
+  refs are in the banner'd historical MIGRATION.md/0002 ADR + intentional record-deploy notes).
+
 ## Remaining
 - [x] **Docs/skills subtree migration — DOCTRINE-LEVEL, not a mechanical text swap (re-scoped after
   reading the files 2026-12-29). DONE across change-sets 5–8** (run-the-loop.md 5th · README+OPERATING-PRINCIPLES 6th · operator-skill+refs 7th · CLAUDE/ARCHITECTURE/customization/ws-11 + the ADR/MIGRATION/provenance banners 8th). Original re-scope note preserved below for provenance; every file it names is now migrated or banner'd. `.claude/commands/run-the-loop.md` (+ `.claude/run-the-loop/

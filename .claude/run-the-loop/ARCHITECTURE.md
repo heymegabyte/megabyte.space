@@ -52,9 +52,10 @@ megabyte.space → megabyte-os router
 
 ## Ownership and durable state
 
-- `cloudflare-os` is the owned `heymegabyte/cloudflare-os` fork on `megabyte-os`, with a
-  reviewed gitlink. Deliberate fork enhancements and upstream rebases follow the current
-  `CLAUDE.md` ownership direction; never blind pointer moves or unpublished fork commits.
+- `cloudflare-os` is the owned `heymegabyte/cloudflare-os` fork on `megabyte-os`, VENDORED into
+  this repo via git subtree (reviewed tree OID). Deliberate upstream updates follow the current
+  `CLAUDE.md` ownership direction via a reviewed `git subtree pull`; never blind subtree pulls or
+  unreviewed hand-edits of the vendored upstream code.
 - Starter-owned configuration and integrations live in `deployment.jsonc`, `scripts/`,
   `packages/auth`, custom gatekeepers and this canonical home. Generated
   `wrangler.prod.jsonc` files are gitignored; edit the source configuration.
@@ -67,14 +68,14 @@ megabyte.space → megabyte-os router
 
 ## Deployment and verification
 
-- `pnpm check` validates config, builds and dry-runs OS Workers. Initialize the pinned
-  submodule and install frozen dependencies in both workspaces before these gates.
+- `pnpm check` validates config, builds and dry-runs OS Workers. The vendored `cloudflare-os/`
+  tree checks out with the repo; install frozen dependencies in both workspaces before these gates.
 - Root `pnpm deploy` builds/deploys the six OS Workers and records deployment. Its script
   also commits/pushes the receipt; fleet runs must preserve the outer-runner publication
   contract rather than invoke that publishing tail without adaptation.
 - Custom domains are declarative: changing router.route.customDomain detaches the old
   route during deployment. Never change DNS/auth policy merely to reconcile this map.
-- `node scripts/check-deploy-state.mjs` compares the gitlink with `.last-deploy.json`;
+- `node scripts/check-deploy-state.mjs` compares the committed `cloudflare-os` tree OID with `.last-deploy.json`;
   a match is recorded-deployment evidence, not a live probe.
 - `node scripts/verify-prod.mjs` requires `BA_E2E_EMAIL` and `BA_E2E_PASSWORD`; missing
   credentials exit 2. Use its current assertions and tally, not the historical 6/6 gate

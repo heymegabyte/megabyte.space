@@ -101,7 +101,7 @@ One owner implements, tests, documents and verifies every task.
   Preserve `.ai/runs/*` + LEDGER/BACKLOG historical logs verbatim.
 - [ ] (separate concern, not subtree drift) `scripts/deploy.ts --check` ENOENT on
   `error-reporter/wrangler.prod.jsonc` — see the Discovered section above.
-- [ ] `.claude/run-the-loop/README.md` + `OPERATING-PRINCIPLES.md` — mirror the completed run-the-loop.md doctrine migration (run-the-loop.md itself is DONE — fifth change-set): subtree-integrity fleet steps (drop `git submodule update --init` / `git submodule status`), VENDORED-core canonical answers, the Upstream-Sync `git subtree pull` lane, the vendored-upstream-edit boundary.
+- [x] `.claude/run-the-loop/README.md` + `OPERATING-PRINCIPLES.md` — DONE (sixth change-set): mirrored the run-the-loop.md doctrine — VENDORED-core (#3), the subtree-pull Upstream-Sync lane (role 18), `check-fork-workspace.mjs` replacing `git submodule status` at orient, the vendored-upstream-edit boundary (roles 6/12 + adversarial review + "Vendored-subtree discipline" + "the vendored-subtree boundary is LAW"), the #4 pause-list, the README header blockquote, and the one-way-door ADR "subtree-pull" class. Verified: `grep -ciE 'submodule|gitlink|pointer'` = 0 on both.
 - [ ] `.agents/skills/cloudflare-os-operator/SKILL.md` + `references/troubleshooting.md` — migrate operator guidance to subtree (drop `--remote`/gitlink advice).
 - [ ] `docs/MIGRATION.md` + `docs/deployment-provenance.md` — update submodule bootstrap/provenance steps to the subtree flow.
 - [ ] Preserve `.ai/runs/*` historical logs verbatim (audit trail — do not rewrite).

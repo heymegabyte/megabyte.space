@@ -1,8 +1,8 @@
 # /run-the-loop — Canonical Home (megabyte.space)
 
 > **Current mission:** ADR 0002 fresh official OS migration supersedes the historical
-> absorption frontier below. Read `docs/MIGRATION.md` and current committed gitlink
-> before choosing work. Source bootstrap status is per-run evidence, not a permanent
+> absorption frontier below. Read `docs/MIGRATION.md` and the current committed vendored
+> `cloudflare-os` tree before choosing work. Source bootstrap status is per-run evidence, not a permanent
 > blocker. GitHub fleet execution/publication rules live in the loop command.
 
 > The single canonical home for the Megabyte OS convergence loop. Brian says **"run the loop"**
@@ -28,14 +28,14 @@
    (OTP/WARP) → OS shell → absorbed-feature surfaces. Real render, real gate, real shell, real
    absorbed features, reconciled against source of truth. Everything else is secondary while
    this path has any gap/dead-end/stub.
-3. **FRONTIER with a PINNED core.** Absorb projectsites.dev features aggressively, but the
-   upstream `cloudflare-os` submodule stays PINNED — enhancements land ONLY in starter-owned
+3. **FRONTIER with a VENDORED core.** Absorb projectsites.dev features aggressively, but the
+   upstream `cloudflare-os` tree is VENDORED via git subtree — enhancements land ONLY in starter-owned
    layers (router worker `megabyte-os`, `packages/home`, custom gatekeepers, `/admin` branding)
-   or a carefully-rebased overlay via the Upstream Sync lane. Never blind submodule edits.
+   or a carefully-rebased overlay via the Upstream Sync lane. Never blind hand-edits to the vendored upstream code.
 4. **AUTONOMY = full autonomy on reversible prod actions.** `pnpm deploy`, homepage deploys,
    starter-layer changes, flag rollouts — just DO them, then prod-verify. Only truly
    destructive/irreversible pauses for Brian: Access app/policy deletion, secret rotation,
-   zone/DNS mutations beyond the documented rulesets, submodule force-moves, billing/pricing.
+   zone/DNS mutations beyond the documented rulesets, unreviewed subtree pulls of the vendored upstream, billing/pricing.
 
 ## The prime directive
 
@@ -62,13 +62,13 @@
    lease → coalesce; stale >20 min → reclaim). Read this README + `./OPERATING-PRINCIPLES.md`
    + `./ULTIMATE-REQUIREMENTS.md` + `./PROJECTSITES-ABSORPTION.md` + the workstreams you're
    advancing (`./BACKLOG.md`) + `.claude/modifier-matrix.json`. `git fetch origin main && git
-   pull --rebase`; `git submodule status` (confirm the pin). NEVER main-thread-read giant
+   pull --rebase`; `node scripts/check-fork-workspace.mjs` (confirm the vendored subtree is intact). NEVER main-thread-read giant
    ledgers — delegate any inventory read to a fresh `Explore` agent (≤150-line cap). HARD STOP
    only on LEAD saturation (see § Failure recovery).
 2. **Fan out the standing roster.** FIRST tool-call message emits parallel `Agent` spawns —
    the roster below (15 rotating + 2 standing + 1 scheduled lane), worktree-isolated
    (mutating) or read-only (research), on disjoint subtrees (`packages/home`, starter
-   router/gatekeeper workers, `scripts/`, docs; NEVER inside the submodule tree). Each brief
+   router/gatekeeper workers, `scripts/`, docs; NEVER hand-edit the vendored `cloudflare-os/` upstream). Each brief
    150–300 words, self-contained, primary deliverable written FIRST. ≤6-wide mutating;
    read-only sweeps free. ONE coherent slice per agent. Never bare `general-purpose` when a
    specialist fits.
@@ -81,7 +81,7 @@
    drops superseded code; wires every built unit to a reachable UI surface (no orphans);
    updates `LEDGER.md` + `BACKLOG.md` ticks + `.claude/modifier-matrix.json`.
 6. **Adversarial review.** An independent reviewer (fresh subagent) assumes the implementation
-   is subtly wrong and hunts: a submodule pointer move / in-tree submodule edit, a dropped
+   is subtly wrong and hunts: an unreviewed hand-edit of the vendored `cloudflare-os/` upstream, a dropped
    `run_worker_first` entry, a weakened Access policy, lost functionality, hidden regressions,
    weak/mocked tests, a11y/security gaps, lying-empty absorbed surfaces. Plus the Agent
    Diversity Review gate. The implementer fixes valid findings in-turn.
@@ -126,7 +126,7 @@ appends zero next-wave tasks means the discovery agent under-scanned; rotate its
    cinematic motion, brand-locked (`#060610` + `#00E5FF`), bento/asymmetry, refined type,
    real-time data (no Refresh buttons). Screenshots @ 6bp + AI-vision scores; advances the
    LOWEST-scored visited surface; writes `.claude/modifier-matrix.json` rows.
-6. **Architecture** — overlay-boundary sweep (submodule pointer + in-tree diffs = drift),
+6. **Architecture** — overlay-boundary sweep (unreviewed hand-edits of the vendored `cloudflare-os/` upstream = drift),
    starter-layer coherence, flag + Zod + RFC7807 enforcement, orphan sweep, one-way-door ADRs.
 7. **Repository Compression** — shrink code/files/deps/abstractions while preserving
    capability. Net deletion is a success metric.
@@ -139,7 +139,7 @@ appends zero next-wave tasks means the discovery agent under-scanned; rotate its
 11. **Performance** — CWV on the WebGL apex (LCP ≤2.0s with lazy WebGL init, INP ≤100ms,
     CLS ≤0.05); kill waterfalls, oversized chunks (Three.js split); measure, don't guess.
 12. **Security** — Access posture (app/policies/IdP/WARP), service-token hygiene, CSP L3 +
-    Trusted Types, secrets, supply chain (pinned-submodule provenance), SSRF. Auth walls never
+    Trusted Types, secrets, supply chain (vendored-subtree provenance), SSRF. Auth walls never
     on `/`.
 13. **Accessibility** — axe 0 (necessary, not sufficient) + the manual WCAG 2.2 AA criteria;
     one `<h1>`/view; contrast ≥4.5:1; `prefers-reduced-motion` gates ALL WebGL/motion with a
@@ -168,12 +168,13 @@ appends zero next-wave tasks means the discovery agent under-scanned; rotate its
     browser context; OTP-interactive = BLOCKED-with-prerequisite, never faked. Contract:
     `.claude/commands/run-the-loop.md` §1.17 + `./OPERATING-PRINCIPLES.md` § Deep UI Explorer.
     Tools: `e2e/deep-ui-explorer/{explorer.mjs,vision-review.mjs,coverage-ledger.json}`.
-18. **Upstream Sync (scheduled lane — every-2-fires)** — owns the pinned `cloudflare-os`
-    submodule + starter overlay. Reviews upstream commits/tags/releases + deprecations; drives
-    each relevant change to pilot / backlog / watch / reject-with-reason; bumps the pin ONLY
-    to a reviewed ref, rebases the overlay, then `pnpm check` → `pnpm deploy` →
-    `verify-prod.mjs` 6/6 in the SAME fire. Never edits inside the submodule tree; records the
-    pin move (old→new SHA + proof) in `./LEDGER.md`.
+18. **Upstream Sync (scheduled lane — every-2-fires)** — owns the vendored `cloudflare-os`
+    subtree + starter overlay. Reviews upstream commits/tags/releases + deprecations; drives
+    each relevant change to pilot / backlog / watch / reject-with-reason; pulls ONLY
+    from a reviewed upstream ref (`git subtree pull --prefix=cloudflare-os <url> <ref>`), re-applies
+    the overlay, then `pnpm check` → `pnpm deploy` →
+    `verify-prod.mjs` 6/6 in the SAME fire. Never hand-edits the vendored upstream code in-tree; records the
+    subtree pull (old→new `cloudflare-os` tree OID + proof) in `./LEDGER.md`.
 
 - **Dynamic role creation** — when a fire needs a specialist none of the roster cover (a
   migration-agent, an incident-responder, a media-orchestrator), SPAWN it purpose-built for
@@ -218,8 +219,8 @@ intervals goes maintenance-only (a healthy no-op is correct).
 ## Adversarial review
 
 - **After any substantial refactor/feature, an INDEPENDENT reviewer** (separate subagent)
-  assumes the implementation is subtly wrong and hunts: a `cloudflare-os` pointer move or
-  in-tree submodule edit, a dropped `run_worker_first` entry, a weakened Access policy, lost
+  assumes the implementation is subtly wrong and hunts: an unreviewed hand-edit of the vendored
+  `cloudflare-os/` upstream, a dropped `run_worker_first` entry, a weakened Access policy, lost
   functionality, hidden regressions, weak/mocked tests, unnecessary abstractions, dead compat
   code, a11y failures, security issues (secret leak, SSRF, CSP), state bugs, lying-empty data
   surfaces.

@@ -170,16 +170,16 @@
 - **PRIORITY journey = the estate path** — apex WebGL homepage → `/login` 302 → Access gate
   (OTP/WARP) → OS shell → absorbed-feature surfaces. Secondary work waits while this path has
   any gap/dead-end/stub.
-- **FRONTIER with a PINNED core** — megabyte.space is the advanced playground: rapid AI-driven
+- **FRONTIER with a VENDORED core** — megabyte.space is the advanced playground: rapid AI-driven
   UI evolution, continually absorbing projectsites.dev capability into Cloudflare OS's UI.
-  The upstream `cloudflare-os` submodule is PINNED; enhancements land ONLY in starter-owned
+  The upstream `cloudflare-os` tree is VENDORED via git subtree; enhancements land ONLY in starter-owned
   layers (router worker `megabyte-os`, `packages/home`, custom gatekeepers, `/admin` branding)
   or a carefully-rebased overlay via the Upstream Sync lane. **projectsites.dev = stability;
   megabyte.space = frontier.**
 - **AUTONOMY = full on reversible prod** — `pnpm deploy`, homepage deploys, starter-layer
   changes, flag rollouts: just DO them + prod-verify. Pause ONLY for truly destructive/
   irreversible: Access app/policy deletion or weakening, secret rotation, zone/DNS mutations
-  beyond the documented rulesets, submodule force-moves, mass outreach, billing/pricing.
+  beyond the documented rulesets, unreviewed subtree pulls of the vendored upstream, mass outreach, billing/pricing.
 
 ## Prime directive (absorption & delivery)
 
@@ -223,9 +223,9 @@
   Workers AI + AI Gateway + Browser Rendering + R2 + D1 + Vectorize + KV before anything
   external. Deep CF lock-in is the feature — no portability layer. AI Gateway (`megabyte-os`)
   on EVERY model call. Durable state in D1/DO/R2; everything scale-to-zero by default.
-- **The submodule boundary is LAW** — upstream `cloudflare-os` is PINNED + read-only in
-  practice. Enhancements land in starter-owned layers: `deployment.jsonc`, router worker
-  `megabyte-os`, `packages/home`, custom gatekeepers (`-custom`), `/admin` branding, `scripts/`.
+- **The vendored-subtree boundary is LAW** — the upstream `cloudflare-os` code is VENDORED (git
+  subtree) + treated read-only in practice. Enhancements land in starter-owned layers:
+  `deployment.jsonc`, router worker `megabyte-os`, `packages/home`, custom gatekeepers (`-custom`), `/admin` branding, `scripts/`.
   A change that needs upstream internals → overlay patch (rebased deliberately in the Upstream
   Sync lane) or an upstream PR — never a blind in-tree edit.
 - **Absorbed features are modules** — flag-gated (default-OFF; server 404 when off, UI null),
@@ -268,7 +268,7 @@
 ## Documentation & AI-context principles
 
 - Docs ship in the SAME commit as the code; docs for a deleted feature deleted same commit.
-- ADR per one-way-door decision (the custom-domain-detach and submodule-bump classes); JSDoc
+- ADR per one-way-door decision (the custom-domain-detach and subtree-pull classes); JSDoc
   (intent, not types) on exports; `ARCHITECTURE.md` current.
 - Docs are CURRENT-STATE only — strip history, delete drift; every doc claim matches the code.
 - Keep `CLAUDE.md` + the canonical home HIGH-SIGNAL + ACCURATE; a doc naming a fixed issue as
@@ -324,9 +324,9 @@
 - **main-only, auto-push same turn** — no dev/release/feature branches; worktrees for
   isolation; merge + delete every worktree AND branch the round its work lands; NEVER
   force-push `main`; conventional-commit + gitmoji IS the PR description; never `git add -A`.
-- **Submodule discipline** — a `cloudflare-os` pointer move is made ONLY by the Upstream Sync
-  lane, deliberately, to a reviewed ref, with `pnpm check` + deploy + all-green in the same fire. Any
-  other diff touching the pointer = drift; revert it.
+- **Vendored-subtree discipline** — a `cloudflare-os` upstream change lands ONLY via the Upstream
+  Sync lane's `git subtree pull`, deliberately, from a reviewed ref, with `pnpm check` + deploy +
+  all-green in the same fire. Any other diff hand-editing the vendored upstream code = drift; revert it.
 - **Prod is pre-authorized** — gates green → `pnpm deploy` / `pnpm --dir packages/home deploy`
   → `verify-prod.mjs` all-green. ONE fold, ONE build, ONE deploy per fire — agents never build/
   commit/deploy independently. NEVER modify already-set CF secrets.

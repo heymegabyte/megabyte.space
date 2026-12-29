@@ -1,7 +1,7 @@
 # Migrate cloudflare-os submodule→subtree terminology & fleet logic
 
 **Owner:** claude session 38cf5156 (one owner through verification)
-**Status:** in progress (fork-workspace + submodule-resolvable + fire-committed + deploy-state scripts + run-the-loop.md command doctrine landed; run-the-loop/README + OPERATING-PRINCIPLES + operator-skill + docs terminology remaining)
+**Status:** in progress (all code + fleet-doctrine landed: fork-workspace + submodule-resolvable + fire-committed + deploy-state scripts + run-the-loop.md + run-the-loop/README + OPERATING-PRINCIPLES; remaining = operator-skill + docs/ terminology)
 **Priority:** medium (no runtime breakage today; misleading advice + latent fleet-logic drift)
 **Opened:** 2026-12-29
 

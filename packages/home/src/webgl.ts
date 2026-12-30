@@ -97,19 +97,20 @@ export function mountHeroField(canvas: HTMLCanvasElement): () => void {
   geometry.setAttribute("position", new BufferAttribute(positions, 3));
   geometry.setAttribute("aSeed", new BufferAttribute(seeds, 1));
 
+  const uniforms = {
+    uTime: { value: 0 },
+    uScroll: { value: 0 },
+    uPointer: { value: { x: 10, y: 10 } },
+    uColorA: { value: new Color("#00e5ff") },
+    uColorB: { value: new Color("#7c3aed") },
+  };
   const material = new ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uScroll: { value: 0 },
-      uPointer: { value: { x: 10, y: 10 } },
-      uColorA: { value: new Color("#00e5ff") },
-      uColorB: { value: new Color("#7c3aed") },
-    },
+    uniforms,
   });
 
   const points = new Points(geometry, material);
@@ -141,13 +142,13 @@ export function mountHeroField(canvas: HTMLCanvasElement): () => void {
   };
 
   const tick = () => {
-    material.uniforms.uTime.value = clock.getElapsedTime();
-    material.uniforms.uScroll.value += (scrollN - material.uniforms.uScroll.value) * 0.06;
-    const p = material.uniforms.uPointer.value as { x: number; y: number };
+    uniforms.uTime.value = clock.getElapsedTime();
+    uniforms.uScroll.value += (scrollN - uniforms.uScroll.value) * 0.06;
+    const p = uniforms.uPointer.value;
     p.x += (pointerX - p.x) * 0.05;
     p.y += (pointerY - p.y) * 0.05;
-    camera.position.z = 16 - material.uniforms.uScroll.value * 4.5;
-    camera.position.y = -10 + material.uniforms.uScroll.value * 3;
+    camera.position.z = 16 - uniforms.uScroll.value * 4.5;
+    camera.position.y = -10 + uniforms.uScroll.value * 3;
     raf = requestAnimationFrame(tick);
   };
 

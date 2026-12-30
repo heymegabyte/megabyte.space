@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { parse, type ParseError } from "jsonc-parser";
-import { aiGatewayPlan, buildCommands, generateConfigs, generatePrivateWorkers, validateConfig } from "./deploy.ts";
+import { aiGatewayPlan, buildCommands, incidentBuildCommands, generateConfigs, generatePrivateWorkers, validateConfig } from "./deploy.ts";
 import type {
   BaseConfigs,
   DeploymentConfig,
@@ -757,4 +757,14 @@ test("skips the Error Reporter build when error reporting is disabled", () => {
   });
   const commands = buildCommands(config).map(({ args }) => args.join(" "));
   assert.equal(commands.some((command) => command.includes("error-reporter")), false);
+});
+
+test("incident builds keep production tasks, ordering and authentication mode", () => {
+  const [frontend, router] = incidentBuildCommands(validConfig, "router");
+  assert.ok(frontend.args.includes("@gadgets/workshop-frontend"));
+  assert.equal(frontend.env?.VITE_CF_ACCESS_MODE, "true");
+  assert.ok(router.args.includes("@gadgets/router"));
+  const workshop = incidentBuildCommands(validConfig, "workshop");
+  assert.equal(workshop.length, 1);
+  assert.ok(workshop[0].args.includes("@gadgets/workshop-backend"));
 });

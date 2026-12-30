@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node ../../scripts/gen-build-info.mjs && vite build && node ../../scripts/gen-sitemap.mjs && node ../../scripts/check-stale-copy.mjs",
+    "build": "node ../../scripts/gen-build-info.mjs && vite build && node ../../scripts/gen-sitemap.mjs && node ../../scripts/gen-blog-feed.mjs && node ../../scripts/check-stale-copy.mjs",
     "deploy": "pnpm build && wrangler deploy"
   },
   "dependencies": {

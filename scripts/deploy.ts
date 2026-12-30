@@ -791,7 +791,7 @@ function reportAiGateway(config: DeploymentConfig): void {
     `--name ${config.workers.workshop.name}\n`);
 }
 
-async function main(): Promise<void> {
+async function loadWorkerConfigs() {
   requireVendoredCloudflareOs();
   const config = await readDeployment(join(root, "deployment.jsonc"));
   const generated = generateConfigs(config, {
@@ -802,6 +802,43 @@ async function main(): Promise<void> {
     customGatekeeper: await readJsonc(join(root, packageDirs.customGatekeeper, "wrangler.jsonc")),
     errorReporter: await readJsonc(join(root, packageDirs.errorReporter, "wrangler.jsonc")),
   });
+  return { config, generated };
+}
+
+type IncidentTarget = "router" | "workshop";
+
+/** Keep incident builds on the same tasks and authentication mode as the full release. */
+export function incidentBuildCommands(config: DeploymentConfig, target: IncidentTarget): BuildCommand[] {
+  const packages = target === "router" ? ["@gadgets/workshop-frontend", "@gadgets/router"] : ["@gadgets/workshop-backend"];
+  const commands = buildCommands(config);
+  return packages.map((name) => {
+    const command = commands.find(({ args }) => args.includes(name));
+    if (!command) throw new Error(`Missing production build for ${name}`);
+    return command;
+  });
+}
+
+/** Manual incident entrypoints only. No routing or scheduled task calls this helper. */
+export async function deployIncidentWorker(target: IncidentTarget): Promise<void> {
+  const { config, generated } = await loadWorkerConfigs();
+  if (target === "router") {
+    if (!generated.router.assets) throw new Error("Router is missing its required assets binding");
+    generated.router.assets.directory = join(root, "cloudflare-os/packages/workshop-frontend/dist");
+  }
+  const path = generatedPaths[target];
+  await writeFile(path, JSON.stringify(generated[target], null, 2) + "\n", { flag: "wx" });
+  try {
+    for (const { args, env } of incidentBuildCommands(config, target)) {
+      run(args, root, env ? { ...process.env, ...env } : process.env);
+    }
+    deployWorker(packageDirs[target], []);
+  } finally {
+    await rm(path, { force: true });
+  }
+}
+
+async function main(): Promise<void> {
+  const { config, generated } = await loadWorkerConfigs();
   const gatekeeperBases = Object.fromEntries(await Promise.all(EXTRA_GATEKEEPERS.map(async ({ key }) =>
     [key, await readJsonc<ProdWranglerConfig>(join(root, gatekeeperDir(key), "wrangler.jsonc"))] as const)));
   const privateWorkers = generatePrivateWorkers(

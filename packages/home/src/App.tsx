@@ -250,7 +250,9 @@ export default function App() {
             <a className="transition hover:text-[--color-cyan]" href="#features">Features</a>
             <a className="transition hover:text-[--color-cyan]" href="#how">How it works</a>
             <a className="transition hover:text-[--color-cyan]" href="#trust">Trust</a>
+            <a className="transition hover:text-[--color-cyan]" href="/blog">Blog</a>
           </nav>
+          <a className="text-sm sm:hidden" href="/blog">Blog</a>
           <a
             href="/login"
             onClick={markEntered}

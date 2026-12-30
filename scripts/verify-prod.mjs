@@ -21,6 +21,8 @@
 //
 // Exit 0 = all green; 1 = any assertion failed; 2 = BA creds missing (NOT a prod bug).
 
+import { inspectLogin } from "./login-contract.mjs";
+
 const APEX = "https://megabyte.space";
 const WWW = "https://www.megabyte.space/";
 const ACCESS_HOST = "cloudflareaccess.com";
@@ -118,13 +120,13 @@ const getSetCookies = (res) =>
 {
   const res = await tryFetch(`${APEX}/login`, { redirect: "manual", headers: NAV });
   if (res.error) {
-    record("/login → BA sign-in gate (Continue with Google)", false, `fetch failed: ${res.error}`);
+    record("/login → passwordless sign-in (Google, GitHub and email link)", false, `fetch failed: ${res.error}`);
   } else {
     const type = res.headers.get("content-type") || "";
     const body = res.status === 200 ? await res.text() : "";
-    const hasGate = /Continue with Google/i.test(body);
+    const hasGate = Object.values(inspectLogin(body)).every(Boolean);
     const pass = res.status === 200 && type.includes("text/html") && hasGate;
-    record("/login → BA sign-in gate (Continue with Google)", pass, `status=${res.status} type=${type.split(";")[0] || "(none)"} gate=${hasGate}`);
+    record("/login → passwordless sign-in (Google, GitHub and email link)", pass, `status=${res.status} type=${type.split(";")[0] || "(none)"} gate=${hasGate}`);
   }
 }
 

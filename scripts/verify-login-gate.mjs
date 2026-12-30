@@ -9,6 +9,8 @@
  * AUTHED visitor (session cookie) gets the OS SPA. Pure HTTP against the RAW HTML. Authed leg needs
  * BA_E2E_EMAIL / BA_E2E_PASSWORD.
  */
+import { inspectLogin } from "./login-contract.mjs"
+
 const APEX = 'https://megabyte.space'
 const email = process.env.BA_E2E_EMAIL, password = process.env.BA_E2E_PASSWORD
 const R = []
@@ -38,12 +40,14 @@ async function getHtml(path, cookie) {
 
 // 2. ANON /login → the inlined Better Auth sign-in gate (Google + GitHub + magic-link), in RAW HTML.
 {
-  const { status, body } = await getHtml('/login')
-  rec('anon /login → 200', status === 200, `status=${status}`)
-  rec('anon /login → inlined login-gate in raw HTML', /data-testid="login-gate"/.test(body))
-  rec('anon /login → Google SSO (Better Auth social)', /Continue with Google/i.test(body) && /sign-in\/social/.test(body))
-  rec('anon /login → GitHub SSO', /GitHub/i.test(body))
-  rec('anon /login → magic-link email', /type="email"/i.test(body) && /sign-in\/magic-link/.test(body))
+  const { status, body, ctype } = await getHtml('/login')
+  const login = inspectLogin(body)
+  rec('anon /login → 200 HTML', status === 200 && ctype.includes('text/html'), `status=${status}`)
+  rec('anon /login → inlined login-gate in raw HTML', login.gate)
+  rec('anon /login → Google SSO (Better Auth social)', login.google)
+  rec('anon /login → GitHub SSO', login.github)
+  rec('anon /login → magic-link email', login.magicLink)
+  rec('anon /login → no public password form', login.passwordless)
 }
 
 // 3. AUTHED / → the OS SPA, NOT the gate (no authed flash).

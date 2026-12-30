@@ -41,7 +41,8 @@ function Stat({ label, value, live }: { label: string; value: string; live?: boo
 
 /** Cyan area sparkline of daily pageviews (last N days). SVG, zero deps. */
 function Sparkline({ data }: { data: { day: string; count: number }[] }) {
-  if (data.length < 2) return null;
+  const last = data.at(-1);
+  if (data.length < 2 || !last) return null;
   const w = 600;
   const h = 120;
   const pad = 8;
@@ -51,7 +52,6 @@ function Sparkline({ data }: { data: { day: string; count: number }[] }) {
   const py = (v: number) => h - pad - (v / max) * (h - pad * 2);
   const line = data.map((d, i) => `${px(i).toFixed(1)},${py(d.count).toFixed(1)}`).join(" ");
   const area = `${pad},${h - pad} ${line} ${w - pad},${h - pad}`;
-  const last = data[n - 1];
   return (
     <svg
       viewBox={`0 0 ${w} ${h}`}
@@ -216,7 +216,9 @@ export default function StatusView() {
     void fetch("/build-info.json", { headers: { Accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null))
       .then((b) => {
-        if (b && typeof b.deployedAt === "string") setBuild({ deployedAt: b.deployedAt, commit: String(b.commit || "") });
+        if (b && typeof b === "object" && "deployedAt" in b && typeof b.deployedAt === "string") {
+          setBuild({ deployedAt: b.deployedAt, commit: "commit" in b ? String(b.commit || "") : "" });
+        }
       })
       .catch(() => {});
   }, []);
